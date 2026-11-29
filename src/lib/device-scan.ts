@@ -19,7 +19,7 @@ import { processInBatches } from "./scan-batching";
 import { decodeBase64InBatches } from "./base64-batching";
 import { groupMediaItems, groupMediaItemsInBatches } from "./media-grouping";
 import { createRemovalMatcher } from "./media-removal-match";
-import { normalizeNativeMedia } from "./native-media-normalize";
+import { normalizeNativeMedia, createNativeMediaDeduplicator } from "./native-media-normalize";
 import { classifyNativeRows } from "./native-scan-status";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
 
@@ -523,11 +523,12 @@ async function runNativeScan(): Promise<ScanResult> {
     throw new Error("Android returned an invalid media list");
   const entries: { item: ScannedItem; path: string }[] = [];
   let invalidRows = 0;
+  const acceptUri = createNativeMediaDeduplicator();
   await processInBatches(response.items, (raw) => {
     const media = normalizeNativeMedia(raw);
     if (!media) { invalidRows++; return; }
     const kind = inferNativeMediaKind(media.mime, media.name);
-    if (!kind) return;
+    if (!kind || !acceptUri(media.uri)) return;
     const folder = media.relativePath.replace(/^\/+|\/+$/g, "") || "Pictures";
     const path = folder + "/" + media.name;
     entries.push({ path, item: {

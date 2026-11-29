@@ -6,7 +6,7 @@
 // If nothing handles the press we fall back to browser history, and when the
 // history is exhausted the app exits — matching native Android behaviour.
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 
@@ -24,8 +24,8 @@ function runStack(): boolean {
     const entry = stack[i];
     try {
       if (entry.fn() !== false) return true;
-    } catch (e) {
-      console.warn("[back] handler threw", e);
+    } catch {
+      console.warn("[back] handler threw");
       return true;
     }
   }
@@ -44,7 +44,13 @@ export function initBackHandler() {
         window.history.back();
         return;
       }
-      void App.exitApp();
+      void App.exitApp().catch(() => console.warn("[back] exit unavailable"));
+    }).catch(() => {
+      // A temporarily unavailable native bridge must not permanently disable
+      // the Android back button. Retry only on the next focus or registration.
+      wired = false;
+      console.warn("[back] listener unavailable");
+      window.addEventListener("focus", initBackHandler, { once: true });
     });
   } else {
     // Browser/preview parity: Escape mirrors the hardware back button so the
@@ -61,13 +67,14 @@ export function initBackHandler() {
  * Return `false` from `fn` to let lower layers handle the press.
  */
 export function useBackHandler(active: boolean, fn: Handler) {
+  const latest = useRef(fn);
+  latest.current = fn;
   useEffect(() => {
     if (!active) return;
     initBackHandler();
-    const entry: Entry = { id: ++seq, fn };
+    // Rerendering an underlying page must not move it above an open dialog.
+    const entry: Entry = { id: ++seq, fn: () => latest.current() };
     stack.push(entry);
     return () => { stack = stack.filter((e) => e.id !== entry.id); };
-    // `fn` intentionally re-registered on identity change so it always closes
-    // over fresh state.
-  }, [active, fn]);
+  }, [active]);
 }

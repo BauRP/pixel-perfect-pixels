@@ -57,6 +57,19 @@ describe("one outstanding system delete confirmation", () => {
       deleted: ["content://media/two"], failed: ["", "content://media/one"],
     });
   });
+  it("does not trust an incomplete acknowledgement or send an empty native request", async () => {
+    const { deleteOriginals } = await import("./native-vault");
+    expect(await deleteOriginals(["", ""])).toEqual({ deleted: [], failed: [""] });
+    expect(mock.nativeDelete).not.toHaveBeenCalled();
+    const path = "content://media/one";
+    for (const response of [{deleted:[path]}, {deleted:[path],failed:null},
+      {deleted:[path,7],failed:[]}, {deleted:[path],failed:[false]}]) {
+      mock.nativeDelete.mockResolvedValueOnce(response);
+      expect(await deleteOriginals([path])).toEqual({ deleted: [], failed: [path] });
+    }
+    mock.nativeDelete.mockResolvedValueOnce({deleted:[path],failed:[]});
+    expect(await deleteOriginals([path])).toEqual({deleted:[path],failed:[]});
+  });
   it("treats malformed native delete replies as unconfirmed, then permits retry", async () => {
     mock.nativeDelete.mockResolvedValueOnce({ deleted: null, failed: [] });
     const { deleteOriginals } = await import("./native-vault");

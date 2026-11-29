@@ -105,12 +105,18 @@ export async function deleteOriginals(paths: string[]): Promise<DeleteResult> {
   deleteInFlight = true;
   try {
     const requested = [...new Set(paths.filter(Boolean))];
+    if (requested.length === 0) return { deleted: [], failed: [...new Set(paths)] };
     const result = await SecureVault.deleteOriginals({ paths: requested });
     // A malformed, late or partial bridge reply is never permission to
     // remove any other item from the gallery or its encrypted index.
-    const reported = new Set(Array.isArray(result?.deleted) ? result.deleted : []);
+    if (!Array.isArray(result?.deleted) || !Array.isArray(result?.failed) ||
+        !result.deleted.every(path => typeof path === "string") ||
+        !result.failed.every(path => typeof path === "string")) {
+      return { deleted: [], failed: [...new Set(paths)] };
+    }
+    const reported = new Set(result.deleted);
     // A contradictory Android acknowledgement is not confirmation of deletion.
-    const rejected = new Set(Array.isArray(result?.failed) ? result.failed : []);
+    const rejected = new Set(result.failed);
     const deleted = requested.filter(path => reported.has(path) && !rejected.has(path));
     const confirmed = new Set(deleted);
     return { deleted, failed: [...new Set(paths)].filter(path => !confirmed.has(path)) };
