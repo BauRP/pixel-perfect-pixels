@@ -28,7 +28,7 @@ export function NativeFirstPaintRouter({ onRouterLoaded }: { onRouterLoaded: () 
       // turn after the offline startup surface had its paint opportunity.
       flushSync(() => setProvider(() => NativeRouterProvider));
     }).catch(() => {
-      if (active) setFailed(true);
+      if (active) flushSync(() => setFailed(true));
     });
     return () => { active = false; };
   }, [ready]);

@@ -24,6 +24,18 @@ public final class NativeAdVariantRuntimeTest {
             assertEquals("", BuildConfig.UMP_TEST_DEVICE_ID);
         }
     }
+    @Test public void lateNativeAdCallbacksCannotReplaceNewRequest() {
+        NativeAdRequestEpoch epoch = new NativeAdRequestEpoch();
+        long first = epoch.begin();
+        assertTrue(epoch.isCurrent(first));
+        epoch.invalidate();
+        assertFalse(epoch.isCurrent(first));
+        long second = epoch.begin();
+        assertTrue(epoch.isCurrent(second));
+        assertFalse(epoch.isCurrent(first));
+        epoch.invalidate();
+        assertFalse(epoch.isCurrent(second));
+    }
     @Test public void noBuildTypeCanTurnAnEmptyProductionUnitIntoATestId() {
         String selected = NativeAdUnitPolicy.select(BuildConfig.USE_TEST_ADS, "");
         assertEquals(BuildConfig.USE_TEST_ADS

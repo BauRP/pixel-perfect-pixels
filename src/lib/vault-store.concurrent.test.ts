@@ -216,6 +216,18 @@ describe("real Safe operations reject stale crypto results", () => {
     vault.deleteFolder(id);
     expect(JSON.parse(localStorage.getItem("vault.store.v3") || "{}").folders).toEqual([]);
   });
+  it("does not encrypt or commit truncated source bytes and permits a later retry", async () => {
+    const vault = await unlockedVault();
+    const id = vault.createFolder("Private");
+    const bad = { name: "photo.jpg", type: "image/jpeg", size: 3,
+      arrayBuffer: async () => new Uint8Array([1,2]).buffer } as File;
+    await expect(vault.addFiles(id, [bad])).rejects.toThrow("read completely");
+    expect(mockCrypto.encrypt).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem("vault.store.v3") || "{}").folders[0].files).toEqual([]);
+    mockCrypto.encrypt.mockResolvedValue({iv:"iv",cipher:"encrypted"});
+    await vault.addFiles(id, [{...bad, arrayBuffer: async () => new Uint8Array([1,2,3]).buffer} as File]);
+    expect(JSON.parse(localStorage.getItem("vault.store.v3") || "{}").folders[0].files).toHaveLength(1);
+  });
   it("allows deleting a Safe folder after a failed encrypted import", async () => {
     const vault = await unlockedVault();
     const id = vault.createFolder("Retry");

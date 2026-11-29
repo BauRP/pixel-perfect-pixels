@@ -287,6 +287,8 @@ export const vault = {
         const f = files[i];
         const buf = await readFileBytes(f);
         assertCurrent();
+        if (!Number.isSafeInteger(f.size) || f.size < 0 || buf.byteLength !== f.size)
+          throw new Error("Selected file could not be read completely");
         const { iv, cipher } = await encryptBytes(buf, importKey);
         assertCurrent();
         const id = createSecureId();

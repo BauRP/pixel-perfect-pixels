@@ -68,6 +68,7 @@ public class NativeAdsPlugin extends Plugin {
 
     private NativeAd nativeAd = null;
     private boolean loading = false;
+    private final NativeAdRequestEpoch requestEpoch = new NativeAdRequestEpoch();
     private final AtomicBoolean sdkInitStarted = new AtomicBoolean(false);
     // Google Mobile Ads initialization is asynchronous. The first AdLoader
     // must wait for its completion callback, as in the working Wave Notes app.
@@ -99,8 +100,10 @@ public class NativeAdsPlugin extends Plugin {
     }
 
     private void ensureConsentFlow() {
+        final Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!consentFlowStarted.compareAndSet(false, true)) return;
-        getActivity().runOnUiThread(this::gatherConsent);
+        activity.runOnUiThread(this::gatherConsent);
     }
 
     /**
@@ -146,7 +149,10 @@ public class NativeAdsPlugin extends Plugin {
      */
     private void gatherConsent() {
         final Activity activity = getActivity();
-        if (activity == null) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            consentFlowStarted.set(false);
+            return;
+        }
         consentInfo = UserMessagingPlatform.getConsentInformation(activity);
         ConsentRequestParameters.Builder pb = new ConsentRequestParameters.Builder();
         // Debug-only geography override (BuildConfig values are empty in release).
@@ -342,6 +348,12 @@ public class NativeAdsPlugin extends Plugin {
     // ── Loading ─────────────────────────────────────────────────────────────
     @PluginMethod
     public void loadAd(final PluginCall call) {
+        // Serialize admission, teardown and Google callbacks on the UI thread.
+        // Two bridge calls must not both pass the loading check.
+        mainHandler.post(() -> loadAdOnMain(call));
+    }
+
+    private void loadAdOnMain(final PluginCall call) {
         ensureConsentFlow();
         final String prodId = call.getString("adId");
         if (prodId == null || prodId.isEmpty()) {
@@ -378,6 +390,7 @@ public class NativeAdsPlugin extends Plugin {
         }
         final String adId = NativeAdUnitPolicy.select(BuildConfig.USE_TEST_ADS, prodId);
         loading = true;
+        final long token = requestEpoch.begin();
         ret.put("started", true);
         call.resolve(ret);
 
@@ -385,7 +398,7 @@ public class NativeAdsPlugin extends Plugin {
             // Google requires consent BEFORE SDK initialization. Retest it
             // after asynchronous initialization, in case it was withdrawn.
             final Runnable startRequest = () -> {
-                if (!loading) return;
+                if (!loading || !requestEpoch.isCurrent(token)) return;
                 Activity current = getActivity();
                 if (current == null || current.isDestroyed() || current.isFinishing()) {
                     reportAdFailure(-1002, "ACTIVITY_UNAVAILABLE");
@@ -399,6 +412,10 @@ public class NativeAdsPlugin extends Plugin {
                 try {
                     AdLoader loader = new AdLoader.Builder(current, adId)
                             .forNativeAd(ad -> {
+                                if (!requestEpoch.isCurrent(token)) {
+                                    ad.destroy();
+                                    return;
+                                }
                                 loading = false;
                                 Activity a = getActivity();
                                 if (a == null || a.isDestroyed() || a.isFinishing()) {
@@ -418,6 +435,7 @@ public class NativeAdsPlugin extends Plugin {
                             .withAdListener(new AdListener() {
                                 @Override
                                 public void onAdFailedToLoad(LoadAdError error) {
+                                    if (!requestEpoch.isCurrent(token)) return;
                                     loading = false;
                                     Log.w(TAG, "native ad failed: " + error.getCode() + " " + error.getMessage());
                                     JSObject ev = new JSObject();
@@ -448,7 +466,7 @@ public class NativeAdsPlugin extends Plugin {
                 sdkGate.await(startRequest);
                 initSdk();
                 mainHandler.postDelayed(() -> {
-                    if (sdkGate.expire(startRequest)) {
+                    if (requestEpoch.isCurrent(token) && sdkGate.expire(startRequest)) {
                         sdkInitStarted.set(false);
                         Log.w(TAG, "Mobile Ads SDK initialization deadline exceeded");
                         reportAdFailure(-1003, "SDK_INIT_TIMEOUT");
@@ -581,9 +599,10 @@ public class NativeAdsPlugin extends Plugin {
 
     @PluginMethod
     public void destroy(final PluginCall call) {
-        final Activity activity = getActivity();
-        if (activity != null) activity.runOnUiThread(this::tearDown);
-        call.resolve();
+        mainHandler.post(() -> {
+            tearDown();
+            call.resolve();
+        });
     }
 
     @Override
@@ -780,6 +799,8 @@ public class NativeAdsPlugin extends Plugin {
     }
 
     private void tearDown() {
+        requestEpoch.invalidate();
+        sdkGate.clear();
         if (clipFrame != null && clipFrame.getParent() instanceof ViewGroup) {
             ((ViewGroup) clipFrame.getParent()).removeView(clipFrame);
         }
