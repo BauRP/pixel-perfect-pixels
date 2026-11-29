@@ -1,4 +1,5 @@
 import { useStableStoreSelector } from "./store-selector";
+import { notifyStoreListeners } from "./store-notify";
 import { commitStateAfterPersistence, parseVaultMetadata, isSafeVaultId, isSafeVaultBlobPath } from "./vault-transaction";
 import { createSecureId } from "./secure-id";
 import { isSafeOperationCurrent } from "./vault-lifecycle";
@@ -113,7 +114,7 @@ function hydrate() {
     hydrationError = new Error("Safe metadata could not be read; changes are blocked to protect your files");
   }
 }
-function emit() { listeners.forEach((l) => l()); }
+function emit() { notifyStoreListeners(listeners); }
 /** The PIN screen is not the security boundary: operations against encrypted
  * disk data must independently enforce the in-memory file key. */
 function requireUnlockedSafe(): void {

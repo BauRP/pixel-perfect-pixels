@@ -12,6 +12,7 @@
 // Everything is 100% local: no file bytes ever leave the device.
 
 import { useStableStoreSelector } from "./store-selector";
+import { notifyStoreListeners } from "./store-notify";
 import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { dropThumbnails } from "./thumbnails";
@@ -53,8 +54,12 @@ type State = {
 
 let state: State = { albums: [], scanning: false, scanned: false, mediaPermission: "unknown" };
 let mediaRequestedAutomatically = false;
+let mediaAccessVersion = 0;
+let mediaAccessChanging = false;
+const isMediaPermissionState = (value: unknown): value is Exclude<State["mediaPermission"], "unknown"> =>
+  value === "granted" || value === "partial" || value === "denied" || value === "prompt";
 let listeners: (() => void)[] = [];
-const emit = () => listeners.forEach((l) => l());
+const emit = () => notifyStoreListeners(listeners);
 const set = (s: Partial<State>) => { state = { ...state, ...s }; emit(); };
 
 const IMG = /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i;
@@ -486,15 +491,30 @@ const isMissingError = (m: string) => /does not exist|not found|ENOENT|no such/i
 
 /** Permission refusal and a broken native bridge are different outcomes.
  * A temporary bridge failure must not erase previously displayed albums. */
-async function ensureMediaPermission(): Promise<"allowed" | "denied" | "unavailable"> {
+async function ensureMediaPermission(version: number): Promise<"allowed" | "denied" | "unavailable"> {
   const { SecureVault } = await import("./native-vault");
+  let requestedHere = false;
+  const current = () => version === mediaAccessVersion && !mediaAccessChanging;
   try {
-    let { state: st } = await SecureVault.checkMediaPermission();
+    let st = (await SecureVault.checkMediaPermission())?.state;
+    if (!current()) return "unavailable";
+    if (!isMediaPermissionState(st)) return "unavailable";
     if (st === "prompt" && !mediaRequestedAutomatically) {
       mediaRequestedAutomatically = true;
-      st = (await SecureVault.requestMediaPermission()).state;
+      requestedHere = true;
+      st = (await SecureVault.requestMediaPermission())?.state;
+      if (!current()) return "unavailable";
+      if (!isMediaPermissionState(st)) {
+        mediaRequestedAutomatically = false;
+        return "unavailable";
+      }
     }
-    set({ mediaPermission: st });
+    // A narrower grant must never leave previously authorized thumbnails
+    // on screen if the following MediaStore query fails.
+    if ((st === "partial" && state.mediaPermission === "granted") || st === "denied") {
+      dropRemovedThumbnails([]);
+      set({ albums: [], mediaPermission: st });
+    } else set({ mediaPermission: st });
     console.info(SCAN_TAG, "media permission:", st);
     // "prompt" means Android has NOT decided yet, which is not the same
     // as the user explicitly denying access. Never clear prior albums.
@@ -503,13 +523,14 @@ async function ensureMediaPermission(): Promise<"allowed" | "denied" | "unavaila
   } catch (e) {
     // No Android permission decision was received: keep the previous
     // permission state and photos, and let the next foreground scan retry.
-    console.warn(SCAN_TAG, "permission check unavailable:", errText(e));
+    if (requestedHere && current()) mediaRequestedAutomatically = false;
+    console.warn(SCAN_TAG, "permission check unavailable");
     return "unavailable";
   }
 }
 
-async function runNativeScan(): Promise<ScanResult> {
-  const permission = await ensureMediaPermission();
+async function runNativeScan(version: number): Promise<ScanResult> {
+  const permission = await ensureMediaPermission(version);
   if (permission === "unavailable") {
     return { status: "unavailable", albums: [], errors: ["media permission bridge unavailable"], roots: [] };
   }
@@ -560,12 +581,19 @@ async function scanNative(): Promise<boolean> {
 
   activeScanPromise = (async () => {
     if (state.scanning) return true;
+    if (mediaAccessChanging) return true;
+    const version = mediaAccessVersion;
     set({ scanning: true });
     let res: ScanResult;
     try {
-      res = await runNativeScan();
+      res = await runNativeScan(version);
     } catch (e) {
       res = { status: "unavailable", albums: [], errors: [errText(e)], roots: [] };
+    }
+    // A query started before the user changed access cannot republish the old grant.
+    if (version !== mediaAccessVersion || mediaAccessChanging) {
+      set({ scanning: false });
+      return true;
     }
     lastScanResult = res;
     console.info(SCAN_TAG, `scan ${res.status}: ${res.albums.length} album(s), ${res.errors.length} error(s)`);
@@ -603,16 +631,26 @@ let pendingAfterScan = false;
 export const deviceScan = {
   /** Explicit permission change, initiated by the user's tap. */
   async changeMediaAccess() {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!Capacitor.isNativePlatform() || mediaAccessChanging) return;
+    mediaAccessChanging = true;
+    mediaAccessVersion++;
     mediaRequestedAutomatically = true;
-    const { SecureVault } = await import("./native-vault");
     try {
-      const { state: status } = await SecureVault.requestMediaPermission({ reselect: true });
-      set({ mediaPermission: status });
-      await deviceScan.scan();
-    } catch (error) {
-      console.warn(SCAN_TAG, "media access update failed:", errText(error));
+      const { SecureVault } = await import("./native-vault");
+      const status = (await SecureVault.requestMediaPermission({ reselect: true }))?.state;
+      if (!isMediaPermissionState(status)) throw new Error("Invalid permission response");
+      if (status === "partial" || status === "denied") {
+        dropRemovedThumbnails([]);
+        set({ albums: [], mediaPermission: status });
+      } else set({ mediaPermission: status });
+    } catch {
+      mediaRequestedAutomatically = false;
+      console.warn(SCAN_TAG, "media access update failed");
+    } finally {
+      mediaAccessChanging = false;
     }
+    // Also recheck after a failed bridge reply: Android may have changed the grant.
+    await deviceScan.scan();
   },
   /**
    * Debounced, coalesced rescan for lifecycle events. Bursts of focus /

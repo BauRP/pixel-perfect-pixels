@@ -23,6 +23,7 @@ import { createLatestAsyncDispatcher } from "./native-ad-placement";
 import { waitForNativePlugin } from "./native-ad-bridge-ready";
 import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
 import { createAsyncSnapshotGate } from "./async-snapshot-gate";
+import { notifyStoreListeners } from "./store-notify";
 
 export { cssColorToHex } from "./css-color";
 import { cssColorToHex } from "./css-color";
@@ -114,7 +115,7 @@ function setState(next: AdState, detail = "") {
   lastDetail = detail;
   const level = ERROR_STATES.includes(next) ? "error" : WARN_STATES.includes(next) ? "warn" : "info";
   adLog(level, `${prev} → ${next}${detail ? ` (${detail})` : ""}`);
-  listeners.forEach((l) => l());
+  notifyStoreListeners(listeners);
 }
 
 /** True only for builds that use Google's test ad unit (debug); enables the on-tile state label. */
@@ -180,7 +181,9 @@ function clearDeadline() {
   if (deadlineTimer !== null) clearTimeout(deadlineTimer);
   deadlineTimer = null;
 }
-const eligible = () => foreground && screenActive > 0 && state !== "LOADED";
+const inForeground = () => foreground &&
+  (typeof document === "undefined" || document.visibilityState !== "hidden");
+const eligible = () => inForeground() && screenActive > 0 && state !== "LOADED";
 
 function scheduleRetry() {
   // A late SDK error cannot create another timer after UMP consent is gone.
@@ -197,7 +200,9 @@ function onNetwork(status: NetStatus) {
   networkFreshness.advance();
   const prev = net;
   net = status;
-  if (state === "LOADED") return;
+  // Connectivity is independent of UMP. Never overwrite a pending/refused
+  // consent state with a network error while requests are forbidden.
+  if (!canRequestAds || state === "LOADED") return;
   if (status === "none") {
     clearRetry();
     if (!requestInFlight) setState("NO_INTERNET");
@@ -233,17 +238,17 @@ function onAdLoaded() {
 
 function onConsent(c: ConsentStatus) {
   consentFreshness.advance();
-  setPrivacyRequired(!!c.required);
+  setPrivacyRequired(c?.required === true);
   const was = canRequestAds;
-  canRequestAds = !!c.canRequestAds;
-  if (c.debugFallback) adLog("warn", "consent unresolved — DEBUG fallback allows test ads only");
+  canRequestAds = c?.canRequestAds === true;
+  if (c?.debugFallback === true) adLog("warn", "consent unresolved — DEBUG fallback allows test ads only");
   if (!canRequestAds) {
     clearRetry();
     clearDeadline();
     requestInFlight = false;
     const hadAd = state === "LOADED";
-    setState(c.resolved ? "CONSENT_REQUIRED" : "CONSENT_PENDING",
-      c.resolved ? "consent does not permit ad requests" : "waiting for consent info");
+    setState(c?.resolved === true ? "CONSENT_REQUIRED" : "CONSENT_PENDING",
+      c?.resolved === true ? "consent does not permit ad requests" : "waiting for consent info");
     // Remove the native overlay as soon as permission is withdrawn.
     if (hadAd) void NativeAds.destroy().catch(() => {});
     return;
@@ -378,7 +383,7 @@ async function initializeNativeAds(): Promise<void> {
     const consentToken = consentFreshness.capture();
     const consent = await NativeAds.getConsentStatus();
     testAdsBuild = !!build.testAds;
-    listeners.forEach((l) => l());
+    notifyStoreListeners(listeners);
 
     started = true;
     bridgeRetryCount = 0;
@@ -393,7 +398,7 @@ async function initializeNativeAds(): Promise<void> {
           clearRetry();
           return;
         }
-        resumeListeners.forEach((l) => l()); // keep native overlay aligned
+        notifyStoreListeners(resumeListeners); // keep native overlay aligned
         if (state !== "LOADED" && !requestInFlight) {
           attempt = 0;
           void requestAd();
@@ -518,7 +523,7 @@ function setPrivacyRequired(v: boolean) {
   privacyFreshness.advance();
   if (v === privacyRequired) return;
   privacyRequired = v;
-  privacyListeners.forEach((l) => l());
+  notifyStoreListeners(privacyListeners);
 }
 function watchPrivacy() {
   if (privacyWatch || !isNativeAdSupported()) return;
