@@ -20,3 +20,24 @@ export const mediaAccessCopy: Record<Lang, { partial: string; denied: string; ch
   vi: { partial: "Chỉ có thể xem ảnh và video đã chọn.", denied: "Quyền truy cập ảnh và video bị giới hạn.", change: "Thay đổi quyền" },
   id: { partial: "Hanya foto dan video yang dipilih tersedia.", denied: "Akses foto dan video dibatasi.", change: "Ubah akses" },
 };
+
+/** A failed provider request is not a genuinely empty photo library. */
+export const mediaScanRecoveryCopy: Record<Lang, { message: string; retry: string }> = {
+  en: { message: "Could not refresh photos and videos.", retry: "Try again" },
+  ru: { message: "Не удалось обновить фото и видео.", retry: "Повторить" },
+  kk: { message: "Фото мен бейнелерді жаңарту мүмкін болмады.", retry: "Қайталау" },
+  pt: { message: "Não foi possível atualizar fotos e vídeos.", retry: "Tentar novamente" },
+  es: { message: "No se pudieron actualizar las fotos y vídeos.", retry: "Reintentar" },
+  fr: { message: "Impossible d’actualiser les photos et vidéos.", retry: "Réessayer" },
+  ar: { message: "تعذر تحديث الصور ومقاطع الفيديو.", retry: "إعادة المحاولة" },
+  zh: { message: "无法刷新照片和视频。", retry: "重试" },
+  ko: { message: "사진과 동영상을 새로 고칠 수 없습니다.", retry: "다시 시도" },
+  ja: { message: "写真と動画を更新できませんでした。", retry: "再試行" },
+  de: { message: "Fotos und Videos konnten nicht aktualisiert werden.", retry: "Erneut versuchen" },
+  it: { message: "Impossibile aggiornare foto e video.", retry: "Riprova" },
+  tr: { message: "Fotoğraf ve videolar yenilenemedi.", retry: "Tekrar dene" },
+  pl: { message: "Nie udało się odświeżyć zdjęć i filmów.", retry: "Spróbuj ponownie" },
+  hi: { message: "फ़ोटो और वीडियो अपडेट नहीं हो सके।", retry: "फिर कोशिश करें" },
+  vi: { message: "Không thể làm mới ảnh và video.", retry: "Thử lại" },
+  id: { message: "Foto dan video tidak dapat diperbarui.", retry: "Coba lagi" },
+};

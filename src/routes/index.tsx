@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n";
 import { deviceScan, useDeviceScan, type ScannedAlbum } from "@/lib/device-scan";
 import { Loader2, Play, ImagePlus } from "lucide-react";
 import { useLang } from "@/lib/i18n";
-import { mediaAccessCopy } from "@/lib/media-access-copy";
+import { mediaAccessCopy, mediaScanRecoveryCopy } from "@/lib/media-access-copy";
 import { useEffect, useMemo, useState } from "react";
 import { ViewOptionsMenu } from "@/components/ViewOptionsMenu";
 import { useViewPrefs, sortRows } from "@/lib/view-prefs";
@@ -35,6 +35,7 @@ function GalleryIndex() {
   const scanning = useDeviceScan((s) => s.scanning);
   const scanned = useDeviceScan((s) => s.scanned);
   const mediaPermission = useDeviceScan((s) => s.mediaPermission);
+  const scanUnavailable = useDeviceScan((s) => s.nativeScanUnavailable === true);
   const [lang] = useLang();
   const mediaText = mediaAccessCopy[lang];
   const [filter, setFilter] = useState<Filter>("all");
@@ -99,7 +100,7 @@ function GalleryIndex() {
     return sortRows(rows, prefs.field, prefs.dir).map((r) => r.album);
   }, [filteredAlbums, prefs.field, prefs.dir]);
 
-  const showEmpty = scanned && filteredAlbums.length === 0;
+  const showEmpty = scanned && !scanUnavailable && filteredAlbums.length === 0;
 
   const FILTERS: { id: Filter; label: string }[] = [
     { id: "all", label: t("filter_all") },
@@ -149,7 +150,7 @@ function GalleryIndex() {
         </div>
       </div>
 
-      {(mediaPermission === "partial" || mediaPermission === "denied") && (
+      {(mediaPermission === "partial" || mediaPermission === "denied" || mediaPermission === "prompt") && (
         <div className="mx-4 mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-3">
           <span className="min-w-0 flex-1 text-xs text-muted-foreground">
             {mediaPermission === "partial" ? mediaText.partial : mediaText.denied}
@@ -159,6 +160,15 @@ function GalleryIndex() {
             className="tap inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-foreground disabled:opacity-50">
             <ImagePlus size={16} />
             {mediaText.change}
+          </button>
+        </div>
+      )}
+      {scanUnavailable && mediaPermission !== "prompt" && (
+        <div className="mx-4 mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-3">
+          <span className="min-w-0 flex-1 text-xs text-muted-foreground" role="status">{mediaScanRecoveryCopy[lang].message}</span>
+          <button type="button" disabled={scanning} onClick={() => void deviceScan.scan()}
+            className="tap min-h-11 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-foreground disabled:opacity-50">
+            {mediaScanRecoveryCopy[lang].retry}
           </button>
         </div>
       )}

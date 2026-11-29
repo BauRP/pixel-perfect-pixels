@@ -130,3 +130,33 @@ describe("ad request generation and visibility recovery", () => {
     } finally {resume();stop();}
   });
 });
+
+describe("native cache recovery and network validation", () => {
+  it("recovers an already-loaded native ad without depending on a second event", async () => {
+    mock.loadAd.mockResolvedValueOnce({started:false,reason:"ALREADY_LOADED"});
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("LOADED"));
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    } finally {stop();}
+  });
+  it("waits for validated connectivity instead of trusting malformed network responses", async () => {
+    mock.getNetworkState.mockResolvedValue({status:"garbage"});
+    mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("WAITING_FOR_NETWORK"));
+      expect(mock.loadAd).not.toHaveBeenCalled();
+      mock.events.get("networkChanged")!(null);
+      expect(mock.loadAd).not.toHaveBeenCalled();
+      mock.events.get("networkChanged")!({status:"online"});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("adLoaded")!({});
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {stop();}
+  });
+});

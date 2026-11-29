@@ -197,7 +197,12 @@ function scheduleRetry() {
   }, delay);
 }
 
-function onNetwork(status: NetStatus) {
+function normalizeNetwork(status: unknown): NetStatus {
+  return status === "online" || status === "none" ? status : "unvalidated";
+}
+
+function onNetwork(raw: unknown) {
+  const status = normalizeNetwork(raw);
   networkFreshness.advance();
   const prev = net;
   net = status;
@@ -232,7 +237,9 @@ function onAdLoaded() {
   if (!canRequestAds) {
     if (state !== "CONSENT_REQUIRED" && state !== "CONSENT_PENDING")
       setState("CONSENT_REQUIRED", "late ad discarded after consent changed");
-    void NativeAds.destroy().catch(() => {});
+    // Native consent revocation owns destruction; a delayed destroy here
+    // could invalidate the next eligible request. Keep the overlay hidden.
+    hideNativeAd();
     return;
   }
   setState("LOADED");
@@ -330,8 +337,14 @@ async function requestAd(): Promise<void> {
       }
       return;
     }
-    if (!res.started && res.reason !== "LOAD_IN_PROGRESS" && res.reason !== "ALREADY_LOADED") {
-      onAdFailed(false, res.reason ?? "not started");
+    // This is an authoritative native cache acknowledgement, even if the
+    // separate adLoaded event was lost during WebView recovery.
+    if (res?.reason === "ALREADY_LOADED") {
+      onAdLoaded();
+      return;
+    }
+    if (res?.started !== true && res?.reason !== "LOAD_IN_PROGRESS") {
+      onAdFailed(false, res?.reason ?? "not started");
     }
   } catch (e) {
     if (requestFreshness.isCurrent(requestToken))
@@ -371,7 +384,7 @@ async function initializeNativeAds(): Promise<void> {
 
   const handles: Array<{ remove: () => Promise<void> }> = [];
   try {
-    handles.push(await NativeAds.addListener("networkChanged", (d) => onNetwork(d.status)));
+    handles.push(await NativeAds.addListener("networkChanged", (d) => onNetwork(d?.status)));
     handles.push(await NativeAds.addListener("adLoaded", onAdLoaded));
     handles.push(await NativeAds.addListener("adFailed", (d) =>
       onAdFailed(!!d.noFill, `code ${d.code}: ${d.message}`)));
@@ -384,7 +397,7 @@ async function initializeNativeAds(): Promise<void> {
     const networkToken = networkFreshness.capture();
     const network = await NativeAds.getNetworkState();
     if (networkFreshness.isCurrent(networkToken)) {
-      net = network.status;
+      net = normalizeNetwork(network?.status);
       networkFreshness.advance();
     }
     const consentToken = consentFreshness.capture();

@@ -81,3 +81,22 @@ describe("confirmed deletion versus a running native scan", () => {
     expect(deviceScan.getAlbum("DCIM")?.items.map(i => i.name)).toEqual(["kept.jpg"]);
   });
 });
+
+describe("native scan snapshot and explicit recovery", () => {
+  it("preserves unchanged album objects and recovers after a provider failure", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan,getLastScanResult} = await import("./device-scan");
+    await deviceScan.scan();
+    const original = deviceScan.getAlbum("DCIM");
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")).toBe(original);
+    mock.items.mockRejectedValueOnce(new Error("temporary provider failure"));
+    await deviceScan.scan();
+    expect(getLastScanResult()?.status).toBe("unavailable");
+    expect(deviceScan.getAlbum("DCIM")).toBe(original);
+    mock.items.mockResolvedValue({items:[]});
+    await deviceScan.scan();
+    expect(getLastScanResult()?.status).toBe("empty");
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+  });
+});

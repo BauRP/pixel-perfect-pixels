@@ -22,6 +22,7 @@ import { groupMediaItems, groupMediaItemsInBatches } from "./media-grouping";
 import { createRemovalMatcher } from "./media-removal-match";
 import { normalizeNativeMedia, createNativeMediaDeduplicator } from "./native-media-normalize";
 import { classifyNativeRows } from "./native-scan-status";
+import { reconcileNativeAlbums } from "./native-media-reconcile";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
 
 export type ScannedItem = {
@@ -50,6 +51,7 @@ type State = {
   scanning: boolean;
   scanned: boolean;
   mediaPermission: "unknown" | "prompt" | "granted" | "partial" | "denied";
+  nativeScanUnavailable?: boolean;
 };
 
 let state: State = { albums: [], scanning: false, scanned: false, mediaPermission: "unknown" };
@@ -615,14 +617,15 @@ async function scanNative(): Promise<boolean> {
 
     // SAFEGUARD: Never wipe existing albums on a subsequent empty or partial scan result
     if (res.status === "success" || res.status === "empty") {
-      dropRemovedThumbnails(res.albums);
-      set({ albums: res.albums, scanning: false, scanned: true });
+      const albums = reconcileNativeAlbums(state.albums, res.albums);
+      if (albums !== state.albums) dropRemovedThumbnails(albums);
+      set({ albums, scanning: false, scanned: true, nativeScanUnavailable: false });
     } else if (res.status === "permission_denied") {
       dropRemovedThumbnails([]);
-      set({ albums: [], scanning: false, scanned: true });
+      set({ albums: [], scanning: false, scanned: true, nativeScanUnavailable: false });
     } else {
       console.warn(SCAN_TAG, `keeping ${state.albums.length} existing album(s) — status: ${res.status}, genuineEmpty: ${genuineEmpty}`);
-      set({ scanning: false, scanned: true });
+      set({ scanning: false, scanned: true, nativeScanUnavailable: true });
     }
     return true;
   })();
@@ -763,7 +766,7 @@ export const deviceScan = {
   },
 };
 
-const SERVER_STATE: State = { albums: [], scanning: false, scanned: false };
+const SERVER_STATE: State = { albums: [], scanning: false, scanned: false, mediaPermission: "unknown" };
 
 function subscribe(cb: () => void) {
   listeners.push(cb);
