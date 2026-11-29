@@ -39,8 +39,8 @@ export interface SecureVaultPlugin {
   shareMediaUris(options: { uris: string[]; title: string;
     mime?: "image/*" | "video/*" | "*/*" }): Promise<{ success: boolean }>;
   restoreFile(options: {
-    base64: string; name?: string; mime?: string; relativePath?: string;
-  }): Promise<{ path: string }>;
+    base64: string; name?: string; mime?: string; relativePath?: string; expectedBytes?: number;
+  }): Promise<{ path: string; bytesWritten?: number }>;
 }
 
 const noop: SecureVaultPlugin = {
@@ -193,18 +193,23 @@ export async function shareNative(opts: {
   return !!res.success;
 }
 
+// One outstanding chooser request, including a repeated tap while Android opens it.
+let albumShareInFlight = false;
+
 /** Share Android albums via URI grants, not memory-hungry copied File[]. */
 export async function shareNativeAlbum(
   uris: string[], title: string, mime: "image/*" | "video/*" | "*/*" = "*/*",
 ): Promise<boolean> {
   // Match the Java bridge cap before serializing a huge album into a
   // Capacitor call. Never silently share only a subset of the user's album.
-  if (!isNative() || uris.length === 0 || uris.length > 1000) return false;
+  if (!isNative() || uris.length === 0 || uris.length > 1000 || albumShareInFlight) return false;
+  albumShareInFlight = true;
   try {
     const result = await SecureVault.shareMediaUris({ uris, title, mime });
     // A missing or malformed bridge reply is not a successful share.
     return result?.success === true;
   } catch { return false; }
+  finally { albumShareInFlight = false; }
 }
 
 /** A native bridge result is not automatically proof that an encrypted
@@ -216,14 +221,16 @@ export async function shareNativeAlbum(
  * folder (e.g. "DCIM/Camera") and re-register them with the MediaStore.
  */
 export async function restoreToPublic(opts: {
-  base64: string; name: string; mime: string; relativePath?: string;
+  base64: string; name: string; mime: string; relativePath?: string; expectedBytes: number;
 }): Promise<string> {
   if (!isNative()) return "";
+  if (!Number.isSafeInteger(opts.expectedBytes) || opts.expectedBytes <= 0)
+    throw new Error("Invalid restored media length");
   const res = await SecureVault.restoreFile(opts);
   const path = res?.path;
   // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
   // A bogus bridge reply must never authorize deleting the encrypted copy.
-  if (!isPublishedMediaDestination(path))
-    throw new Error("Android did not confirm a published restored file");
+  if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes)
+    throw new Error("Android did not confirm a complete published restored file");
   return path;
 }

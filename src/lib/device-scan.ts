@@ -649,7 +649,9 @@ export const deviceScan = {
     } finally {
       mediaAccessChanging = false;
     }
-    // Also recheck after a failed bridge reply: Android may have changed the grant.
+    // Wait for the invalidated old query to finish before starting the fresh
+    // one; returning from reselect must not merely queue an unrelated scan.
+    if (activeScanPromise) await activeScanPromise;
     await deviceScan.scan();
   },
   /**

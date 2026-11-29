@@ -50,6 +50,19 @@ describe("Android native album share", () => {
     mock.shareMediaUris.mockResolvedValueOnce({ success: true });
     expect(await shareNativeAlbum(uris, "Camera")).toBe(true);
   });
+  it("serializes outstanding chooser requests and releases the guard after failure", async () => {
+    const { shareNativeAlbum } = await import("./native-vault");
+    const uris = ["content://media/external/images/media/1"];
+    let fail!: (reason: Error) => void;
+    mock.shareMediaUris.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const first = shareNativeAlbum(uris, "Camera");
+    expect(await shareNativeAlbum(uris, "Camera")).toBe(false);
+    expect(mock.shareMediaUris).toHaveBeenCalledTimes(1);
+    fail(new Error("chooser unavailable"));
+    expect(await first).toBe(false);
+    mock.shareMediaUris.mockResolvedValueOnce({success:true});
+    expect(await shareNativeAlbum(uris, "Camera")).toBe(true);
+  });
   it("does not open Android share with an empty album", async () => {
     const { shareNativeAlbum } = await import("./native-vault");
     expect(await shareNativeAlbum([], "Empty")).toBe(false);

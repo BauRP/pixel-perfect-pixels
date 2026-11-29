@@ -261,6 +261,7 @@ function SafeFolderView() {
       releaseRestore = vault.beginFileRestore(folder.id, f.id);
       const blob = await vault.decryptFile(f);
       requireSafeSession(accessToken);
+      if (blob.size !== f.size || blob.size <= 0) throw new Error(t("restore_failed"));
       if (isNative()) {
         const base64 = await encodeSafeRestoreBlob(blob);
         requireSafeSession(accessToken);
@@ -269,6 +270,7 @@ function SafeFolderView() {
           name: f.name,
           mime: f.type,
           relativePath: publicRelativeDir(f),
+          expectedBytes: blob.size,
         });
         // Never delete the only encrypted original when a broken bridge
         // acknowledges a restore but provides no published public media.

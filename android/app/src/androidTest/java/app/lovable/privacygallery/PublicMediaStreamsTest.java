@@ -78,6 +78,25 @@ public class PublicMediaStreamsTest {
         } finally { removeTestDir(dir); }
     }
 
+    @Test public void restoreRejectsShortAndLongPayloadBeforePublication() throws Exception {
+        File dir = newTestDir("nova-media-length");
+        try {
+            for (long expectedLength : new long[] {2, 4}) {
+                try (InputStream media = PublicMediaStreams.fromBase64("bmV3")) {
+                    PublicMediaStreams.writeLegacy(dir, "photo.jpg", media, expectedLength);
+                    fail("Mismatched restored length must fail");
+                } catch (IOException expected) {
+                    assertEquals(0, dir.listFiles().length);
+                }
+            }
+            try (InputStream media = PublicMediaStreams.fromBase64("bmV3")) {
+                File result = PublicMediaStreams.writeLegacy(dir, "photo.jpg", media, 3);
+                assertEquals(3L, result.length());
+                assertEquals("new", new String(load(result), StandardCharsets.UTF_8));
+            }
+        } finally { removeTestDir(dir); }
+    }
+
     @Test public void writeFailureRemovesReservationAndPartiallyStagedMedia() throws Exception {
         File dir = newTestDir("nova-media-failed");
         InputStream broken = new InputStream() {

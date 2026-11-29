@@ -30,6 +30,24 @@ describe("native permission changes", () => {
     await deviceScan.scan();
     expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
   });
+  it("finishes reselect with the new authorized index, not an older query", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    let finish!: (value: {items: typeof row[]}) => void;
+    mock.items.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+    const {deviceScan} = await import("./device-scan");
+    const oldScan = deviceScan.scan();
+    await vi.waitFor(() => expect(mock.items).toHaveBeenCalledTimes(1));
+    mock.request.mockResolvedValue({state:"partial"});
+    mock.check.mockResolvedValue({state:"partial"});
+    const selected = {...row,uri:"content://media/external/file/2",name:"selected.jpg"};
+    mock.items.mockResolvedValue({items:[selected]});
+    const change = deviceScan.changeMediaAccess();
+    await vi.waitFor(() => expect(mock.request).toHaveBeenCalledTimes(1));
+    finish({items:[row]});
+    await oldScan;
+    await change;
+    expect(deviceScan.getAlbum("DCIM")?.items.map(item => item.name)).toEqual(["selected.jpg"]);
+  });
   it("rejects malformed permission replies without treating them as deletion", async () => {
     mock.check.mockResolvedValue({state:"granted"});
     const { deviceScan } = await import("./device-scan");

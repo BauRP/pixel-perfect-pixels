@@ -418,3 +418,7 @@ See §5.6: there is no App Open ad and no cooldown timer.
 
 ### 6.5 Layout insets (this version)
 - App frame (`AppShell`): `fixed inset-0` column, top padding `--app-safe-top`, background `--color-background` → the single scroll container → `BottomNav`. The top banner and its spacer are removed, so content starts directly under the status bar on every screen (Gallery, Safe, Settings and sub-views) and never hides beneath the status icons (see §5.4).
+
+
+### Safe restore bridge: verified publication length (2026-11-30)
+`restoreToPublic` requires `expectedBytes` from the decrypted Blob, checked against the Safe index before restore. The native `restoreFile` writer compares the streamed decoded length before MediaStore publication (or legacy staged-file rename); on mismatch it rolls back the new output. For verified requests the bridge returns `path` and `bytesWritten`; JS requires a valid public destination and matching byte count before dropping the encrypted original. Older direct native callers without `expectedBytes` retain the original non-destructive writer contract; the production Safe restore path always supplies it. This changes only the existing bridge receipt, not encryption, metadata schema, permissions or UI.

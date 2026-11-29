@@ -780,6 +780,11 @@ public class SecureVaultPlugin extends Plugin {
      * galleries. On any failed write/publication delete the uncommitted row. */
     private Uri writePublishedMedia(Uri collection, String name,
             String mime, String relative, InputStream bytes) throws IOException {
+        return writePublishedMedia(collection, name, mime, relative, bytes, -1L);
+    }
+
+    private Uri writePublishedMedia(Uri collection, String name,
+            String mime, String relative, InputStream bytes, long expectedBytes) throws IOException {
         ContentResolver resolver = getContext().getContentResolver();
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, PublicMediaWritePolicy.fileName(name));
@@ -792,7 +797,7 @@ public class SecureVaultPlugin extends Plugin {
         try {
             try (OutputStream output = resolver.openOutputStream(uri, "w")) {
                 if (output == null) throw new IOException("MediaStore output unavailable");
-                PublicMediaStreams.copy(bytes, output);
+                PublicMediaStreams.copyVerified(bytes, output, expectedBytes);
                 output.flush();
             }
             ContentValues ready = new ContentValues();
@@ -824,6 +829,12 @@ public class SecureVaultPlugin extends Plugin {
         String name = call.getString("name", "restored_" + System.currentTimeMillis());
         String mime = call.getString("mime", "image/jpeg");
         String relative = call.getString("relativePath", "");
+        final Long requestedBytes = call.getLong("expectedBytes");
+        final long expectedBytes = requestedBytes == null ? -1L : requestedBytes;
+        if (requestedBytes != null && expectedBytes <= 0) {
+            call.reject("Invalid restore length");
+            return;
+        }
         if (base64 == null || base64.length() == 0) {
             call.reject("base64 is required");
             return;
@@ -850,10 +861,10 @@ public class SecureVaultPlugin extends Plugin {
                 Uri collection = mime.startsWith("video/")
                         ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                         : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-                savedPath = writePublishedMedia(collection, restoreName, mime, restoreDirectory, bytes).toString();
+                savedPath = writePublishedMedia(collection, restoreName, mime, restoreDirectory, bytes, expectedBytes).toString();
             } else {
                 File dir = new File(Environment.getExternalStorageDirectory(), restoreDirectory);
-                File output = PublicMediaStreams.writeLegacy(dir, restoreName, bytes);
+                File output = PublicMediaStreams.writeLegacy(dir, restoreName, bytes, expectedBytes);
                 savedPath = output.getAbsolutePath();
                 Intent scan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
                 scan.setData(Uri.fromFile(output));
@@ -861,6 +872,7 @@ public class SecureVaultPlugin extends Plugin {
             }
             JSObject ret = new JSObject();
             ret.put("path", savedPath);
+            if (expectedBytes >= 0) ret.put("bytesWritten", expectedBytes);
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("restore failed");

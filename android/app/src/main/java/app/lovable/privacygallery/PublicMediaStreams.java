@@ -50,11 +50,25 @@ final class PublicMediaStreams {
     }
 
     static void copy(InputStream input, OutputStream output) throws IOException {
+        copyVerified(input, output, -1L);
+    }
+
+    /** Verify the exact decoded length before the caller publishes a file.
+     * -1 is reserved for older non-destructive export callers. */
+    static long copyVerified(InputStream input, OutputStream output, long expectedBytes) throws IOException {
         byte[] chunk = new byte[64 * 1024];
+        long count = 0;
         int n;
         while ((n = input.read(chunk)) != -1) {
-            if (n > 0) output.write(chunk, 0, n);
+            if (n <= 0) continue;
+            if (expectedBytes >= 0 && n > expectedBytes - count)
+                throw new IOException("Decoded media exceeds expected length");
+            output.write(chunk, 0, n);
+            count += n;
         }
+        if (expectedBytes >= 0 && count != expectedBytes)
+            throw new IOException("Incomplete decoded media");
+        return count;
     }
 
     /**
@@ -63,6 +77,10 @@ final class PublicMediaStreams {
      * user media. On any failure remove both temporary and reserved files.
      */
     static File writeLegacy(File dir, String name, InputStream media) throws IOException {
+        return writeLegacy(dir, name, media, -1L);
+    }
+
+    static File writeLegacy(File dir, String name, InputStream media, long expectedBytes) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs())
             throw new IOException("Media directory unavailable");
         String safeName = PublicMediaWritePolicy.fileName(name);
@@ -81,7 +99,7 @@ final class PublicMediaStreams {
         try {
             staged = File.createTempFile(".nova-incomplete-", ".tmp", dir);
             try (FileOutputStream out = new FileOutputStream(staged)) {
-                copy(media, out);
+                copyVerified(media, out, expectedBytes);
                 out.getFD().sync();
             }
             if (!staged.renameTo(reserved)) throw new IOException("Media rename failed");
