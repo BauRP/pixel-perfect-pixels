@@ -109,9 +109,11 @@ export async function deleteOriginals(paths: string[]): Promise<DeleteResult> {
     // A malformed, late or partial bridge reply is never permission to
     // remove any other item from the gallery or its encrypted index.
     const reported = new Set(Array.isArray(result?.deleted) ? result.deleted : []);
-    const deleted = requested.filter(path => reported.has(path));
+    // A contradictory Android acknowledgement is not confirmation of deletion.
+    const rejected = new Set(Array.isArray(result?.failed) ? result.failed : []);
+    const deleted = requested.filter(path => reported.has(path) && !rejected.has(path));
     const confirmed = new Set(deleted);
-    return { deleted, failed: requested.filter(path => !confirmed.has(path)) };
+    return { deleted, failed: [...new Set(paths)].filter(path => !confirmed.has(path)) };
   } catch {
     return { deleted: [], failed: paths };
   } finally {
@@ -192,8 +194,11 @@ export async function shareNativeAlbum(
   // Match the Java bridge cap before serializing a huge album into a
   // Capacitor call. Never silently share only a subset of the user's album.
   if (!isNative() || uris.length === 0 || uris.length > 1000) return false;
-  const result = await SecureVault.shareMediaUris({ uris, title, mime });
-  return !!result.success;
+  try {
+    const result = await SecureVault.shareMediaUris({ uris, title, mime });
+    // A missing or malformed bridge reply is not a successful share.
+    return result?.success === true;
+  } catch { return false; }
 }
 
 /** A native bridge result is not automatically proof that an encrypted

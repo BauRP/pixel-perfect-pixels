@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * On legacy Android Chromium, synchronous mounting of the complete route
@@ -20,7 +21,12 @@ export function useNativeFirstPaint(): boolean {
       if (!alive || fired) return;
       fired = true;
       clearTimeout(deadline);
-      setReady(true);
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+      if (frameTimer !== undefined) clearTimeout(frameTimer);
+      // Both paths are timer callbacks, outside React render/effects. Force
+      // this one readiness commit even if an old WebView scheduler stalls.
+      flushSync(() => setReady(true));
     };
     firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {

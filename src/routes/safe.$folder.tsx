@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { useDeviceScan, materializeFile, deviceScan, type ScannedItem } from "@/lib/device-scan";
 import { photoFlags } from "@/lib/photo-flags";
 import { partitionDeletableMedia } from "@/lib/media-delete-protection";
+import { isCompleteMediaForSafeMove } from "@/lib/safe-move-integrity";
 import {
   isNative, deleteOriginals, ensurePrivateVaultDir,
   restoreToPublic, shareNative,
@@ -173,8 +174,12 @@ function SafeFolderView() {
       for (const it of movable) {
         requireSafeSession(accessToken);
         try {
-          const file = await materializeFile(it);
+          // Re-read native media rather than moving a cached preview of an older file.
+          const file = await materializeFile(it.nativeUri ? { ...it, file: null } : it);
           requireSafeSession(accessToken);
+          if (!isCompleteMediaForSafeMove(it.size, file.size)) {
+            throw new Error("Selected media could not be read completely");
+          }
           // Remember where the original lived so "Restore" can put it back
           // in exactly the same public folder later on.
           await vault.addFiles(folder.id, [file], [{ origPath: it.path }]);

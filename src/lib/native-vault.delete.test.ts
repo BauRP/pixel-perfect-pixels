@@ -47,6 +47,16 @@ describe("one outstanding system delete confirmation", () => {
       failed: ["content://media/two"],
     });
   });
+  it("rejects conflicting deletion receipts and retains invalid inputs as failed", async () => {
+    mock.nativeDelete.mockResolvedValueOnce({
+      deleted: ["content://media/one", "content://media/two"],
+      failed: ["content://media/one"],
+    });
+    const { deleteOriginals } = await import("./native-vault");
+    expect(await deleteOriginals(["", "content://media/one", "content://media/two"])).toEqual({
+      deleted: ["content://media/two"], failed: ["", "content://media/one"],
+    });
+  });
   it("treats malformed native delete replies as unconfirmed, then permits retry", async () => {
     mock.nativeDelete.mockResolvedValueOnce({ deleted: null, failed: [] });
     const { deleteOriginals } = await import("./native-vault");

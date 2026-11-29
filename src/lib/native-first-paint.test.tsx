@@ -41,6 +41,14 @@ describe("Android WebView nonblocking first route paint", () => {
     unmount();
   });
 
+  it("cancels outstanding frame callbacks when the bounded timer wins", () => {
+    const { result, unmount } = renderHook(() => useNativeFirstPaint());
+    act(() => { vi.advanceTimersByTime(450); });
+    expect(result.current).toBe(true);
+    expect(cancelAnimationFrame).toHaveBeenCalledWith(1);
+    expect(vi.getTimerCount()).toBe(0);
+    unmount();
+  });
   it("cleans the fallback deadline without updating an unmounted view", () => {
     const { unmount } = renderHook(() => useNativeFirstPaint());
     unmount();
