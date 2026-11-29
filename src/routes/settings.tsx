@@ -18,7 +18,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { getNativeStorageFreeBytes } from "@/lib/native-vault";
 import { safeStorageUsage } from "@/lib/safe-storage-capacity";
-import { safePin, useSafePin } from "@/lib/pin-store";
+import { useSafePin } from "@/lib/pin-store";
+import { changeSafePin } from "@/lib/safe-pin-auth";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -194,6 +195,9 @@ function Row({
 function PasswordRow() {
   const t = useT();
   const { hasPin } = useSafePin();
+  const hasCrypto = useVault(s => s.crypto !== null);
+  const requiresCurrent = hasPin || hasCrypto;
+  const saving = useRef(false);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -206,34 +210,25 @@ function PasswordRow() {
   const digitsOnly = (v: string) => v.replace(/\D/g, "").slice(0, 4);
 
   const save = async () => {
+    if (saving.current) return;
     setErr(null);
     if (!/^\d{4}$/.test(next)) return setErr(t("pin_must_be_4"));
     if (next !== confirm) return setErr(t("pin_mismatch"));
+    saving.current = true;
     setBusy(true);
     try {
-      if (hasPin) {
-        const ok = await safePin.verify(current);
-        if (!ok) { setErr(t("pin_wrong")); return; }
-      }
-      // First re-wrap the encryption key: changing only the UI PIN destroys access.
-      if (vault.hasPassword()) {
-        if (!hasPin) { setErr(t("pin_wrong")); return; }
-        const changed = await vault.changePassword(current, next);
-        if (!changed) { setErr(t("pin_wrong")); return; }
-      } else {
-        await vault.setInitialPassword(next);
-      }
-      await safePin.setPin(next);
+      if (!(await changeSafePin(current, next))) { setErr(t("pin_wrong")); return; }
       setOpen(false);
       reset();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : t("pin_wrong"));
+    } catch {
+      setErr(t("error_title"));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
 
-  const title = hasPin ? t("change_password") : t("add_password");
+  const title = requiresCurrent ? t("change_password") : t("add_password");
 
   return (
     <>
@@ -245,10 +240,10 @@ function PasswordRow() {
           icon={<KeyRound size={18} />}
           label={title}
           description={t("pin_desc")}
-          right={<span className="text-xs text-muted-foreground">{hasPin ? "••••" : "—"}</span>}
+          right={<span className="text-xs text-muted-foreground">{requiresCurrent ? "••••" : "—"}</span>}
         />
       </button>
-      <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) reset(); }}>
+      <Dialog open={open} onOpenChange={(v) => { if (saving.current) return; setOpen(v); if (!v) reset(); }}>
         <DialogContent className="w-[min(320px,calc(100vw-2.5rem))] rounded-2xl p-4 gap-3 [&>button]:hidden">
           <DialogHeader className="space-y-0.5">
             <DialogTitle className="text-[15px] font-semibold">{title}</DialogTitle>
@@ -257,7 +252,7 @@ function PasswordRow() {
             </p>
           </DialogHeader>
           <div className="flex flex-col gap-2">
-            {hasPin && (
+            {requiresCurrent && (
               <Input
                 type="password" inputMode="numeric" maxLength={4}
                 placeholder={t("current_password")}
@@ -275,7 +270,7 @@ function PasswordRow() {
               onChange={(e) => setNext(digitsOnly(e.target.value))}
               className="h-10 rounded-xl border-0 text-center text-sm tracking-[0.4em] placeholder:tracking-normal placeholder:text-xs"
               style={{ background: "var(--color-muted)" }}
-              autoFocus={!hasPin}
+              autoFocus={!requiresCurrent}
             />
             <Input
               type="password" inputMode="numeric" maxLength={4}
@@ -291,13 +286,14 @@ function PasswordRow() {
             <Button
               variant="ghost"
               onClick={() => setOpen(false)}
+              disabled={busy}
               className="h-9 flex-1 rounded-xl text-sm"
             >
               {t("cancel")}
             </Button>
             <Button
               onClick={save}
-              disabled={busy || next.length !== 4 || confirm.length !== 4 || (hasPin && current.length !== 4)}
+              disabled={busy || next.length !== 4 || confirm.length !== 4 || (requiresCurrent && current.length !== 4)}
               className="h-9 flex-1 rounded-xl text-sm"
             >
               {t("save")}

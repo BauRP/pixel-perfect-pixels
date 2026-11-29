@@ -52,3 +52,12 @@ describe("exact native selected-files share", () => {
     expect(nativeShareUrisForItems(Array.from({length:1001},()=>image))).toBeNull();
   });
 });
+
+it("does not send the same public row twice and rejects control characters", () => {
+  expect(nativeShareUrisForItems([
+    {kind:"image",nativeUri:"content://media/external/file/8"},
+    {kind:"image",nativeUri:"content://media/external/images/media/8"},
+    {kind:"video",nativeUri:"content://media/external/file/9"},
+  ])).toEqual(["content://media/external/images/media/8","content://media/external/video/media/9"]);
+  expect(mediaUriForSharing("content://media/external/file/8\n","image")).toBeNull();
+});

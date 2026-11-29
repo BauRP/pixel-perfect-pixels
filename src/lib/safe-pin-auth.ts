@@ -78,3 +78,28 @@ export async function unlockSafeWithPin(
   }
   return true;
 }
+
+/** Settings password changes use the wrapped AES key as the authority.
+ * A stale or absent UI hash cannot veto the real password, and a partial
+ * write must leave both layers locked rather than a misleading open session. */
+export async function changeSafePin(
+  current: string, next: string,
+  ui: UiPin & Pick<typeof safePin, "hasPin"> = safePin,
+  secured: EncryptedSafe & Pick<typeof vault, "changePassword"> = vault,
+): Promise<boolean> {
+  if (!/^\d{4}$/.test(next)) return false;
+  try {
+    if (secured.hasPassword()) {
+      if (!/^\d{4}$/.test(current) || !(await secured.changePassword(current, next))) return false;
+    } else {
+      if (ui.hasPin() && (!/^\d{4}$/.test(current) || !(await ui.verify(current)))) return false;
+      await secured.setInitialPassword(next);
+    }
+    await ui.setPin(next);
+    return true;
+  } catch (error) {
+    secured.lock();
+    ui.lock();
+    throw error;
+  }
+}

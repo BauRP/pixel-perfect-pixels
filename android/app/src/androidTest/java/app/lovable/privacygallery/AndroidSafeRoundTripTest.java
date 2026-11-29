@@ -22,6 +22,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -136,7 +137,12 @@ public final class AndroidSafeRoundTripTest {
         assertNotNull("Native restore did not publish the Safe PNG", restored);
         try (InputStream input = resolver.openInputStream(restored)) {
             assertNotNull("Native restored file cannot be opened", input);
-            Bitmap b = android.graphics.BitmapFactory.decodeStream(input);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            PublicMediaStreams.copy(input, output);
+            byte[] restoredBytes = output.toByteArray();
+            assertArrayEquals("Restored PNG must match every original byte",
+                    android.util.Base64.decode(PNG_B64, android.util.Base64.DEFAULT), restoredBytes);
+            Bitmap b = android.graphics.BitmapFactory.decodeByteArray(restoredBytes, 0, restoredBytes.length);
             assertNotNull("Restored media could not be decoded", b);
             try { assertEquals(2, b.getWidth()); assertEquals(2, b.getHeight()); }
             finally { b.recycle(); }

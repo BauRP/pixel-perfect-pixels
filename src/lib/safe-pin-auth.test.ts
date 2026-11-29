@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { establishSafePin, unlockSafeWithPin } from "./safe-pin-auth";
+import { establishSafePin, unlockSafeWithPin, changeSafePin } from "./safe-pin-auth";
 
 function controls({ uiPassword = "1234", cryptoPassword = "1234",
   hasUi = true, hasCrypto = true }: {
@@ -10,6 +10,7 @@ function controls({ uiPassword = "1234", cryptoPassword = "1234",
   let cryptoValue = hasCrypto ? cryptoPassword : "";
   let active = false;
   const ui = {
+    hasPin: () => Boolean(uiValue),
     verify: vi.fn(async (pin: string) => pin === uiValue && !!uiValue),
     setPin: vi.fn(async (pin: string) => { uiValue = pin; }),
     lock: vi.fn(),
@@ -25,6 +26,11 @@ function controls({ uiPassword = "1234", cryptoPassword = "1234",
       if (cryptoValue) throw new Error("Cannot overwrite existing vault");
       cryptoValue = pin;
       active = true;
+    }),
+    changePassword: vi.fn(async (oldPin: string, nextPin: string) => {
+      if (!cryptoValue || oldPin !== cryptoValue) return false;
+      cryptoValue = nextPin;
+      return true;
     }),
     isUnlocked: vi.fn(() => active),
     lock: vi.fn(() => { active = false; }),
@@ -100,5 +106,33 @@ describe("encrypted Safe PIN recovery", () => {
     await expect(unlockSafeWithPin("1234", ui, secured)).rejects.toThrow("Storage full");
     expect(secured.lock).toHaveBeenCalledTimes(1);
     expect(ui.lock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Safe PIN change from settings", () => {
+  it("uses the real AES password if the UI hash is stale or missing", async () => {
+    for (const hasUi of [true, false]) {
+      const {ui, secured, uiValue, cryptoValue} = controls({hasUi, uiPassword:"1111",cryptoPassword:"1234"});
+      expect(await changeSafePin("1111","5678",ui,secured)).toBe(false);
+      expect(await changeSafePin("1234","5678",ui,secured)).toBe(true);
+      expect(cryptoValue()).toBe("5678");
+      expect(uiValue()).toBe("5678");
+      expect(secured.setInitialPassword).not.toHaveBeenCalled();
+    }
+  });
+  it("locks after a partial write and can recover using the newly committed AES PIN", async () => {
+    const {ui,secured,cryptoValue} = controls();
+    ui.setPin.mockRejectedValueOnce(new Error("Storage full"));
+    await expect(changeSafePin("1234","5678",ui,secured)).rejects.toThrow("Storage full");
+    expect(cryptoValue()).toBe("5678");
+    expect(secured.lock).toHaveBeenCalled();
+    expect(ui.lock).toHaveBeenCalled();
+    expect(await changeSafePin("5678","9876",ui,secured)).toBe(true);
+  });
+  it("requires the existing UI PIN when crypto has not yet been configured", async () => {
+    const {ui,secured} = controls({hasCrypto:false});
+    expect(await changeSafePin("0000","5678",ui,secured)).toBe(false);
+    expect(secured.setInitialPassword).not.toHaveBeenCalled();
+    expect(await changeSafePin("1234","5678",ui,secured)).toBe(true);
   });
 });

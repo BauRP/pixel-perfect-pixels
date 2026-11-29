@@ -829,9 +829,14 @@ public class SecureVaultPlugin extends Plugin {
         String name = call.getString("name", "restored_" + System.currentTimeMillis());
         String mime = call.getString("mime", "image/jpeg");
         String relative = call.getString("relativePath", "");
-        final Long requestedBytes = call.getLong("expectedBytes");
-        final long expectedBytes = requestedBytes == null ? -1L : requestedBytes;
-        if (requestedBytes != null && expectedBytes <= 0) {
+        final long expectedBytes;
+        try {
+            // PluginCall.getLong only accepts a boxed Long, whereas Android
+            // JSON normally represents small media sizes as Integer.
+            expectedBytes = call.getData().has("expectedBytes")
+                    ? RestoreLengthPolicy.requirePositiveLength(call.getData().opt("expectedBytes"))
+                    : -1L;
+        } catch (IllegalArgumentException invalid) {
             call.reject("Invalid restore length");
             return;
         }

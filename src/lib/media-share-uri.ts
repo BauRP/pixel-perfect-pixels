@@ -8,6 +8,7 @@ const FILE_URI = /^content:\/\/media\/(external(?:_[a-zA-Z0-9_-]+)?)\/file\/([1-
 const MEDIA_URI = /^content:\/\/media\/(external(?:_[a-zA-Z0-9_-]+)?)\/(images|video)\/media\/([1-9][0-9]*)$/;
 
 export function mediaUriForSharing(uri: string, kind: SharedKind): string | null {
+  if (/[\x00-\x20\x7f]/.test(uri)) return null;
   const collection = kind === "image" ? "images" : "video";
   const file = FILE_URI.exec(uri);
   if (file) return `content://media/${file[1]}/${collection}/media/${file[2]}`;
@@ -31,11 +32,15 @@ export function nativeShareUrisForItems(items: readonly {
 }[]): string[] | null {
   if (items.length === 0 || items.length > 1000) return null;
   const result: string[] = [];
+  const seen = new Set<string>();
   for (const item of items) {
     if (!item.nativeUri) return null;
     const uri = mediaUriForSharing(item.nativeUri, item.kind);
     if (!uri) return null;
-    result.push(uri);
+    if (!seen.has(uri)) {
+      seen.add(uri);
+      result.push(uri);
+    }
   }
   return result;
 }
