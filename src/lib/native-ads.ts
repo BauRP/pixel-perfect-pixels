@@ -22,6 +22,7 @@ import { backoffDelay } from "./backoff";
 import { createLatestAsyncDispatcher } from "./native-ad-placement";
 import { waitForNativePlugin } from "./native-ad-bridge-ready";
 import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
+import { createAsyncSnapshotGate } from "./async-snapshot-gate";
 
 export { cssColorToHex } from "./css-color";
 import { cssColorToHex } from "./css-color";
@@ -142,6 +143,9 @@ let startRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let bridgeRetryCount = 0;
 let canRequestAds = false;
 let bootReadyCancel: (() => void) | null = null;
+const networkFreshness = createAsyncSnapshotGate();
+const consentFreshness = createAsyncSnapshotGate();
+const privacyFreshness = createAsyncSnapshotGate();
 
 // On affected Google emulator WebViews, the initial JS bridge stalled during
 // five optional NativeAds.addListener calls, BEFORE SystemInsets.getInsets
@@ -190,6 +194,7 @@ function scheduleRetry() {
 }
 
 function onNetwork(status: NetStatus) {
+  networkFreshness.advance();
   const prev = net;
   net = status;
   if (state === "LOADED") return;
@@ -227,6 +232,7 @@ function onAdLoaded() {
 }
 
 function onConsent(c: ConsentStatus) {
+  consentFreshness.advance();
   setPrivacyRequired(!!c.required);
   const was = canRequestAds;
   canRequestAds = !!c.canRequestAds;
@@ -271,7 +277,7 @@ function onAdFailed(noFill: boolean, detail = "") {
 }
 
 async function requestAd(): Promise<void> {
-  if (!isNativeAdSupported() || requestInFlight || !eligible()) return;
+  if (!isNativeAdSupported() || !started || requestInFlight || !eligible()) return;
   if (!hasMeasuredGalleryLayout()) {
     watchGalleryLayout();
     return;
@@ -296,13 +302,21 @@ async function requestAd(): Promise<void> {
     if (state === "LOADING") setState("TIMED_OUT");
   }, AD_SOFT_DEADLINE_MS);
   try {
+    const consentToken = consentFreshness.capture();
     const res = await NativeAds.loadAd({ adId: NATIVE_AD_UNIT_ID });
     if (res.reason === "CONSENT_PENDING" || res.reason === "CONSENT_REQUIRED") {
       // Consent state, not an ad failure: no backoff loop.
       requestInFlight = false;
       clearDeadline();
-      canRequestAds = false;
-      setState(res.reason);
+      if (consentFreshness.isCurrent(consentToken)) {
+        consentFreshness.advance();
+        canRequestAds = false;
+        setState(res.reason);
+      } else if (canRequestAds && state !== "LOADED") {
+        // A newer consent decision permits a fresh attempt; the old
+        // response did not start an SDK request.
+        void requestAd();
+      }
       return;
     }
     if (!res.started && res.reason !== "LOAD_IN_PROGRESS" && res.reason !== "ALREADY_LOADED") {
@@ -355,9 +369,14 @@ async function initializeNativeAds(): Promise<void> {
     // Ensure actual plugin calls work BEFORE treating initialization as done.
     // Network and UMP state are independent of popup/menu geometry.
     const build = await NativeAds.getBuildInfo();
+    const networkToken = networkFreshness.capture();
     const network = await NativeAds.getNetworkState();
+    if (networkFreshness.isCurrent(networkToken)) {
+      net = network.status;
+      networkFreshness.advance();
+    }
+    const consentToken = consentFreshness.capture();
     const consent = await NativeAds.getConsentStatus();
-    net = network.status;
     testAdsBuild = !!build.testAds;
     listeners.forEach((l) => l());
 
@@ -385,7 +404,8 @@ async function initializeNativeAds(): Promise<void> {
       // AdMob is ready even if the optional app-state listener is unavailable.
     }
 
-    onConsent(consent);
+    // A push received during getConsentStatus or optional listener setup is newer.
+    if (consentFreshness.isCurrent(consentToken)) onConsent(consent);
     if (net !== "online") onNetwork(net);
     else if (state !== "LOADED" && !requestInFlight) void requestAd();
     adLog("info", "NativeAds bridge, listeners and UMP status ready");
@@ -495,6 +515,7 @@ let privacyRequired = false;
 let privacyWatch = false;
 const privacyListeners = new Set<() => void>();
 function setPrivacyRequired(v: boolean) {
+  privacyFreshness.advance();
   if (v === privacyRequired) return;
   privacyRequired = v;
   privacyListeners.forEach((l) => l());
@@ -502,7 +523,10 @@ function setPrivacyRequired(v: boolean) {
 function watchPrivacy() {
   if (privacyWatch || !isNativeAdSupported()) return;
   privacyWatch = true;
-  void Consent.getPrivacyOptionsStatus().then((r) => setPrivacyRequired(!!r.required)).catch(() => {});
+  const token = privacyFreshness.capture();
+  void Consent.getPrivacyOptionsStatus().then((r) => {
+    if (privacyFreshness.isCurrent(token)) setPrivacyRequired(!!r.required);
+  }).catch(() => { privacyWatch = false; });
 }
 
 /** True only for users in a region where Google requires a privacy-options entry point. */
@@ -523,10 +547,12 @@ export function usePrivacyOptionsRequired(): boolean {
 export async function showPrivacyOptions(): Promise<void> {
   if (!isNativeAdSupported()) return;
   try {
-    const r = await Consent.showPrivacyOptionsForm();
-    setPrivacyRequired(!!r.required);
-    // Native also emits consentUpdated; refresh explicitly in case of a race.
-    onConsent(await NativeAds.getConsentStatus());
+    await Consent.showPrivacyOptionsForm();
+    // Native also emits consentUpdated; never overwrite a newer push with
+    // a delayed response from the form or the subsequent consent read.
+    const token = consentFreshness.capture();
+    const consent = await NativeAds.getConsentStatus();
+    if (consentFreshness.isCurrent(token)) onConsent(consent);
   } catch {
     /* form unavailable */
   }

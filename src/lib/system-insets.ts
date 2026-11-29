@@ -114,6 +114,7 @@ export function initSystemInsets(): void {
       // Activity recreation can reject an obsolete call. We will obtain a
       // fresh snapshot on the next lifecycle event; do not log private data.
       console.warn("[insets] native snapshot temporarily unavailable");
+      retryPending();
     }
   });
   nativeRefresh = refresh;
@@ -124,11 +125,12 @@ export function initSystemInsets(): void {
   // then take another snapshot once subscribed to close any startup race.
   refresh();
   void nativeInsets.addListener("insetsChanged", (event) => {
-    pushedVersion++;
+    // An incomplete push cannot supersede a real measurement in flight.
+    if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
     apply(event);
   }).then(() => { refresh(); })
-    .catch((error) => {
-      console.warn("[insets] native listener unavailable; refreshing on resume", error);
+    .catch(() => {
+      console.warn("[insets] native listener unavailable; refreshing on resume");
       refresh();
     });
   // Android resize/visualViewport.scroll may fire dozens of times before

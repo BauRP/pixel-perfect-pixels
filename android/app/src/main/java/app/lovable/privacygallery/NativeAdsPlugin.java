@@ -206,6 +206,12 @@ public class NativeAdsPlugin extends Plugin {
         debugConsentFallback = false;
         consentResolved = true;
         if (consentInfo != null && consentInfo.canRequestAds()) initSdk();
+        if (!canRequestAds()) {
+            Activity activity = getActivity();
+            if (activity != null) activity.runOnUiThread(() -> {
+                if (!canRequestAds() && clipFrame != null) clipFrame.setVisibility(View.GONE);
+            });
+        }
         notifyListeners("consentUpdated", consentStatus(), true);
     }
 
@@ -343,6 +349,13 @@ public class NativeAdsPlugin extends Plugin {
             return;
         }
         JSObject ret = new JSObject();
+        if (!canRequestAds()) {
+            // Consent not yet given/resolved: no ad request; JS backoff retries later.
+            ret.put("started", false);
+            ret.put("reason", consentResolved ? "CONSENT_REQUIRED" : "CONSENT_PENDING");
+            call.resolve(ret);
+            return;
+        }
         if (nativeAd != null) {
             ret.put("started", false);
             ret.put("reason", "ALREADY_LOADED");
@@ -360,13 +373,6 @@ public class NativeAdsPlugin extends Plugin {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             ret.put("started", false);
             ret.put("reason", "NO_ACTIVITY");
-            call.resolve(ret);
-            return;
-        }
-        if (!canRequestAds()) {
-            // Consent not yet given/resolved: no ad request; JS backoff retries later.
-            ret.put("started", false);
-            ret.put("reason", consentResolved ? "CONSENT_REQUIRED" : "CONSENT_PENDING");
             call.resolve(ret);
             return;
         }
@@ -472,6 +478,13 @@ public class NativeAdsPlugin extends Plugin {
 
         activity.runOnUiThread(() -> {
             JSObject res = new JSObject();
+            if (!canRequestAds()) {
+                if (clipFrame != null) clipFrame.setVisibility(View.GONE);
+                res.put("shown", false);
+                res.put("reason", "CONSENT_REQUIRED");
+                call.resolve(res);
+                return;
+            }
             if (nativeAd == null) {
                 if (clipFrame != null) clipFrame.setVisibility(View.GONE);
                 res.put("shown", false);

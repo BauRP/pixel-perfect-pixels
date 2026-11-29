@@ -62,5 +62,15 @@ describe("Android system insets during WebView startup", () => {
     });
     expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("18px");
     expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+
+    // A delayed complete native read remains valid after an incomplete push.
+    let finish!: (value: typeof valid) => void;
+    fakeNative.getInsets.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(150);
+    fakeNative.listeners[0]({ measured: false });
+    finish({ ...valid, bottom: 24 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("24px");
   });
 });
