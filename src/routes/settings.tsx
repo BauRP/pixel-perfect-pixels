@@ -14,7 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Fingerprint, HardDrive, KeyRound, Languages, Palette, FileText, ShieldCheck } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { getNativeStorageFreeBytes } from "@/lib/native-vault";
 import { safeStorageUsage } from "@/lib/safe-storage-capacity";
 import { safePin, useSafePin } from "@/lib/pin-store";
@@ -44,10 +45,22 @@ function SettingsScreen() {
   const [availableBytes, setAvailableBytes] = useState<number | null>(null);
   useEffect(() => {
     let mounted = true;
-    void getNativeStorageFreeBytes().then(value => {
-      if (mounted) setAvailableBytes(value);
-    });
-    return () => { mounted = false; };
+    let revision = 0;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      const token = ++revision;
+      void getNativeStorageFreeBytes().then(value => {
+        if (mounted && token === revision) setAvailableBytes(value);
+      });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      mounted = false;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [used]);
   const storage = safeStorageUsage(used, availableBytes);
 
@@ -313,11 +326,24 @@ function PrivacyPolicyRow() {
 function PrivacyOptionsRow() {
   const t = useT();
   const required = usePrivacyOptionsRequired();
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    try {
+      if (!(await showPrivacyOptions())) toast.error(t("error_title"));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
   if (!required) return null;
   return (
     <>
       <Divider />
-      <button onClick={() => void showPrivacyOptions()} className="w-full text-left tap" aria-label={t("privacy_settings")}>
+      <button onClick={() => void open()} disabled={busy} className="w-full text-left tap disabled:opacity-50" aria-label={t("privacy_settings")}>
         <Row
           icon={<ShieldCheck size={18} />}
           label={t("privacy_settings")}

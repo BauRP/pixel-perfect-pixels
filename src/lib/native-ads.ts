@@ -517,7 +517,8 @@ interface ConsentPlugin {
 const Consent = NativeAds as unknown as ConsentPlugin;
 
 let privacyRequired = false;
-let privacyWatch = false;
+let privacyReadInFlight = false;
+let privacyFormInFlight = false;
 const privacyListeners = new Set<() => void>();
 function setPrivacyRequired(v: boolean) {
   privacyFreshness.advance();
@@ -526,39 +527,61 @@ function setPrivacyRequired(v: boolean) {
   notifyStoreListeners(privacyListeners);
 }
 function watchPrivacy() {
-  if (privacyWatch || !isNativeAdSupported()) return;
-  privacyWatch = true;
+  if (privacyReadInFlight || !isNativeAdSupported()) return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  privacyReadInFlight = true;
   const token = privacyFreshness.capture();
   void Consent.getPrivacyOptionsStatus().then((r) => {
-    if (privacyFreshness.isCurrent(token)) setPrivacyRequired(!!r.required);
-  }).catch(() => { privacyWatch = false; });
+    if (privacyFreshness.isCurrent(token) && typeof r?.required === "boolean")
+      setPrivacyRequired(r.required);
+  }).catch(() => { /* retry on focus or next settings visit */ })
+    .finally(() => { privacyReadInFlight = false; });
+}
+
+function subscribePrivacy(cb: () => void) {
+  const first = privacyListeners.size === 0;
+  privacyListeners.add(cb);
+  if (first && typeof window !== "undefined") {
+    window.addEventListener("focus", watchPrivacy);
+    document.addEventListener("visibilitychange", watchPrivacy);
+    watchPrivacy();
+  }
+  return () => {
+    privacyListeners.delete(cb);
+    if (privacyListeners.size === 0 && typeof window !== "undefined") {
+      window.removeEventListener("focus", watchPrivacy);
+      document.removeEventListener("visibilitychange", watchPrivacy);
+    }
+  };
 }
 
 /** True only for users in a region where Google requires a privacy-options entry point. */
 export function usePrivacyOptionsRequired(): boolean {
   return useSyncExternalStore(
-    (cb) => {
-      watchPrivacy();
-      privacyListeners.add(cb);
-      return () => {
-        privacyListeners.delete(cb);
-      };
-    },
+    subscribePrivacy,
     () => privacyRequired,
     () => false,
   );
 }
 
-export async function showPrivacyOptions(): Promise<void> {
-  if (!isNativeAdSupported()) return;
+export async function showPrivacyOptions(): Promise<boolean> {
+  if (!isNativeAdSupported() || privacyFormInFlight) return false;
+  privacyFormInFlight = true;
   try {
     await Consent.showPrivacyOptionsForm();
     // Native also emits consentUpdated; never overwrite a newer push with
     // a delayed response from the form or the subsequent consent read.
     const token = consentFreshness.capture();
-    const consent = await NativeAds.getConsentStatus();
-    if (consentFreshness.isCurrent(token)) onConsent(consent);
+    try {
+      const consent = await NativeAds.getConsentStatus();
+      if (consentFreshness.isCurrent(token)) onConsent(consent);
+    } catch { /* form completed; refresh the status on the next focus */ }
+    watchPrivacy();
+    return true;
   } catch {
-    /* form unavailable */
+    watchPrivacy();
+    return false;
+  } finally {
+    privacyFormInFlight = false;
   }
 }

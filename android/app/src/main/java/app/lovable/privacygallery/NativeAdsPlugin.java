@@ -281,13 +281,23 @@ public class NativeAdsPlugin extends Plugin {
             call.reject("NO_ACTIVITY");
             return;
         }
-        activity.runOnUiThread(() -> UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> {
-            if (formError != null) Log.w(TAG, "privacy options form: " + formError.getMessage());
-            onConsentResolved();
-            JSObject r = new JSObject();
-            r.put("required", privacyOptionsRequired());
-            call.resolve(r);
-        }));
+        activity.runOnUiThread(() -> {
+            try {
+                UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> {
+                    if (formError != null) {
+                        Log.w(TAG, "privacy options form unavailable");
+                        call.reject("PRIVACY_FORM_UNAVAILABLE");
+                        return;
+                    }
+                    onConsentResolved();
+                    JSObject r = new JSObject();
+                    r.put("required", privacyOptionsRequired());
+                    call.resolve(r);
+                });
+            } catch (RuntimeException ignored) {
+                call.reject("PRIVACY_FORM_UNAVAILABLE");
+            }
+        });
     }
 
 

@@ -87,14 +87,14 @@ describe("one outstanding system delete confirmation", () => {
 });
 
 describe("native restore acknowledgement", () => {
-  const request = {base64: "AQID", name: "photo.jpg", mime: "image/jpeg"};
+  const request = {base64: "AQID", name: "photo.jpg", mime: "image/jpeg", expectedBytes: 3};
   it("accepts published scoped URI and legacy absolute paths", async () => {
     const { restoreToPublic } = await import("./native-vault");
-    mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external/images/media/77"});
+    mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external/images/media/77", bytesWritten:3});
     await expect(restoreToPublic(request)).resolves.toBe("content://media/external/images/media/77");
-    mock.nativeRestore.mockResolvedValueOnce({path:"/storage/emulated/0/DCIM/photo.jpg"});
+    mock.nativeRestore.mockResolvedValueOnce({path:"/storage/emulated/0/DCIM/photo.jpg", bytesWritten:3});
     await expect(restoreToPublic(request)).resolves.toBe("/storage/emulated/0/DCIM/photo.jpg");
-    mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external_primary/video/media/321"});
+    mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external_primary/video/media/321", bytesWritten:3});
     await expect(restoreToPublic(request)).resolves.toBe("content://media/external_primary/video/media/321");
   });
   it("rejects fake and missing receipts so the Safe original is retained", async () => {
@@ -111,7 +111,7 @@ describe("native restore acknowledgement", () => {
       {path:"/storage/emulated/0/Android/data/com.private/files/f.jpg"},
       {path:"/storage/emulated/0/Android/obb/com.private/blob"},
       {path:"/storage/emulated/0/DCIM\\\\photo.jpg"}]) {
-      mock.nativeRestore.mockResolvedValueOnce(value);
+      mock.nativeRestore.mockResolvedValueOnce(value === null ? null : {...value, bytesWritten:3});
       await expect(restoreToPublic(request)).rejects.toThrow("did not confirm");
     }
   });

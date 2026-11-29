@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useVault, vault } from "./vault-store";
+import { notifyStoreListeners } from "./store-notify";
 
 // Simple SHA-256(salt+pin) storage. Not intended to be cryptographic vault
 // material — the encrypted vault has its own key derivation. This gates the
@@ -12,7 +13,7 @@ type Stored = { salt: string; hash: string };
 let listeners: (() => void)[] = [];
 // Invalidates slow PIN hashes when the Safe locks or its PIN changes.
 let pinGeneration = 0;
-const emit = () => listeners.forEach((l) => l());
+const emit = () => notifyStoreListeners(listeners);
 
 function read(): Stored | null {
   if (typeof window === "undefined") return null;
@@ -73,18 +74,20 @@ export const safePin = {
   lock(): void {
     pinGeneration++;
     if (typeof window === "undefined") return;
-    sessionStorage.removeItem(SESSION_KEY);
-    // UI lock MUST also invalidate the in-memory AES key and any in-flight
-    // decrypt/import. A PIN overlay alone cannot protect opened media.
+    // Even if the WebView denies sessionStorage access, wipe the live key.
+    // A stale marker never constitutes authorization (isUnlocked checks AES).
+    try { sessionStorage.removeItem(SESSION_KEY); } catch { /* key still locks */ }
     vault.lock();
     emit();
   },
   reset(): void {
     pinGeneration++;
-    localStorage.removeItem(KEY);
-    sessionStorage.removeItem(SESSION_KEY);
-    vault.lock();
-    emit();
+    try { localStorage.removeItem(KEY); }
+    finally {
+      try { sessionStorage.removeItem(SESSION_KEY); } catch { /* key still locks */ }
+      vault.lock();
+      emit();
+    }
   },
 };
 
