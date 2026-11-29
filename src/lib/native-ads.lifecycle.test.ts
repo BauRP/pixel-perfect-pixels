@@ -4,7 +4,7 @@ const mock = vi.hoisted(() => ({
   events: new Map<string, (value: any) => void>(),
   getConsentStatus: vi.fn(), loadAd: vi.fn(), getNetworkState: vi.fn(),
   addListener: vi.fn(), appListener: vi.fn(),
-  privacyStatus: vi.fn(), privacyForm: vi.fn(),
+  privacyStatus: vi.fn(), privacyForm: vi.fn(), hide: vi.fn(), bounds: vi.fn(),
 }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {isNativePlatform: () => true, isPluginAvailable: () => true},
@@ -12,7 +12,7 @@ vi.mock("@capacitor/core", () => ({
     getBuildInfo: async () => ({testAds:true}),
     getConsentStatus: mock.getConsentStatus, getNetworkState: mock.getNetworkState,
     addListener: mock.addListener, loadAd: mock.loadAd, log: async () => {},
-    destroy: async () => {}, hide: async () => {}, setBounds: async () => ({shown:false}),
+    destroy: async () => {}, hide: mock.hide, setBounds: mock.bounds,
     getPrivacyOptionsStatus: mock.privacyStatus, showPrivacyOptionsForm: mock.privacyForm,
   }),
 }));
@@ -30,6 +30,8 @@ beforeEach(() => {
     mock.events.set(name, cb); return {remove: async () => {}};
   });
   mock.loadAd.mockResolvedValue({started:true});
+  mock.hide.mockResolvedValue(undefined);
+  mock.bounds.mockResolvedValue({shown:true});
   mock.privacyStatus.mockResolvedValue({required:false});
   mock.privacyForm.mockResolvedValue({required:true});
 });
@@ -82,5 +84,49 @@ describe("UMP settings workflow", () => {
     expect(await pending).toBe(false);
     expect(await showPrivacyOptions()).toBe(true);
     expect(mock.privacyForm).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ad request generation and visibility recovery", () => {
+  it("ignores a rejected older bridge call after consent changes and a new request begins", async () => {
+    let rejectOld!: (e: Error) => void;
+    mock.loadAd.mockImplementationOnce(() => new Promise((_resolve,reject) => { rejectOld = reject; }));
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      const consent = mock.events.get("consentUpdated")!;
+      consent({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      consent({required:true,resolved:true,canRequestAds:false});
+      consent({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(2));
+      rejectOld(new Error("obsolete request"));
+      await Promise.resolve();
+      expect(getNativeAdState()).toBe("LOADING");
+      mock.events.get("adLoaded")!({});
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {stop();}
+  });
+  it("hides the cached overlay in a hidden WebView and repositions without reloading", async () => {
+    const {activateNativeAdSlot,getNativeAdState,onAppResume,setNativeAdBounds} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    const bounds = {x:0,y:0,width:120,height:120,clipTop:0,clipBottom:400,visible:true,label:"Ad",
+      colors:{surface:"#000",border:"#000",foreground:"#fff",muted:"#000",accent:"#fff",accentForeground:"#000"}};
+    const resume = onAppResume(() => setNativeAdBounds(bounds));
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      mock.events.get("adLoaded")!({});
+      vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      setNativeAdBounds(bounds);
+      await vi.waitFor(() => expect(mock.hide).toHaveBeenCalled());
+      expect(mock.bounds).not.toHaveBeenCalled();
+      vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.waitFor(() => expect(mock.bounds).toHaveBeenCalledTimes(1));
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    } finally {resume();stop();}
   });
 });

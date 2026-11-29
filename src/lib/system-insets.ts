@@ -124,20 +124,30 @@ export function initSystemInsets(): void {
   // Read immediately rather than waiting for native listener registration;
   // then take another snapshot once subscribed to close any startup race.
   refresh();
-  void nativeInsets.addListener("insetsChanged", (event) => {
-    // An incomplete push cannot supersede a real measurement in flight.
-    if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
-    apply(event);
-  }).then(() => { refresh(); })
-    .catch(() => {
-      console.warn("[insets] native listener unavailable; refreshing on resume");
+  let listenerState: "idle" | "pending" | "ready" = "idle";
+  const subscribeInsets = () => {
+    if (listenerState !== "idle") return;
+    listenerState = "pending";
+    void nativeInsets.addListener("insetsChanged", (event) => {
+      // An incomplete push cannot supersede a real measurement in flight.
+      if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
+      apply(event);
+    }).then(() => {
+      listenerState = "ready";
+      refresh();
+    }).catch(() => {
+      listenerState = "idle";
+      console.warn("[insets] native listener unavailable; retrying on resume");
       refresh();
     });
+  };
+  subscribeInsets();
   // Android resize/visualViewport.scroll may fire dozens of times before
   // a compositor frame. Keep prompt CSS padding from cached real insets,
   // but coalesce the bridge reads into a single bounded timer per burst.
   let queuedWindowRefresh = false;
   const refreshForWindow = () => {
+    subscribeInsets();
     nativeResubscribe?.();
     if (queuedWindowRefresh) return;
     queuedWindowRefresh = true;

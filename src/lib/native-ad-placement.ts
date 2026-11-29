@@ -13,6 +13,7 @@ export interface PlacementRect {
 export function rectanglesOverlap(a: PlacementRect, b: PlacementRect): boolean {
   const values = [a.left, a.top, a.right, a.bottom, b.left, b.top, b.right, b.bottom];
   if (!values.every(Number.isFinite)) return false;
+  if (a.right <= a.left || a.bottom <= a.top || b.right <= b.left || b.bottom <= b.top) return false;
   return a.right > b.left && b.right > a.left &&
     a.bottom > b.top && b.bottom > a.top;
 }

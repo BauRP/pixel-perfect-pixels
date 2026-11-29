@@ -9,6 +9,7 @@ describe("native ad and independent gallery menu", () => {
     expect(rectanglesOverlap(ad, { left: 150, top: 170, right: 344, bottom: 270 })).toBe(true);
     expect(rectanglesOverlap(ad, { left: 165, top: 160, right: 345, bottom: 365 })).toBe(false);
     expect(rectanglesOverlap(ad, { left: NaN, top: 0, right: 400, bottom: 400 })).toBe(false);
+    expect(rectanglesOverlap(ad, { left: 100, top: 200, right: 100, bottom: 300 })).toBe(false);
   });
 
   it("does not let an obsolete hide override the latest visible tile", async () => {

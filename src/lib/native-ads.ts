@@ -133,6 +133,7 @@ export const getServerNativeAdState = (): AdState => "IDLE";
 // ── Scheduler ───────────────────────────────────────────────────────────────
 let net: NetStatus = "online";
 let requestInFlight = false;
+const requestFreshness = createAsyncSnapshotGate();
 let attempt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
@@ -222,6 +223,7 @@ function onNetwork(status: NetStatus) {
 }
 
 function onAdLoaded() {
+  requestFreshness.advance();
   requestInFlight = false;
   clearDeadline();
   clearRetry();
@@ -245,12 +247,12 @@ function onConsent(c: ConsentStatus) {
   if (!canRequestAds) {
     clearRetry();
     clearDeadline();
+    requestFreshness.advance();
     requestInFlight = false;
-    const hadAd = state === "LOADED";
     setState(c?.resolved === true ? "CONSENT_REQUIRED" : "CONSENT_PENDING",
       c?.resolved === true ? "consent does not permit ad requests" : "waiting for consent info");
-    // Remove the native overlay as soon as permission is withdrawn.
-    if (hadAd) void NativeAds.destroy().catch(() => {});
+    // Native UMP owns teardown; a delayed JS destroy could affect a new grant.
+    hideNativeAd();
     return;
   }
   if (!was && state !== "LOADED") {
@@ -269,6 +271,7 @@ function onAdGone() {
 }
 
 function onAdFailed(noFill: boolean, detail = "") {
+  requestFreshness.advance();
   requestInFlight = false;
   clearDeadline();
   // SDK callbacks can arrive after the user withdraws consent. Keep the
@@ -297,6 +300,8 @@ async function requestAd(): Promise<void> {
     return;
   }
   requestInFlight = true;
+  requestFreshness.advance();
+  const requestToken = requestFreshness.capture();
   setState("LOADING");
   clearRetry();
   clearDeadline();
@@ -309,6 +314,7 @@ async function requestAd(): Promise<void> {
   try {
     const consentToken = consentFreshness.capture();
     const res = await NativeAds.loadAd({ adId: NATIVE_AD_UNIT_ID });
+    if (!requestFreshness.isCurrent(requestToken)) return;
     if (res.reason === "CONSENT_PENDING" || res.reason === "CONSENT_REQUIRED") {
       // Consent state, not an ad failure: no backoff loop.
       requestInFlight = false;
@@ -328,7 +334,8 @@ async function requestAd(): Promise<void> {
       onAdFailed(false, res.reason ?? "not started");
     }
   } catch (e) {
-    onAdFailed(false, e instanceof Error ? e.message : String(e));
+    if (requestFreshness.isCurrent(requestToken))
+      onAdFailed(false, e instanceof Error ? e.message : String(e));
   }
 }
 
@@ -396,13 +403,10 @@ async function initializeNativeAds(): Promise<void> {
         foreground = isActive;
         if (!isActive) {
           clearRetry();
+          hideNativeAd();
           return;
         }
-        notifyStoreListeners(resumeListeners); // keep native overlay aligned
-        if (state !== "LOADED" && !requestInFlight) {
-          attempt = 0;
-          void requestAd();
-        }
+        resumeVisibleAds();
       });
       handles.push(appHandle);
     } catch {
@@ -427,6 +431,22 @@ async function initializeNativeAds(): Promise<void> {
   }
 }
 
+function resumeVisibleAds() {
+  if (!inForeground() || screenActive === 0) return;
+  notifyStoreListeners(resumeListeners);
+  if (state !== "LOADED" && !requestInFlight && retryTimer === null) {
+    if (started) void requestAd();
+    else if (hasMeasuredGalleryLayout()) startAdsAfterLayout();
+  }
+}
+
+function onAdVisibilityChange() {
+  if (document.visibilityState === "hidden") {
+    clearRetry();
+    hideNativeAd();
+  } else resumeVisibleAds();
+}
+
 function start(): Promise<void> {
   if (started || !isNativeAdSupported()) return Promise.resolve();
   if (starting) return starting;
@@ -439,12 +459,16 @@ function start(): Promise<void> {
 export function activateNativeAdSlot(): () => void {
   screenActive += 1;
   if (isNativeAdSupported()) {
+    if (screenActive === 1 && typeof document !== "undefined")
+      document.addEventListener("visibilitychange", onAdVisibilityChange);
     if (hasMeasuredGalleryLayout()) startAdsAfterLayout();
     else watchGalleryLayout();
   }
   return () => {
     screenActive = Math.max(0, screenActive - 1);
     if (screenActive === 0) {
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onAdVisibilityChange);
+      if (isNativeAdSupported()) hideNativeAd();
       bootReadyCancel?.();
       bootReadyCancel = null;
       clearRetry();
@@ -470,6 +494,10 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
       await NativeAds.hide();
       return;
     }
+    if (!inForeground() || screenActive === 0 || !canRequestAds || state !== "LOADED") {
+      await NativeAds.hide();
+      return;
+    }
     const result = await NativeAds.setBounds(command.bounds);
     if (result?.reason === "NO_AD") onAdGone();
   },
@@ -479,6 +507,7 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
 /** Show/reposition a loaded native ad regardless of menu-open state. */
 export function setNativeAdBounds(bounds: NativeAdBounds) {
   if (!isNativeAdSupported()) return;
+  if (!inForeground() || screenActive === 0 || !canRequestAds || state !== "LOADED") return;
   publishPlacement({ type: "bounds", bounds });
 }
 

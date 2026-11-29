@@ -71,8 +71,9 @@ export function NativeAdTile({ columns }: { columns: number }) {
       const header = document.querySelector<HTMLElement>("[data-sticky-header]");
       const nav = document.querySelector<HTMLElement>("[data-bottom-nav]");
       const sr = scroller?.getBoundingClientRect();
-      const clipTop = Math.max(sr?.top ?? 0, header?.getBoundingClientRect().bottom ?? 0);
+      const clipTop = Math.max(0, sr?.top ?? 0, header?.getBoundingClientRect().bottom ?? 0);
       const clipBottom = Math.min(
+        window.innerHeight,
         sr?.bottom ?? window.innerHeight,
         nav?.getBoundingClientRect().top ?? window.innerHeight,
       );

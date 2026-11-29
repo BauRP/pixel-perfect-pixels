@@ -213,10 +213,9 @@ public class NativeAdsPlugin extends Plugin {
         consentResolved = true;
         if (consentInfo != null && consentInfo.canRequestAds()) initSdk();
         if (!canRequestAds()) {
-            Activity activity = getActivity();
-            if (activity != null) activity.runOnUiThread(() -> {
-                if (!canRequestAds() && clipFrame != null) clipFrame.setVisibility(View.GONE);
-            });
+            // UMP callbacks run on the main thread. Invalidate the cached
+            // creative and all in-flight SDK callbacks on consent withdrawal.
+            tearDown();
         }
         notifyListeners("consentUpdated", consentStatus(), true);
     }
@@ -598,13 +597,11 @@ public class NativeAdsPlugin extends Plugin {
 
     @PluginMethod
     public void hide(final PluginCall call) {
-        final Activity activity = getActivity();
-        if (activity != null) {
-            activity.runOnUiThread(() -> {
-                if (clipFrame != null) clipFrame.setVisibility(View.GONE);
-            });
-        }
-        call.resolve();
+        mainHandler.post(() -> {
+            if (clipFrame != null) clipFrame.setVisibility(View.GONE);
+            // Acknowledge the command only after applying it.
+            call.resolve();
+        });
     }
 
     @PluginMethod
