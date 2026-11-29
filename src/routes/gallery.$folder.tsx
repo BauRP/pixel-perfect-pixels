@@ -32,6 +32,7 @@ import { mediaMime } from "@/lib/device-scan";
 import { photoFlags, usePhotoFlags } from "@/lib/photo-flags";
 import { persistentPhotoFlagKey } from "@/lib/photo-flag-key";
 import { partitionDeletableMedia } from "@/lib/media-delete-protection";
+import { createRemovalMatcher } from "@/lib/media-removal-match";
 import { albumShareMime, nativeShareUrisForItems } from "@/lib/media-share-uri";
 import { localDisplayName, validLocalDisplayName } from "@/lib/local-display-name";
 import { ViewOptionsMenu } from "@/components/ViewOptionsMenu";
@@ -188,8 +189,14 @@ function FolderView() {
       const confirmed = new Set(targets.filter((it) =>
         deleted.has(it.nativeUri ?? it.path)).map((it) => it.id));
       if (confirmed.size > 0) {
-        if (confirmed.size === folder.items.length) navigate({ to: "/" });
-        deviceScan.removeItems(folder.id, confirmed);
+        const current = deviceScan.getAlbum(folder.id);
+        const removed = createRemovalMatcher([...deleted]);
+        const stillVisible = current?.items.some(item =>
+          (filter === "all" || item.kind === (filter === "photo" ? "image" : "video")) &&
+          !(isNative() ? removed(item) : confirmed.has(item.id)));
+        if (!stillVisible) navigate({ to: "/" });
+        if (isNative()) deviceScan.removeByPaths([...deleted]);
+        else deviceScan.removeItems(folder.id, confirmed);
         toast.success(t("deleted_count", { n: confirmed.size }));
         if (isNative()) deviceScan.requestRescan();
       }
@@ -242,14 +249,19 @@ function FolderView() {
     }
     deletePending.current = true;
     try {
-      const last = rawFolder ? rawFolder.items.length <= 1 : true;
       const deleted = await purgeFromDevice([item]);
       if (deleted.has(item.nativeUri ?? item.path)) {
         // Never close the fullscreen viewer when Android's system delete
         // consent was denied/cancelled: the original file still exists.
         setViewer(null);
-        if (last) navigate({ to: "/" });
-        deviceScan.removeItems(folder.id, new Set([item.id]));
+        const current = deviceScan.getAlbum(folder.id);
+        const removed = createRemovalMatcher([...deleted]);
+        const stillVisible = current?.items.some(other =>
+          (filter === "all" || other.kind === (filter === "photo" ? "image" : "video")) &&
+          !(isNative() ? removed(other) : other.id === item.id));
+        if (!stillVisible) navigate({ to: "/" });
+        if (isNative()) deviceScan.removeByPaths([...deleted]);
+        else deviceScan.removeItems(folder.id, new Set([item.id]));
         toast.success(t("deleted"));
         if (isNative()) deviceScan.requestRescan();
       } else {

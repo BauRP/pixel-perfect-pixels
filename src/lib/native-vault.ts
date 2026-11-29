@@ -188,13 +188,17 @@ export async function saveEditedImage(
 export async function shareNative(opts: {
   path?: string; base64?: string; name?: string; mime?: string; title?: string;
 }): Promise<boolean> {
-  if (!isNative()) return false;
-  const res = await SecureVault.shareFile(opts);
-  return !!res.success;
+  if (!isNative() || nativeShareInFlight) return false;
+  nativeShareInFlight = true;
+  try {
+    const res = await SecureVault.shareFile(opts);
+    return res?.success === true;
+  } catch { return false; }
+  finally { nativeShareInFlight = false; }
 }
 
-// One outstanding chooser request, including a repeated tap while Android opens it.
-let albumShareInFlight = false;
+// Single-file and album commands share the same system chooser guard.
+let nativeShareInFlight = false;
 
 /** Share Android albums via URI grants, not memory-hungry copied File[]. */
 export async function shareNativeAlbum(
@@ -202,14 +206,14 @@ export async function shareNativeAlbum(
 ): Promise<boolean> {
   // Match the Java bridge cap before serializing a huge album into a
   // Capacitor call. Never silently share only a subset of the user's album.
-  if (!isNative() || uris.length === 0 || uris.length > 1000 || albumShareInFlight) return false;
-  albumShareInFlight = true;
+  if (!isNative() || uris.length === 0 || uris.length > 1000 || nativeShareInFlight) return false;
+  nativeShareInFlight = true;
   try {
     const result = await SecureVault.shareMediaUris({ uris, title, mime });
     // A missing or malformed bridge reply is not a successful share.
     return result?.success === true;
   } catch { return false; }
-  finally { albumShareInFlight = false; }
+  finally { nativeShareInFlight = false; }
 }
 
 /** A native bridge result is not automatically proof that an encrypted

@@ -17,6 +17,8 @@ export function createRemovalMatcher(paths: readonly string[]): (item: Removable
   for (const original of paths) {
     const path = normalizePath(original);
     exact.add(path);
+    // Content URIs are provider identities, never filesystem suffixes.
+    if (path.startsWith("content://")) continue;
     // Old rule: a deleted absolute path ending in "/" + item.path also
     // matches. Materialize ONLY slash-boundary suffixes to keep it exact.
     for (let slash = path.indexOf("/"); slash !== -1; slash = path.indexOf("/", slash + 1)) {

@@ -58,3 +58,26 @@ describe("native permission changes", () => {
     expect(mock.items).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("confirmed deletion versus a running native scan", () => {
+  it.each(["paths", "ids"] as const)("cannot republish a deleted row after removal by %s", async (method) => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const retained = {...row,uri:"content://media/external/file/2",name:"kept.jpg"};
+    mock.items.mockResolvedValue({items:[row,retained]});
+    const {deviceScan} = await import("./device-scan");
+    await deviceScan.scan();
+    const original = deviceScan.getAlbum("DCIM")!.items.find(i => i.nativeUri === row.uri)!;
+    let finish!: (value: {items: typeof row[]}) => void;
+    mock.items.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+    const old = deviceScan.scan();
+    await vi.waitFor(() => expect(mock.items).toHaveBeenCalledTimes(2));
+    if (method === "paths") deviceScan.removeByPaths([row.uri]);
+    else deviceScan.removeItems("DCIM",new Set([original.id]));
+    finish({items:[row,retained]});
+    await old;
+    expect(deviceScan.getAlbum("DCIM")?.items.map(i => i.name)).toEqual(["kept.jpg"]);
+    mock.items.mockResolvedValue({items:[retained]});
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")?.items.map(i => i.name)).toEqual(["kept.jpg"]);
+  });
+});

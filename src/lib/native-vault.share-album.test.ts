@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mock = vi.hoisted(() => ({ shareMediaUris: vi.fn() }));
+const mock = vi.hoisted(() => ({ shareMediaUris: vi.fn(), shareFile: vi.fn() }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: { isNativePlatform: () => true },
-  registerPlugin: () => ({ shareMediaUris: mock.shareMediaUris }),
+  registerPlugin: () => ({ shareMediaUris: mock.shareMediaUris, shareFile: mock.shareFile }),
 }));
 
 beforeEach(() => { vi.resetModules(); vi.resetAllMocks(); });
@@ -67,5 +67,36 @@ describe("Android native album share", () => {
     const { shareNativeAlbum } = await import("./native-vault");
     expect(await shareNativeAlbum([], "Empty")).toBe(false);
     expect(mock.shareMediaUris).not.toHaveBeenCalled();
+  });
+});
+
+describe("single-file and album chooser exclusion", () => {
+  it("does not open an album chooser while a single file is being shared, and retries after failure", async () => {
+    const {shareNative,shareNativeAlbum} = await import("./native-vault");
+    const path = "content://media/external/images/media/1";
+    let fail!: (error: Error) => void;
+    mock.shareFile.mockImplementationOnce(() => new Promise((_resolve,reject) => {fail = reject;}));
+    const first = shareNative({path});
+    expect(await shareNativeAlbum([path],"Album")).toBe(false);
+    expect(mock.shareMediaUris).not.toHaveBeenCalled();
+    fail(new Error("chooser unavailable"));
+    expect(await first).toBe(false);
+    mock.shareMediaUris.mockResolvedValueOnce({success:true});
+    expect(await shareNativeAlbum([path],"Album")).toBe(true);
+  });
+  it("does not accept malformed single-file acknowledgements or open a second chooser", async () => {
+    const {shareNative,shareNativeAlbum} = await import("./native-vault");
+    const path = "content://media/external/images/media/1";
+    let finish!: (value: {success:boolean}) => void;
+    mock.shareMediaUris.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+    const first = shareNativeAlbum([path],"Album");
+    expect(await shareNative({path})).toBe(false);
+    expect(mock.shareFile).not.toHaveBeenCalled();
+    finish({success:true});
+    expect(await first).toBe(true);
+    mock.shareFile.mockResolvedValueOnce({success:"false"});
+    expect(await shareNative({path})).toBe(false);
+    mock.shareFile.mockResolvedValueOnce({success:true});
+    expect(await shareNative({path})).toBe(true);
   });
 });

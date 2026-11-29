@@ -7,6 +7,7 @@ describe("media removal on large gallery/Safe batches", () => {
     expect(match({ path: "DCIM/Camera/a.jpg", nativeUri: "content://media/external/images/media/101" })).toBe(true);
     expect(match({ path: "DCIM/Camera/a.jpg", nativeUri: "content://media/external/images/media/102" })).toBe(false);
     expect(match({ path: "DCIM/Camera/a.jpg", nativeUri: "content://media/external/images/media/1010" })).toBe(false);
+    expect(match({ path: "images/media/101", nativeUri: "content://media/external/file/202" })).toBe(false);
   });
 
   it("retains legacy absolute-to-relative folder path and file URI behavior", () => {

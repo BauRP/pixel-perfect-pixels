@@ -55,6 +55,9 @@ type State = {
 let state: State = { albums: [], scanning: false, scanned: false, mediaPermission: "unknown" };
 let mediaRequestedAutomatically = false;
 let mediaAccessVersion = 0;
+// A confirmed deletion invalidates any older MediaStore query, independently
+// of the permission version (which is also used during permission prompts).
+let nativeIndexRevision = 0;
 let mediaAccessChanging = false;
 const isMediaPermissionState = (value: unknown): value is Exclude<State["mediaPermission"], "unknown"> =>
   value === "granted" || value === "partial" || value === "denied" || value === "prompt";
@@ -583,6 +586,7 @@ async function scanNative(): Promise<boolean> {
     if (state.scanning) return true;
     if (mediaAccessChanging) return true;
     const version = mediaAccessVersion;
+    const indexRevision = nativeIndexRevision;
     set({ scanning: true });
     let res: ScanResult;
     try {
@@ -592,6 +596,13 @@ async function scanNative(): Promise<boolean> {
     }
     // A query started before the user changed access cannot republish the old grant.
     if (version !== mediaAccessVersion || mediaAccessChanging) {
+      set({ scanning: false });
+      return true;
+    }
+    if (indexRevision !== nativeIndexRevision) {
+      // Never resurrect a confirmed removal from an older MediaStore result.
+      // Request one fresh scan after this single-flight query has completed.
+      pendingAfterScan = true;
       set({ scanning: false });
       return true;
     }
@@ -712,6 +723,7 @@ export const deviceScan = {
    */
   removeByPaths(paths: string[]) {
     if (paths.length === 0) return;
+    if (Capacitor.isNativePlatform()) nativeIndexRevision++;
     // Precompile path suffixes once. Comparing every displayed item against
     // every removed path used to block the WebView for large Safe imports.
     // Preserve exact native URIs and the legacy absolute/relative path matches.
@@ -732,6 +744,8 @@ export const deviceScan = {
     set({ albums });
   },
   removeItems(albumId: string, itemIds: Set<string>) {
+    if (itemIds.size === 0) return;
+    if (Capacitor.isNativePlatform()) nativeIndexRevision++;
     const albums = state.albums
       .map((a) => a.id === albumId
         ? { ...a, items: a.items.filter((i) => {
