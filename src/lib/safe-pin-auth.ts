@@ -1,7 +1,7 @@
 import { safePin } from "./pin-store";
 import { vault } from "./vault-store";
 
-type UiPin = Pick<typeof safePin, "verify" | "setPin" | "lock">;
+type UiPin = Pick<typeof safePin, "verify" | "setPin" | "lock" | "captureAuthGeneration" | "isAuthGenerationCurrent">;
 type EncryptedSafe = Pick<typeof vault,
   "hasPassword" | "verifyPassword" | "setInitialPassword" | "isUnlocked" | "lock">;
 
@@ -14,22 +14,28 @@ export async function establishSafePin(
   pin: string, ui: UiPin = safePin, secured: EncryptedSafe = vault,
 ): Promise<boolean> {
   if (!/^\d{4}$/.test(pin)) return false;
+  const generation = ui.captureAuthGeneration();
   if (secured.hasPassword()) {
-    if (!(await secured.verifyPassword(pin))) {
+    const accepted = await secured.verifyPassword(pin);
+    if (!ui.isAuthGenerationCurrent(generation)) return false;
+    if (!accepted) {
       ui.lock();
       return false;
     }
   } else {
     await secured.setInitialPassword(pin);
   }
+  if (!ui.isAuthGenerationCurrent(generation) || !secured.isUnlocked()) return false;
   try {
     await ui.setPin(pin);
-    return true;
+    return secured.isUnlocked();
   } catch (error) {
     // Crypto metadata may already have been saved. On the next visit the
     // setup gate will safely re-verify the existing key and retry UI storage.
-    secured.lock();
-    ui.lock();
+    if (ui.isAuthGenerationCurrent(generation)) {
+      secured.lock();
+      ui.lock();
+    }
     throw error;
   }
 }
@@ -43,7 +49,10 @@ export async function unlockSafeWithPin(
   pin: string, ui: UiPin = safePin, secured: EncryptedSafe = vault,
 ): Promise<boolean> {
   if (!/^\d{4}$/.test(pin)) return false;
+  const generation = ui.captureAuthGeneration();
   const uiAccepted = await ui.verify(pin);
+  // A lock while checking the UI hash must not start a NEW AES unlock.
+  if (!ui.isAuthGenerationCurrent(generation)) return false;
   if (!secured.hasPassword()) {
     if (!uiAccepted) {
       ui.lock();
@@ -53,9 +62,9 @@ export async function unlockSafeWithPin(
     // Reuse the already-verified UI PIN; never allow an arbitrary replacement.
     try {
       await secured.setInitialPassword(pin);
-      return true;
+      return ui.isAuthGenerationCurrent(generation) && secured.isUnlocked();
     } catch (error) {
-      ui.lock();
+      if (ui.isAuthGenerationCurrent(generation)) ui.lock();
       throw error;
     }
   }
@@ -63,7 +72,8 @@ export async function unlockSafeWithPin(
   // password change. Verify the entered PIN against the CURRENT wrapped
   // AES key every time, even when a different session already unlocked it.
   const keyAccepted = await secured.verifyPassword(pin);
-  if (!keyAccepted) {
+  if (!ui.isAuthGenerationCurrent(generation)) return false;
+  if (!keyAccepted || !secured.isUnlocked()) {
     ui.lock();
     return false;
   }
@@ -71,12 +81,14 @@ export async function unlockSafeWithPin(
     try {
       await ui.setPin(pin);
     } catch (error) {
-      secured.lock();
-      ui.lock();
+      if (ui.isAuthGenerationCurrent(generation)) {
+        secured.lock();
+        ui.lock();
+      }
       throw error;
     }
   }
-  return true;
+  return secured.isUnlocked();
 }
 
 /** Settings password changes use the wrapped AES key as the authority.
@@ -88,18 +100,23 @@ export async function changeSafePin(
   secured: EncryptedSafe & Pick<typeof vault, "changePassword"> = vault,
 ): Promise<boolean> {
   if (!/^\d{4}$/.test(next)) return false;
+  const generation = ui.captureAuthGeneration();
   try {
     if (secured.hasPassword()) {
       if (!/^\d{4}$/.test(current) || !(await secured.changePassword(current, next))) return false;
     } else {
       if (ui.hasPin() && (!/^\d{4}$/.test(current) || !(await ui.verify(current)))) return false;
+      if (!ui.isAuthGenerationCurrent(generation)) return false;
       await secured.setInitialPassword(next);
     }
+    if (!ui.isAuthGenerationCurrent(generation)) return false;
     await ui.setPin(next);
     return true;
   } catch (error) {
-    secured.lock();
-    ui.lock();
+    if (ui.isAuthGenerationCurrent(generation)) {
+      secured.lock();
+      ui.lock();
+    }
     throw error;
   }
 }

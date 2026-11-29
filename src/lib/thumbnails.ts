@@ -28,13 +28,17 @@ const queuedVideoDecoders: Array<() => void> = [];
 export async function withVideoDecoder<T>(work: () => Promise<T>): Promise<T> {
   if (activeVideoDecoders >= MAX_ACTIVE_VIDEO_DECODERS) {
     await new Promise<void>((resume) => queuedVideoDecoders.push(resume));
+  } else {
+    activeVideoDecoders++;
   }
-  activeVideoDecoders++;
   try {
     return await work();
   } finally {
-    activeVideoDecoders--;
-    queuedVideoDecoders.shift()?.();
+    // Transfer the reserved permit directly to the oldest waiter. Do not
+    // expose a free slot before its Promise continuation resumes.
+    const next = queuedVideoDecoders.shift();
+    if (next) next();
+    else activeVideoDecoders--;
   }
 }
 

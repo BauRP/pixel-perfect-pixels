@@ -9,11 +9,14 @@ function controls({ uiPassword = "1234", cryptoPassword = "1234",
   let uiValue = hasUi ? uiPassword : "";
   let cryptoValue = hasCrypto ? cryptoPassword : "";
   let active = false;
+  let generation = 0;
   const ui = {
+    captureAuthGeneration: () => generation,
+    isAuthGenerationCurrent: (token: number) => token === generation,
     hasPin: () => Boolean(uiValue),
     verify: vi.fn(async (pin: string) => pin === uiValue && !!uiValue),
-    setPin: vi.fn(async (pin: string) => { uiValue = pin; }),
-    lock: vi.fn(),
+    setPin: vi.fn(async (pin: string) => { uiValue = pin; generation++; }),
+    lock: vi.fn(() => { generation++; active = false; }),
   };
   const secured = {
     hasPassword: vi.fn(() => Boolean(cryptoValue)),
@@ -134,5 +137,38 @@ describe("Safe PIN change from settings", () => {
     expect(await changeSafePin("0000","5678",ui,secured)).toBe(false);
     expect(secured.setInitialPassword).not.toHaveBeenCalled();
     expect(await changeSafePin("1234","5678",ui,secured)).toBe(true);
+  });
+});
+
+describe("cancelled PIN authorization", () => {
+  it("never starts AES unlock after locking during the preliminary UI hash", async () => {
+    const {ui, secured} = controls();
+    let finish!: (accepted: boolean) => void;
+    ui.verify.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+    const attempt = unlockSafeWithPin("1234", ui, secured);
+    ui.lock();
+    finish(false);
+    expect(await attempt).toBe(false);
+    expect(secured.verifyPassword).not.toHaveBeenCalled();
+    expect(secured.setInitialPassword).not.toHaveBeenCalled();
+    expect(secured.isUnlocked()).toBe(false);
+    expect(await unlockSafeWithPin("1234", ui, secured)).toBe(true);
+  });
+  it("does not initialize a new encryption key after cancelling legacy PIN verification", async () => {
+    const {ui, secured} = controls({hasCrypto:false});
+    let finish!: (accepted: boolean) => void;
+    ui.verify.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+    const attempt = changeSafePin("1234","5678",ui,secured);
+    ui.lock();
+    finish(true);
+    expect(await attempt).toBe(false);
+    expect(secured.setInitialPassword).not.toHaveBeenCalled();
+    expect(ui.setPin).not.toHaveBeenCalled();
+  });
+  it("never repairs the UI PIN after a completed AES verification was cancelled", async () => {
+    const {ui, secured} = controls({uiPassword:"1111"});
+    secured.verifyPassword.mockImplementationOnce(async () => {ui.lock(); return true;});
+    expect(await unlockSafeWithPin("1234",ui,secured)).toBe(false);
+    expect(ui.setPin).not.toHaveBeenCalled();
   });
 });

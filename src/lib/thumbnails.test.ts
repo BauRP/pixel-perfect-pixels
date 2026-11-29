@@ -75,6 +75,25 @@ describe("thumbnail cache ownership and decoder lifetimes", () => {
     expect(await Promise.all(jobs)).toEqual([1, 2, 3]);
   });
 
+  it("hands a released decoder permit to the queued job before admitting a new thumbnail", async () => {
+    const {withVideoDecoder} = await import("./thumbnails");
+    const started: number[] = [];
+    const release: Array<() => void> = [];
+    const work = (i: number) => withVideoDecoder(() => {
+      started.push(i);
+      return new Promise<void>(resolve => {release[i] = resolve;});
+    });
+    const a = work(1), b = work(2), c = work(3);
+    release[1]!();
+    // This continuation runs after the permit handoff but before the
+    // queued decoder resumes. It must not steal the reserved slot.
+    const d = Promise.resolve().then(() => work(4));
+    await vi.waitFor(() => expect(started).toEqual([1,2,3]));
+    release[2]!();
+    await vi.waitFor(() => expect(started).toEqual([1,2,3,4]));
+    release[3]!(); release[4]!();
+    await Promise.all([a,b,c,d]);
+  });
   it("reclaims generated poster blobs but never revokes original media URLs", async () => {
     const { touch } = await import("./thumbnails");
     touch("generated-poster", { url: "blob:generated-poster", owned: true });

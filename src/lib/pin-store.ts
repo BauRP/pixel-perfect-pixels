@@ -37,14 +37,17 @@ function randSalt(): string {
 
 export const safePin = {
   hasPin(): boolean { return read() !== null; },
+  // Capture before the FIRST await, not after a slow UI hash finishes.
+  captureAuthGeneration(): number { return pinGeneration; },
+  isAuthGenerationCurrent(token: number): boolean { return token === pinGeneration; },
   async setPin(pin: string): Promise<void> {
     const generation = pinGeneration;
     const salt = randSalt();
     const h = await hash(pin, salt);
     if (generation !== pinGeneration) throw new Error("Safe was locked during PIN update");
     localStorage.setItem(KEY, JSON.stringify({ salt, hash: h }));
-    pinGeneration++;
     sessionStorage.setItem(SESSION_KEY, "1");
+    pinGeneration++;
     emit();
   },
   async verify(pin: string): Promise<boolean> {

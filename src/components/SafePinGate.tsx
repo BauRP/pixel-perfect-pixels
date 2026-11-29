@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { safePin } from "@/lib/pin-store";
 import { establishSafePin, unlockSafeWithPin } from "@/lib/safe-pin-auth";
 
@@ -26,6 +26,8 @@ export function SafePinGate({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(false);
+  const submitting = useRef(false);
+  const cancelled = useRef(false);
 
   const MAX = 4;
 
@@ -44,7 +46,8 @@ export function SafePinGate({
   };
 
   const submit = async (value: string) => {
-    if (busy) return;
+    if (submitting.current || cancelled.current) return;
+    submitting.current = true;
     setBusy(true);
     try {
       if (isSetup) {
@@ -66,6 +69,7 @@ export function SafePinGate({
           // the UI PIN missing. Recover ONLY after verifying the real AES
           // password; never generate a new key over existing Safe files.
           const ok = await establishSafePin(value);
+          if (cancelled.current) return;
           if (!ok) {
             setError(t("pin_wrong"));
             triggerShake();
@@ -81,6 +85,7 @@ export function SafePinGate({
         // if storage failed during an update. Verify against the encryption
         // key, then repair the UI PIN only on cryptographic success.
         const ok = await unlockSafeWithPin(value);
+        if (cancelled.current) return;
         if (!ok) {
           setError(t("pin_wrong"));
           triggerShake();
@@ -89,21 +94,32 @@ export function SafePinGate({
         }
         onSuccess();
       }
-    } catch (e) {
-      safePin.lock();
-      setError(e instanceof Error ? e.message : t("pin_wrong"));
-      setPin("");
+    } catch {
+      if (!cancelled.current) {
+        safePin.lock();
+        setError(t("pin_wrong"));
+        setPin("");
+      }
     } finally {
-      setBusy(false);
+      submitting.current = false;
+      if (!cancelled.current) setBusy(false);
     }
   };
 
   const press = (d: string) => {
-    if (busy) return;
+    if (submitting.current || cancelled.current) return;
     setError("");
     setPin((p) => (p.length >= MAX ? p : p + d));
   };
-  const backspace = () => { setError(""); setPin((p) => p.slice(0, -1)); };
+  const backspace = () => {
+    if (submitting.current || cancelled.current) return;
+    setError(""); setPin((p) => p.slice(0, -1));
+  };
+  const cancel = () => {
+    cancelled.current = true;
+    safePin.lock();
+    onCancel();
+  };
 
   const title = isSetup
     ? stage === "enter" ? t("set_pin") : t("confirm_pin")
@@ -117,6 +133,7 @@ export function SafePinGate({
     <div
       data-safe-pin-gate
       data-safe-pin-stage={isSetup ? stage : "unlock"}
+      aria-busy={busy}
       className="fixed inset-0 z-[70] flex flex-col overflow-y-auto overflow-x-hidden"
       style={{
         background: "var(--color-background)",
@@ -131,7 +148,7 @@ export function SafePinGate({
     >
       <div className="px-4 pt-4 pb-2">
         <button
-          onClick={onCancel}
+          onClick={cancel}
           className="tap grid h-10 w-10 place-items-center rounded-full"
           style={{ background: "var(--color-surface)" }}
           aria-label={t("back")}
