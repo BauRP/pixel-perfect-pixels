@@ -41,3 +41,24 @@ export const mediaScanRecoveryCopy: Record<Lang, { message: string; retry: strin
   vi: { message: "Không thể làm mới ảnh và video.", retry: "Thử lại" },
   id: { message: "Foto dan video tidak dapat diperbarui.", retry: "Coba lagi" },
 };
+
+/** An unconfirmed result does not establish whether Android removed a file. */
+export const mediaDeleteUnconfirmedCopy: Record<Lang, string> = {
+  en: "Deletion not confirmed. Refreshing the gallery.",
+  ru: "Удаление не подтверждено. Обновляем галерею.",
+  kk: "Жою расталмады. Галерея жаңартылуда.",
+  pt: "Exclusão não confirmada. Atualizando a galeria.",
+  es: "Eliminación no confirmada. Actualizando la galería.",
+  fr: "Suppression non confirmée. Actualisation de la galerie.",
+  ar: "لم يتم تأكيد الحذف. جارٍ تحديث المعرض.",
+  zh: "删除未确认。正在刷新图库。",
+  ko: "삭제가 확인되지 않았습니다. 갤러리를 새로 고칩니다.",
+  ja: "削除を確認できませんでした。ギャラリーを更新します。",
+  de: "Löschen nicht bestätigt. Galerie wird aktualisiert.",
+  it: "Eliminazione non confermata. Aggiornamento della galleria.",
+  tr: "Silme doğrulanmadı. Galeri yenileniyor.",
+  pl: "Nie potwierdzono usunięcia. Odświeżanie galerii.",
+  hi: "हटाने की पुष्टि नहीं हुई। गैलरी अपडेट हो रही है।",
+  vi: "Chưa xác nhận xóa. Đang làm mới thư viện.",
+  id: "Penghapusan belum dikonfirmasi. Galeri sedang diperbarui.",
+};

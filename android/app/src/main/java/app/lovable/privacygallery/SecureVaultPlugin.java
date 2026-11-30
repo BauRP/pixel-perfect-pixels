@@ -754,29 +754,62 @@ public class SecureVaultPlugin extends Plugin {
                 }
                 uris.add(uri);
             }
+            // Validate access to every requested item off the UI thread.
+            // An unreadable or removed item must not launch a partial share.
+            final String mime = MediaSharePolicy.chooserMime(call.getString("mime", "*/*"));
+            final String title = call.getString("title", "Share album");
+            new Thread(() -> {
+                try {
+                    ContentResolver resolver = getContext().getContentResolver();
+                    for (Uri uri : uris) {
+                        try (android.os.ParcelFileDescriptor descriptor =
+                                resolver.openFileDescriptor(uri, "r")) {
+                            if (descriptor == null) throw new IOException("Media unavailable");
+                        }
+                    }
+                    Activity activity = getActivity();
+                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                        call.reject("Album sharing unavailable");
+                        return;
+                    }
+                    activity.runOnUiThread(() -> {
+                        if (activity.isFinishing() || activity.isDestroyed()) {
+                            call.reject("Album sharing unavailable");
+                            return;
+                        }
+                        try {
+                            openPublicMediaChooser(call, activity, uris, mime, title);
+                        } catch (Exception ignored) {
+                            call.reject("Album sharing unavailable");
+                        }
+                    });
+                } catch (Exception ignored) {
+                    call.reject("Album sharing unavailable");
+                }
+            }, "NovaGalleryAlbumShare").start();
+        } catch (Exception ignored) {
+            call.reject("Album sharing unavailable");
+        }
+    }
+
+    private void openPublicMediaChooser(PluginCall call, Activity activity,
+            ArrayList<Uri> uris, String mime, String title) {
             Intent send = new Intent(uris.size() == 1
                     ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
-            send.setType(MediaSharePolicy.chooserMime(call.getString("mime", "*/*")));
+            send.setType(mime);
             if (uris.size() == 1) send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
             else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
-            ClipData clip = ClipData.newUri(getContext().getContentResolver(),
-                    "Nova Gallery media", uris.get(0));
+            ClipData clip = ClipData.newRawUri("Nova Gallery media", uris.get(0));
             for (int i = 1; i < uris.size(); i++)
                 clip.addItem(new ClipData.Item(uris.get(i)));
             send.setClipData(clip);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(send,
-                    call.getString("title", "Share album"));
+            Intent chooser = Intent.createChooser(send, title);
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(chooser);
+            activity.startActivity(chooser);
             JSObject result = new JSObject();
             result.put("success", true);
             call.resolve(result);
-        } catch (Exception ignored) {
-            // Never log MediaStore paths, filenames or private media contents.
-            call.reject("Album sharing unavailable");
-        }
     }
 
     private Uri providerUri(File f) {

@@ -7,7 +7,9 @@ import {
   Pencil, RotateCw, RotateCcw, Info, Image as ImgIcon,
   FlipHorizontal, FlipVertical, Undo2, Loader2, Brush, Wand2, ShieldCheck, ShieldOff,
 } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useT, useLang } from "@/lib/i18n";
+import { mediaAccessCopy, mediaScanRecoveryCopy, mediaDeleteUnconfirmedCopy } from "@/lib/media-access-copy";
+import { currentAlbumMedia } from "@/lib/current-album-media";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -69,12 +71,29 @@ function FolderView() {
   const albums = useDeviceScan((s) => s.albums);
   const scanned = useDeviceScan((s) => s.scanned);
   const scanning = useDeviceScan((s) => s.scanning);
+  const scanUnavailable = useDeviceScan((s) => s.nativeScanUnavailable === true);
+  const permission = useDeviceScan((s) => s.mediaPermission);
+  const [lang] = useLang();
   // Android may restore the app directly inside an album after process death.
   // The root gallery is not mounted in that case, so it cannot start the
   // MediaStore scan on our behalf. Restore the index once, without a picker.
   useEffect(() => {
     if (isNative() && !scanned && !scanning) void deviceScan.scan();
   }, [scanned, scanning]);
+  // Returning from Android permission settings while inside an album must
+  // revalidate its index even when the main Gallery route is unmounted.
+  useEffect(() => {
+    if (!isNative()) return;
+    const refresh = () => deviceScan.requestRescan();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
   const rawFolder = albums.find((a) => a.id === folderId) ?? deviceScan.getAlbum(folderId);
   // Inherit the parent gallery filter strictly — photo tab hides all
   // videos and vice versa, matching the sibling folder grid on "/".
@@ -103,6 +122,18 @@ function FolderView() {
     !Object.prototype.hasOwnProperty.call(flags.prot, persistentPhotoFlagKey(id))).length;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [viewer, setViewer] = useState<ScannedItem | null>(null);
+  // A removed or no-longer-authorized item cannot keep a fullscreen viewer
+  // alive through a stale React reference, even when other album rows remain.
+  const liveViewer = viewer && availableIds.has(viewer.id) ? viewer : null;
+  useEffect(() => {
+    if (viewer && !liveViewer) setViewer(null);
+  }, [viewer, liveViewer]);
+  useEffect(() => {
+    setSelected(previous => {
+      if ([...previous].every(id => availableIds.has(id))) return previous;
+      return new Set([...previous].filter(id => availableIds.has(id)));
+    });
+  }, [availableIds]);
   // Android has one system deletion dialog at a time. Keep UI operations
   // single-flight as well, so repeated taps do not close another viewer.
   const deletePending = useRef(false);
@@ -126,7 +157,7 @@ function FolderView() {
     navigate({ to: "/" });
     return true;
   }, [navigate, selectMode]);
-  useBackHandler(viewer === null, backToGallery);
+  useBackHandler(liveViewer === null, backToGallery);
 
   if (!folder) {
     if (isNative() && (!scanned || scanning)) {
@@ -150,7 +181,19 @@ function FolderView() {
           }
         />
         <div className="px-5 py-10 text-sm text-muted-foreground">
-          {t("album_unavailable")}
+          {isNative() && scanUnavailable ? mediaScanRecoveryCopy[lang].message :
+            isNative() && (permission === "denied" || permission === "prompt") ?
+              mediaAccessCopy[lang].denied : t("album_unavailable")}
+          {isNative() && (permission === "partial" || permission === "denied" || permission === "prompt") && (
+            <button className="mt-3 block rounded-xl border border-border px-3 py-2" onClick={() => void deviceScan.changeMediaAccess()}>
+              {mediaAccessCopy[lang].change}
+            </button>
+          )}
+          {isNative() && scanUnavailable && (
+            <button className="mt-3 block rounded-xl border border-border px-3 py-2" onClick={() => void deviceScan.scan()}>
+              {mediaScanRecoveryCopy[lang].retry}
+            </button>
+          )}
         </div>
       </AppShell>
     );
@@ -181,7 +224,14 @@ function FolderView() {
     if (liveSelected.size === 0) { cancelSelect(); setConfirmDelete(false); return; }
     deletePending.current = true;
     try {
-      const targets = folder.items.filter((i) => liveSelected.has(i.id));
+      const targets = currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items,
+        folder.items.filter(i => liveSelected.has(i.id)).map(i => i.id));
+      if (!targets) {
+        toast.error(mediaScanRecoveryCopy[lang].message);
+        setConfirmDelete(false);
+        if (isNative()) deviceScan.requestRescan();
+        return;
+      }
       const { allowed, protectedItems } = partitionDeletableMedia(
         targets, photoFlags.isProtected,
       );
@@ -205,16 +255,15 @@ function FolderView() {
         // cancelling Android's system permission dialog. Never treat a
         // cancelled deletion as a successful batch removal.
         setSelected(new Set(targets.filter((it) => !confirmed.has(it.id)).map((it) => it.id)));
-        if (protectedItems.length > 0)
-          toast.warning("Protected photos were kept. Remove protection before deleting them.");
-        else
-          toast.error("Android could not confirm deletion. Files remain in the gallery.");
+        if (protectedItems.length > 0) toast.warning(t("protected_toast"));
+        if (confirmed.size < allowed.length) toast.error(mediaDeleteUnconfirmedCopy[lang]);
       } else {
         cancelSelect();
       }
       setConfirmDelete(false);
     } finally {
       deletePending.current = false;
+      if (isNative()) deviceScan.requestRescan();
     }
   };
 
@@ -243,8 +292,13 @@ function FolderView() {
    */
   const deleteFromViewer = async (item: ScannedItem) => {
     if (deletePending.current) return;
+    if (!currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items, [item.id])) {
+      setViewer(null);
+      if (isNative()) deviceScan.requestRescan();
+      return;
+    }
     if (photoFlags.isProtected(item.id)) {
-      toast.warning("This photo is protected from deletion.");
+      toast.warning(t("protected_toast"));
       return;
     }
     deletePending.current = true;
@@ -265,16 +319,24 @@ function FolderView() {
         toast.success(t("deleted"));
         if (isNative()) deviceScan.requestRescan();
       } else {
-        toast.error("Android could not confirm deletion. Files remain in the gallery.");
+        toast.error(mediaDeleteUnconfirmedCopy[lang]);
       }
     } finally {
       deletePending.current = false;
+      if (isNative()) deviceScan.requestRescan();
     }
   };
 
   /** Share an entire album or exactly the chosen files: no partial chooser. */
   const shareMediaItems = async (items: ScannedItem[], title: string) => {
     if (items.length === 0) return;
+    const current = currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items, items.map(i => i.id));
+    if (!current) {
+      toast.error(t("share_failed"));
+      if (isNative()) deviceScan.requestRescan();
+      return;
+    }
+    items = current;
     if (isNative()) {
       const uris = nativeShareUrisForItems(items);
       if (!uris) { toast.error(t("share_failed")); return; }
@@ -294,6 +356,13 @@ function FolderView() {
   );
 
   const shareItem = async (item: ScannedItem) => {
+    const current = currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items, [item.id]);
+    if (!current) {
+      toast.error(t("share_failed"));
+      if (isNative()) deviceScan.requestRescan();
+      return;
+    }
+    item = current[0];
     // Native Android: hand the file to the system share sheet (Telegram,
     // WhatsApp, Drive, …) through the SecureVault FileProvider bridge. The
     // WebView has no Web Share API level 2, which is why this used to fail.
@@ -394,6 +463,12 @@ function FolderView() {
         }
       />
 
+      {isNative() && scanUnavailable && (
+        <div className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-border px-3 py-2">
+          <span role="status" className="flex-1 text-xs text-muted-foreground">{mediaScanRecoveryCopy[lang].message}</span>
+          <button className="tap text-xs font-semibold" onClick={() => void deviceScan.scan()}>{mediaScanRecoveryCopy[lang].retry}</button>
+        </div>
+      )}
       <VirtualizedGrid
         items={sortedItems}
         columns={prefs.columns}
@@ -423,7 +498,7 @@ function FolderView() {
       </AlertDialog>
 
       <MediaViewer
-        item={viewer}
+        item={liveViewer}
         onClose={() => setViewer(null)}
         onDelete={deleteFromViewer}
         onShare={shareItem}
