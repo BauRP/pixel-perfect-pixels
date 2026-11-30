@@ -336,3 +336,22 @@ it("does not process a native status result after the gallery leaves the foregro
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   } finally {stop();}
 });
+
+it("treats native load consent rejection as a consent transition and recovers on resume", async () => {
+  mock.loadAd.mockResolvedValueOnce({started:false,reason:"CONSENT_REQUIRED"});
+  const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+  const stop = activateNativeAdSlot();
+  try {
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+    mock.events.get("appStateChange")!({isActive:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(2));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+  } finally {stop();}
+});

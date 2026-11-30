@@ -163,18 +163,13 @@ public class MainActivity extends BridgeActivity {
         retry.setMinHeight(dp(48));
         retry.setOnClickListener(v -> {
             if (isFinishing() || isDestroyed()) return;
-            overlay.setVisibility(View.GONE);
-            container.removeView(overlay);
-            bootRecoveryView = null;
-            WebView web = getBridge() == null ? null : getBridge().getWebView();
-            if (web != null) {
-                web.stopLoading();
-                web.reload();
-                // Manual retry is bounded; no automatic infinite reload loop.
-                mainHandler.postDelayed(nativeBootFallback, 25_000L);
-            } else {
-                mainHandler.postDelayed(nativeBootFallback, 2000L);
-            }
+            // The automatic reload failed. Rebuild the Activity/bridge
+            // only on an explicit retry; never delete data or loop automatically.
+            v.setEnabled(false);
+            mainHandler.removeCallbacks(localBootRecovery);
+            mainHandler.removeCallbacks(nativeBootFallback);
+            mainHandler.removeCallbacks(verifyPaint);
+            recreate();
         });
         body.addView(title);
         body.addView(desc);

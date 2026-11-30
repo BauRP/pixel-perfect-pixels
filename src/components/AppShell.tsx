@@ -8,6 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
 import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
+import { createSingleFlightRefresh } from "@/lib/single-flight-refresh";
 
 /**
  * First launch after install: detect the device locale, map it to one of the
@@ -32,42 +33,40 @@ function useResolvedLanguage() {
  * The icon colour contrasts with the currently selected theme.
  * The plugin is loaded lazily so the web build never touches it.
  */
+// Serialize optional native appearance commands and read the latest theme
+// when a queued refresh begins. Mandatory startup geometry runs first.
+const syncSystemStatusBar = createSingleFlightRefresh(async () => {
+  if (!Capacitor.isNativePlatform() || !document.querySelector("[data-app-shell]")) return;
+  if (import.meta.env.VITE_CAPACITOR_BUILD === "1" &&
+      document.documentElement.dataset.novaBootPhase !== "gallery-layout-ready") return;
+  try {
+    const { StatusBar, Style } = await import("@capacitor/status-bar");
+    const light = document.documentElement.classList.contains("light");
+    const bg = cssColorToHex(
+      getComputedStyle(document.documentElement).getPropertyValue("--color-background").trim(),
+      light ? "#f9fafb" : "#000000",
+    );
+    await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
+    if (/^#[0-9a-f]{6}$/i.test(bg)) await StatusBar.setBackgroundColor({ color: bg });
+    await StatusBar.show();
+    await updateSystemBarAppearance(light);
+  } catch { console.warn("[status-bar] unavailable"); }
+});
 function useSystemStatusBar() {
   const theme = useVault((s) => s.theme);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     initSystemInsets();
-    let cancelled = false;
-    const sync = async () => {
-      try {
-        const { StatusBar, Style } = await import("@capacitor/status-bar");
-        if (cancelled) return;
-        const light = document.documentElement.classList.contains("light");
-        const bg = cssColorToHex(
-          getComputedStyle(document.documentElement).getPropertyValue("--color-background").trim(),
-          light ? "#f9fafb" : "#000000",
-        );
-        // Android 16+ enforces edge-to-edge; the old overlay flag no longer works.
-        // Insets are taken from the OS instead of toggling this property.
-        // Style.Light = dark icons (for a light background), Style.Dark = light icons.
-        await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
-        if (/^#[0-9a-f]{6}$/i.test(bg)) await StatusBar.setBackgroundColor({ color: bg });
-        await StatusBar.show();
-        await updateSystemBarAppearance(light);
-      } catch (error) {
-        console.warn("[status-bar] unavailable", error);
-      }
-    };
-    // The theme class is applied in an effect; wait one frame so it is set.
-    const frame = requestAnimationFrame(() => void sync());
-    // OS bar appearance is synchronized on theme mutations, not on every
-    // viewport measurement. This avoids a continuous native resize loop.
-    const observer = new MutationObserver(() => void sync());
+    const frame = requestAnimationFrame(syncSystemStatusBar);
+    const observer = new MutationObserver(syncSystemStatusBar);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    document.addEventListener("nova-gallery-layout-ready", syncSystemStatusBar);
+    window.addEventListener("focus", syncSystemStatusBar);
     return () => {
-      cancelled = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      document.removeEventListener("nova-gallery-layout-ready", syncSystemStatusBar);
+      window.removeEventListener("focus", syncSystemStatusBar);
     };
   }, [theme]);
 }
@@ -157,7 +156,9 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       const signal = { ...values, layoutIssue };
       const acknowledged = publishLayout.isAcknowledged(signal);
       if (layoutIssue === "OK" && acknowledged) {
+        const firstReady = root.dataset.novaBootPhase !== "gallery-layout-ready";
         root.dataset.novaBootPhase = "gallery-layout-ready";
+        if (firstReady) document.dispatchEvent(new Event("nova-gallery-layout-ready"));
         if (watchdog !== undefined) {
           clearInterval(watchdog);
           watchdog = undefined;

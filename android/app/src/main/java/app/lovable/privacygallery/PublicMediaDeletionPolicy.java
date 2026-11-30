@@ -48,6 +48,18 @@ final class PublicMediaDeletionPolicy {
                 .appendPath(s.get(2)).build();
     }
 
+    // Do not turn a missing MediaStore row into arbitrary filesystem deletion.
+    static boolean isUnindexedMediaFile(String path) {
+        if (!isPublicLegacyFile(path)) return false;
+        try {
+            String name = new File(path).getCanonicalFile().getName()
+                    .toLowerCase(java.util.Locale.ROOT);
+            return name.matches(".+\\.(jpe?g|png|gif|webp|heic|heif|avif|bmp|mp4|mov|m4v|webm|mkv|3gp|avi)");
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
     static boolean isPublicLegacyFile(String path) {
         if (path == null || !path.startsWith("/") || path.indexOf('\0') >= 0)
             return false;

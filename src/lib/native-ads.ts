@@ -389,9 +389,9 @@ async function requestAd(): Promise<void> {
       clearStatusTimer();
       clearDeadline();
       if (consentFreshness.isCurrent(consentToken)) {
-        consentFreshness.advance();
-        canRequestAds = false;
-        setState(res.reason);
+        // Native admission denial uses the same transition as UMP events.
+        onConsent({required: privacyRequired,
+          resolved: res.reason === "CONSENT_REQUIRED", canRequestAds: false});
       } else if (canRequestAds && state !== "LOADED") {
         // A newer consent decision permits a fresh attempt; the old
         // response did not start an SDK request.

@@ -49,6 +49,16 @@ public class PublicMediaDeletionPolicyTest {
         }) assertFalse(address, PublicMediaDeletionPolicy.isPublicMediaUri(Uri.parse(address)));
     }
 
+    @Test public void legacyFallbackOnlyAcceptsPublicPhotoAndVideoNames() {
+        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+        assertTrue(PublicMediaDeletionPolicy.isUnindexedMediaFile(root + "/DCIM/a.JPG"));
+        assertTrue(PublicMediaDeletionPolicy.isUnindexedMediaFile(root + "/Movies/a.MP4"));
+        assertFalse(PublicMediaDeletionPolicy.isUnindexedMediaFile(root + "/Download/document.pdf"));
+        assertFalse(PublicMediaDeletionPolicy.isUnindexedMediaFile(root + "/DCIM/photo.jpg.txt"));
+        assertFalse(PublicMediaDeletionPolicy.isUnindexedMediaFile(root + "/Android/data/app/a.jpg"));
+        assertFalse(PublicMediaDeletionPolicy.isUnindexedMediaFile(null));
+    }
+
     @Test public void permitsLegacyPublicPhotosButNeverPrivateOrTraversalPaths() {
         String root = Environment.getExternalStorageDirectory().getAbsolutePath();
         assertTrue(PublicMediaDeletionPolicy.isPublicLegacyFile(

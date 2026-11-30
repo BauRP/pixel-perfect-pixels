@@ -396,7 +396,8 @@ public class SecureVaultPlugin extends Plugin {
                 continue;
             }
             if (uri == null) {
-                if (Build.VERSION.SDK_INT <= 28) {
+                if (Build.VERSION.SDK_INT <= 28 &&
+                        PublicMediaDeletionPolicy.isUnindexedMediaFile(publicPath)) {
                     File file = new File(publicPath);
                     if (file.exists() && file.delete()) {
                         deleted.add(original);
@@ -411,7 +412,7 @@ public class SecureVaultPlugin extends Plugin {
             // The scanner keeps its original /file/ URI as the stable ID.
             // Resolve the actual photo/video collection for scoped deletion,
             // retaining the original ID in the receipt sent back to JS.
-            if (Build.VERSION.SDK_INT >= 29 && uri.getPathSegments().size() == 3) {
+            if (uri.getPathSegments().size() == 3) {
                 Uri typed = resolveTypedMediaUri(resolver, uri);
                 if (typed == null) {
                     failed.add(original);
