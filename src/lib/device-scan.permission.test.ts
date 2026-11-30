@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ check: vi.fn(), request: vi.fn(), items: vi.fn() }));
+const mock = vi.hoisted(() => ({ check: vi.fn(), request: vi.fn(), items: vi.fn(), read: vi.fn() }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: { isNativePlatform: () => true, convertFileSrc: (s: string) => s },
   registerPlugin: () => ({
     checkMediaPermission: mock.check, requestMediaPermission: mock.request, getMediaItems: mock.items,
   }),
 }));
-vi.mock("@capacitor/filesystem", () => ({Directory: {}, Filesystem: {}}));
+vi.mock("@capacitor/filesystem", () => ({Directory: {}, Filesystem: {readFile:mock.read}}));
 const row = {uri:"content://media/external/file/1", name:"photo.jpg", mime:"image/jpeg", relativePath:"DCIM", size:3, mtime:1};
 beforeEach(() => { vi.resetModules(); vi.resetAllMocks(); mock.items.mockResolvedValue({items:[row]}); });
 describe("native permission changes", () => {
@@ -124,5 +124,42 @@ describe("restricted gallery access after external permission changes", () => {
     await deviceScan.scan();
     expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
     expect(mock.items).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("native scan permission receipt and cached file invalidation", () => {
+  it("does not publish a full-access result after a narrower native grant", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan,getLastScanResult} = await import("./device-scan");
+    await deviceScan.scan();
+    mock.items.mockResolvedValueOnce({items:[row],permissionState:"partial",permissionChanged:true});
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    expect(getLastScanResult()?.status).toBe("unavailable");
+    mock.check.mockResolvedValue({state:"partial"});
+    mock.items.mockResolvedValue({items:[row],permissionState:"partial",permissionChanged:false});
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+  });
+  it("releases materialized media and rejects late reads on access loss", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const second = {...row,uri:"content://media/external/file/2",name:"other.jpg"};
+    mock.items.mockResolvedValue({items:[row,second]});
+    const {deviceScan,materializeFile} = await import("./device-scan");
+    await deviceScan.scan();
+    const items = deviceScan.getAlbum("DCIM")!.items;
+    mock.read.mockResolvedValueOnce({data:"AQID"});
+    await materializeFile(items[0]);
+    let finish!: (value:{data:string})=>void;
+    mock.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const pending = materializeFile(items[1]);
+    const failure = expect(pending).rejects.toThrow("Media no longer available");
+    mock.check.mockResolvedValue({state:"denied"});
+    await deviceScan.scan();
+    expect(items[0].file).toBeNull();
+    finish({data:"AQID"});
+    await failure;
+    expect(items[1].file).toBeNull();
+    await expect(materializeFile(items[0])).rejects.toThrow("Media no longer available");
   });
 });

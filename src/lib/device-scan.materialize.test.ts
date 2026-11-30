@@ -125,3 +125,28 @@ describe("materialization cache of native media", () => {
   });
 
 });
+
+describe("bounded total native file cache", () => {
+  it("evicts least recently used files without invalidating a caller's File", async () => {
+    const {materializeFile} = await import("./device-scan");
+    const entries = Array.from({length:33},(_,i)=>({...item(4),id:"item-"+i}));
+    const first = await materializeFile(entries[0]);
+    for (const entry of entries.slice(1,32)) await materializeFile(entry);
+    await materializeFile(entries[0]);
+    await materializeFile(entries[32]);
+    expect(entries[1].file).toBeNull();
+    expect(entries[0].file).toBe(first);
+    expect(first.size).toBe(4);
+    await materializeFile(entries[1]);
+    expect(native.readFile).toHaveBeenCalledTimes(34);
+  });
+  it("caps aggregate retained bytes even below the item count cap", async () => {
+    const {materializeFile} = await import("./device-scan");
+    const bytes = new Blob([new Uint8Array(8*1024*1024)]);
+    native.readFile.mockResolvedValue({data:bytes});
+    const entries = Array.from({length:5},(_,i)=>({...item(bytes.size),id:"large-"+i}));
+    for (const entry of entries) await materializeFile(entry);
+    expect(entries[0].file).toBeNull();
+    expect(entries.filter(entry=>entry.file)).toHaveLength(4);
+  });
+});

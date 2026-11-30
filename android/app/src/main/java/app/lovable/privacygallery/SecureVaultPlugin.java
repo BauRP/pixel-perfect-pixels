@@ -182,7 +182,16 @@ public class SecureVaultPlugin extends Plugin {
     @PluginMethod
     public void getMediaItems(PluginCall call) {
         new Thread(() -> {
+            String beforePermission = mediaPermissionState();
             JSArray items = new JSArray();
+            if (!"granted".equals(beforePermission) && !"partial".equals(beforePermission)) {
+                JSObject result = new JSObject();
+                result.put("items", items);
+                result.put("permissionState", beforePermission);
+                result.put("permissionChanged", true);
+                call.resolve(result);
+                return;
+            }
             boolean modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
             Uri collection = MediaStore.Files.getContentUri("external");
             String[] projection = modern
@@ -237,9 +246,15 @@ public class SecureVaultPlugin extends Plugin {
                         skippedRows++;
                     }
                 }
+                String afterPermission = mediaPermissionState();
+                boolean permissionChanged = !beforePermission.equals(afterPermission);
                 JSObject result = new JSObject();
-                result.put("items", items);
+                // A query started with a wider grant must never publish that
+                // result after the OS reports a narrower grant.
+                result.put("items", permissionChanged ? new JSArray() : items);
                 result.put("skippedRows", skippedRows);
+                result.put("permissionState", afterPermission);
+                result.put("permissionChanged", permissionChanged);
                 call.resolve(result);
             } catch (Exception error) {
                 // Avoid exposing any personal filenames from provider exceptions.

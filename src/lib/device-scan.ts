@@ -117,9 +117,52 @@ export function inferNativeMediaKind(mime: string | null | undefined, name: stri
 // in the WebView. The promise is discarded after completion or failure;
 // large decoded Files are never kept alive by this map.
 const materializing = new WeakMap<ScannedItem, Promise<File>>();
+const cachedNativeFiles = new Map<ScannedItem, number>();
+const invalidatedNativeFiles = new WeakSet<ScannedItem>();
+const MAX_NATIVE_CACHE_BYTES = 32 * 1024 * 1024;
+const MAX_NATIVE_CACHE_ITEMS = 32;
+let cachedNativeBytes = 0;
+
+function releaseNativeFile(item: ScannedItem) {
+  const bytes = cachedNativeFiles.get(item);
+  if (bytes !== undefined) {
+    cachedNativeBytes -= bytes;
+    cachedNativeFiles.delete(item);
+    item.file = null;
+  }
+}
+
+function invalidateNativeFile(item: ScannedItem) {
+  if (!item.nativeUri) return;
+  invalidatedNativeFiles.add(item);
+  releaseNativeFile(item);
+  item.file = null;
+}
+
+function retainNativeFile(item: ScannedItem, file: File) {
+  if (invalidatedNativeFiles.has(item)) return;
+  releaseNativeFile(item);
+  item.file = file;
+  cachedNativeFiles.set(item, file.size);
+  cachedNativeBytes += file.size;
+  while (cachedNativeBytes > MAX_NATIVE_CACHE_BYTES ||
+         cachedNativeFiles.size > MAX_NATIVE_CACHE_ITEMS) {
+    const oldest = cachedNativeFiles.keys().next().value;
+    if (!oldest) break;
+    releaseNativeFile(oldest);
+  }
+}
 
 export async function materializeFile(item: ScannedItem): Promise<File> {
-  if (item.file) return item.file;
+  if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
+  if (item.file) {
+    const bytes = cachedNativeFiles.get(item);
+    if (bytes !== undefined) {
+      cachedNativeFiles.delete(item);
+      cachedNativeFiles.set(item, bytes);
+    }
+    return item.file;
+  }
   const pending = materializing.get(item);
   if (pending) return pending;
   if (!item.nativeUri) {
@@ -138,6 +181,7 @@ export async function materializeFile(item: ScannedItem): Promise<File> {
     throw new Error("Invalid Android media data");
   const bytes = typeof payload === "string"
     ? await decodeBase64InBatches(payload) : payload;
+  if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
   const mime = mediaMime(item);
   const file = new File([bytes], item.name, { type: mime, lastModified: item.mtime });
   // Unknown-sized and large native media are deliberately NOT cached.
@@ -146,7 +190,7 @@ export async function materializeFile(item: ScannedItem): Promise<File> {
   const MAX_CACHED_MEDIA_BYTES = 8 * 1024 * 1024;
   if (item.size > 0 && item.size <= MAX_CACHED_MEDIA_BYTES &&
       file.size <= MAX_CACHED_MEDIA_BYTES) {
-    (item as { file: File | null }).file = file;
+    retainNativeFile(item, file);
   }
   return file;
   })();
@@ -203,10 +247,17 @@ function revokeAll() {
 
 /** Drop only the thumbnails no longer present in the NEXT album list. */
 function dropRemovedThumbnails(nextAlbums: readonly ScannedAlbum[]) {
-  const nextIds = new Set(nextAlbums.flatMap(album => album.items.map(item => item.id)));
-  const removed = state.albums.flatMap(album => album.items)
-    .filter(item => !nextIds.has(item.id))
-    .map(item => item.id);
+  const next = new Map(nextAlbums.flatMap(album => album.items.map(item => [item.id, item] as const)));
+  const removed: string[] = [];
+  for (const album of state.albums) {
+    for (const item of album.items) {
+      const replacement = next.get(item.id);
+      if (!replacement || (item.nativeUri && replacement !== item)) {
+        invalidateNativeFile(item);
+        removed.push(item.id);
+      }
+    }
+  }
   dropThumbnails(removed);
 }
 
@@ -544,6 +595,24 @@ async function runNativeScan(version: number): Promise<ScanResult> {
   }
   const { SecureVault } = await import("./native-vault");
   const response = await SecureVault.getMediaItems();
+  // Native permission is checked before and after the provider query. An
+  // explicit access change can also invalidate this entire JS operation.
+  if (version !== mediaAccessVersion || mediaAccessChanging)
+    return { status: "unavailable", albums: [], errors: [], roots: [] };
+  if (response?.permissionState !== undefined) {
+    const reported = response.permissionState;
+    if (!isMediaPermissionState(reported))
+      throw new Error("Invalid MediaStore permission receipt");
+    if (response.permissionChanged === true || reported !== state.mediaPermission) {
+      const narrowed = reported !== "granted";
+      if (narrowed) {
+        dropRemovedThumbnails([]);
+        set({ albums: [], mediaPermission: reported });
+      } else set({ mediaPermission: reported });
+      return { status: reported === "denied" ? "permission_denied" : "unavailable",
+        albums: [], errors: ["media permission changed during query"], roots: [] };
+    }
+  }
   // A failed bridge response is not proof that all photos were deleted.
   if (!response || !Array.isArray(response.items))
     throw new Error("Android returned an invalid media list");
@@ -660,7 +729,7 @@ export const deviceScan = {
       const { SecureVault } = await import("./native-vault");
       const status = (await SecureVault.requestMediaPermission({ reselect: true }))?.state;
       if (!isMediaPermissionState(status)) throw new Error("Invalid permission response");
-      if (status === "partial" || status === "denied") {
+      if (status === "partial" || status === "denied" || status === "prompt") {
         dropRemovedThumbnails([]);
         set({ albums: [], mediaPermission: status });
       } else set({ mediaPermission: status });
@@ -745,6 +814,7 @@ export const deviceScan = {
         items: a.items.filter((i) => {
           if (!hit(i)) return true;
           removedIds.push(i.id);
+          invalidateNativeFile(i);
           if (i.url.startsWith("blob:")) URL.revokeObjectURL(i.url);
           return false;
         }),
@@ -760,6 +830,7 @@ export const deviceScan = {
       .map((a) => a.id === albumId
         ? { ...a, items: a.items.filter((i) => {
             if (itemIds.has(i.id)) {
+              invalidateNativeFile(i);
               // Only object URLs need revocation; native capacitor:// URLs don't.
               if (i.url.startsWith("blob:")) URL.revokeObjectURL(i.url);
               return false;
