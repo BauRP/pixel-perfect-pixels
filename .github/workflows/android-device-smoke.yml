@@ -51,7 +51,22 @@ jobs:
       - run: python3 scripts/check_android_compat.py
       - name: Assemble application and instrumentation APKs once
         working-directory: android
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --no-daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Retry only the observed external Maven rate-limit failure.
+          # Compiler, test and other genuine build errors still fail immediately.
+          for attempt in 1 2 3; do
+            log="$RUNNER_TEMP/nova-instrumentation-build-$attempt.log"
+            if ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --no-daemon 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if (( attempt == 3 )) || ! grep -Eq 'Received status code 429|429 Too Many Requests' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Maven rate limit while preparing instrumentation APKs; retrying"
+            sleep "$((attempt * 30))"
+          done
       - name: Preserve verified APK pair and hashes
         run: |
           set -euo pipefail

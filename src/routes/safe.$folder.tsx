@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AppShell, ScreenHeader } from "@/components/AppShell";
 import { useVault, vault, fmtBytes, type EncryptedFile } from "@/lib/vault-store";
-import { useT } from "@/lib/i18n";
+import { useT, useLang } from "@/lib/i18n";
+import { safeOriginalsUnconfirmedCopy } from "@/lib/media-access-copy";
 import {
   ArrowLeft, FileIcon, MoreVertical, Plus, Pencil, Trash2,
   ImageIcon, FileText, Film, Loader2, ArrowLeftToLine, X,
@@ -60,6 +61,7 @@ function SafeFolderView() {
   const { folder: folderId } = Route.useParams();
   const navigate = useNavigate();
   const t = useT();
+  const [lang] = useLang();
   const pin = useSafePin();
   const vaultUnlocked = useVault((s) => s.unlocked);
   const folder = useVault((s) => s.folders.find((f) => f.id === folderId));
@@ -210,8 +212,12 @@ function SafeFolderView() {
         removed = res.deleted.length;
         deviceScan.removeByPaths(res.deleted);
         if (res.failed.length > 0) {
-          toast.warning(t("originals_failed", { n: res.failed.length }));
+          toast.warning(safeOriginalsUnconfirmedCopy[lang].replace("{n}", String(res.failed.length)));
         }
+        // A cancelled or unconfirmed system receipt can also reflect a
+        // permission change. Refresh the public index without dropping the
+        // successfully encrypted copies.
+        deviceScan.requestRescan();
       }
       toast.success(
         isNative()

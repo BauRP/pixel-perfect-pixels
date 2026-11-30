@@ -21,6 +21,20 @@ public class PublicMediaDeletionPolicyTest {
                 Uri.parse("content://media/external_primary/video/media/98")));
     }
 
+    @Test public void mapsScannerRowsOnlyToTheirRealMediaCollection() {
+        Uri file = Uri.parse("content://media/external_primary/file/123");
+        assertEquals("content://media/external_primary/images/media/123",
+                PublicMediaDeletionPolicy.typedMediaUri(file, 1).toString());
+        assertEquals("content://media/external_primary/video/media/123",
+                PublicMediaDeletionPolicy.typedMediaUri(file, 3).toString());
+        assertNull(PublicMediaDeletionPolicy.typedMediaUri(file, 0));
+        assertNull(PublicMediaDeletionPolicy.typedMediaUri(file, 2));
+        assertNull(PublicMediaDeletionPolicy.typedMediaUri(
+                Uri.parse("content://media/external/images/media/7"), 3));
+        assertNull(PublicMediaDeletionPolicy.typedMediaUri(
+                Uri.parse("content://private.app/files/1"), 1));
+    }
+
     @Test public void rejectsPrivateProvidersMalformedIdsAndQueryParameters() {
         for (String address : new String[] {
                 "content://private.app/files/1",

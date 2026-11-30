@@ -2,6 +2,7 @@ package app.lovable.privacygallery;
 
 import android.net.Uri;
 import android.os.Environment;
+import android.provider.MediaStore;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
@@ -29,6 +30,22 @@ final class PublicMediaDeletionPolicy {
         for (int i = 0; i < id.length(); i++)
             if (id.charAt(i) < '0' || id.charAt(i) > '9') return false;
         return true;
+    }
+
+    /** MediaStore.Files addresses are used by the scanner. Resolve the
+     * provider's actual media type before requesting Android's consent.
+     * Never convert a document or unknown type into a photo/video URI. */
+    static Uri typedMediaUri(Uri uri, int mediaType) {
+        if (!isPublicMediaUri(uri)) return null;
+        List<String> s = uri.getPathSegments();
+        String collection = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+                ? "images" : mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                ? "video" : null;
+        if (collection == null) return null;
+        if (s.size() == 4) return collection.equals(s.get(1)) ? uri : null;
+        return new Uri.Builder().scheme("content").authority("media")
+                .appendPath(s.get(0)).appendPath(collection).appendPath("media")
+                .appendPath(s.get(2)).build();
     }
 
     static boolean isPublicLegacyFile(String path) {

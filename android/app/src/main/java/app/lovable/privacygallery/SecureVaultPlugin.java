@@ -76,6 +76,8 @@ public class SecureVaultPlugin extends Plugin {
     private List<String> pendingDeletePaths;
     private List<Uri> pendingDeleteUris;
     private List<String> pendingAlreadyDeleted;
+    private List<PendingIntent> pendingAndroid10Requests;
+    private int pendingAndroid10Index;
 
     @Override
     public void load() {
@@ -349,7 +351,7 @@ public class SecureVaultPlugin extends Plugin {
         List<String> failed = new ArrayList<>();
         List<Uri> confirmUris = new ArrayList<>();
         List<String> confirmPaths = new ArrayList<>();
-        PendingIntent android10Permission = null;
+        List<PendingIntent> android10Requests = new ArrayList<>();
         ContentResolver resolver = getContext().getContentResolver();
 
         for (String original : paths) {
@@ -384,27 +386,39 @@ public class SecureVaultPlugin extends Plugin {
                 }
                 continue;
             }
+            // The scanner keeps its original /file/ URI as the stable ID.
+            // Resolve the actual photo/video collection for scoped deletion,
+            // retaining the original ID in the receipt sent back to JS.
+            if (Build.VERSION.SDK_INT >= 29 && uri.getPathSegments().size() == 3) {
+                Uri typed = resolveTypedDeleteUri(resolver, uri);
+                if (typed == null) {
+                    failed.add(original);
+                    continue;
+                }
+                uri = typed;
+            }
             try {
                 if (resolver.delete(uri, null, null) > 0) {
                     deleted.add(original);
                 } else if (!mediaExists(uri)) {
                     deleted.add(original);
-                } else {
+                } else if (Build.VERSION.SDK_INT >= 30) {
                     confirmUris.add(uri);
                     confirmPaths.add(original);
+                } else {
+                    // Android 10 has no batch prompt without a recoverable
+                    // security exception and its corresponding PendingIntent.
+                    failed.add(original);
                 }
             } catch (SecurityException security) {
                 if (Build.VERSION.SDK_INT == 29 &&
                         security instanceof RecoverableSecurityException) {
-                    if (android10Permission == null) {
-                        android10Permission =
-                                ((RecoverableSecurityException) security).getUserAction().getActionIntent();
-                        confirmUris.add(uri);
-                        confirmPaths.add(original);
-                    } else {
-                        // Android 10 requires one consent at a time.
-                        failed.add(original);
-                    }
+                    // Android 10 grants one item per prompt. Keep the
+                    // whole selection and request permission sequentially.
+                    android10Requests.add(
+                            ((RecoverableSecurityException) security).getUserAction().getActionIntent());
+                    confirmUris.add(uri);
+                    confirmPaths.add(original);
                 } else if (Build.VERSION.SDK_INT >= 30) {
                     confirmUris.add(uri);
                     confirmPaths.add(original);
@@ -420,13 +434,15 @@ public class SecureVaultPlugin extends Plugin {
         if (!confirmUris.isEmpty() && Build.VERSION.SDK_INT >= 29) {
             try {
                 PendingIntent request = Build.VERSION.SDK_INT == 29
-                        ? android10Permission
+                        ? (android10Requests.isEmpty() ? null : android10Requests.get(0))
                         : MediaStore.createDeleteRequest(resolver, confirmUris);
                 if (request != null) {
                     pendingDeleteCall = call;
                     pendingDeletePaths = confirmPaths;
                     pendingDeleteUris = confirmUris;
                     pendingAlreadyDeleted = deleted;
+                    pendingAndroid10Requests = android10Requests;
+                    pendingAndroid10Index = 0;
                     // Keep non-confirmable items in the result after user choice.
                     pendingFailedPaths = failed;
                     call.setKeepAlive(true);
@@ -445,6 +461,8 @@ public class SecureVaultPlugin extends Plugin {
                     pendingDeleteUris = null;
                     pendingAlreadyDeleted = null;
                     pendingFailedPaths = null;
+                    pendingAndroid10Requests = null;
+                    pendingAndroid10Index = 0;
                     call.setKeepAlive(false);
                 }
                 // No private paths or OS exception messages in logs.
@@ -456,6 +474,62 @@ public class SecureVaultPlugin extends Plugin {
     }
 
     private List<String> pendingFailedPaths;
+
+    private Uri resolveTypedDeleteUri(ContentResolver resolver, Uri uri) {
+        try (Cursor cursor = resolver.query(uri,
+                new String[] { MediaStore.Files.FileColumns.MEDIA_TYPE },
+                null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            return PublicMediaDeletionPolicy.typedMediaUri(uri, cursor.getInt(0));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** Android 10 has one system permission grant per item. A cancellation
+     * stops the remaining prompts; no unapproved item can be deleted. */
+    private void finishAndroid10DeleteStep(int resultCode) {
+        PluginCall call = pendingDeleteCall;
+        int index = pendingAndroid10Index;
+        if (resultCode == Activity.RESULT_OK) {
+            Uri uri = pendingDeleteUris.get(index);
+            boolean removed = false;
+            try {
+                removed = getContext().getContentResolver().delete(uri, null, null) > 0;
+                if (!removed) removed = !mediaExists(uri);
+            } catch (Exception ignored) { /* not confirmed */ }
+            (removed ? pendingAlreadyDeleted : pendingFailedPaths)
+                    .add(pendingDeletePaths.get(index));
+            index++;
+            if (index < pendingAndroid10Requests.size()) {
+                pendingAndroid10Index = index;
+                try {
+                    Activity activity = getActivity();
+                    if (activity == null || activity.isFinishing() || activity.isDestroyed())
+                        throw new IllegalStateException("Activity unavailable");
+                    activity.startIntentSenderForResult(
+                            pendingAndroid10Requests.get(index).getIntentSender(),
+                            DELETE_REQUEST_CODE, null, 0, 0, 0);
+                    return;
+                } catch (IntentSender.SendIntentException | RuntimeException ignored) {
+                    // No grant for the remaining items.
+                }
+            }
+        }
+        for (int i = index; i < pendingDeletePaths.size(); i++)
+            pendingFailedPaths.add(pendingDeletePaths.get(i));
+        List<String> deleted = pendingAlreadyDeleted;
+        List<String> failed = pendingFailedPaths;
+        pendingDeleteCall = null;
+        pendingDeletePaths = null;
+        pendingDeleteUris = null;
+        pendingAlreadyDeleted = null;
+        pendingFailedPaths = null;
+        pendingAndroid10Requests = null;
+        pendingAndroid10Index = 0;
+        call.setKeepAlive(false);
+        resolveDelete(call, deleted, failed);
+    }
 
     private boolean mediaExists(Uri uri) {
         // Selected-media access can hide an existing row without deleting it.
@@ -481,6 +555,11 @@ public class SecureVaultPlugin extends Plugin {
     public static void onDeleteRequestResult(int resultCode) {
         SecureVaultPlugin plugin = instance;
         if (plugin == null || plugin.pendingDeleteCall == null) return;
+        if (Build.VERSION.SDK_INT == 29 && plugin.pendingAndroid10Requests != null &&
+                !plugin.pendingAndroid10Requests.isEmpty()) {
+            plugin.finishAndroid10DeleteStep(resultCode);
+            return;
+        }
         PluginCall call = plugin.pendingDeleteCall;
         List<String> deleted = plugin.pendingAlreadyDeleted != null
                 ? plugin.pendingAlreadyDeleted : new ArrayList<>();
@@ -493,6 +572,8 @@ public class SecureVaultPlugin extends Plugin {
         plugin.pendingFailedPaths = null;
         plugin.pendingDeletePaths = null;
         plugin.pendingDeleteUris = null;
+        plugin.pendingAndroid10Requests = null;
+        plugin.pendingAndroid10Index = 0;
 
         if (paths != null && uris != null) {
             for (int i = 0; i < paths.size(); i++) {
@@ -502,18 +583,7 @@ public class SecureVaultPlugin extends Plugin {
                     continue;
                 }
                 boolean removed = !plugin.mediaExists(uris.get(i));
-                if (Build.VERSION.SDK_INT == 29 && !removed) {
-                    // The Android 10 prompt grants one operation; actually
-                    // execute it after obtaining consent before reporting success.
-                    try {
-                        removed = plugin.getContext().getContentResolver()
-                                .delete(uris.get(i), null, null) > 0;
-                        if (!removed) removed = !plugin.mediaExists(uris.get(i));
-                    } catch (Exception ignored) {
-                        removed = false;
-                    }
-                }
-                if (removed) deleted.add(paths.get(i));
+                 if (removed) deleted.add(paths.get(i));
                 else failed.add(paths.get(i));
             }
         }

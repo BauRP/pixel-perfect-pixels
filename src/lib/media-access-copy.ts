@@ -62,3 +62,24 @@ export const mediaDeleteUnconfirmedCopy: Record<Lang, string> = {
   vi: "Chưa xác nhận xóa. Đang làm mới thư viện.",
   id: "Penghapusan belum dikonfirmasi. Galeri sedang diperbarui.",
 };
+
+/** Safe copies are retained regardless of whether public deletion is confirmed. */
+export const safeOriginalsUnconfirmedCopy: Record<Lang, string> = {
+  en: "Deletion of {n} originals was not confirmed. Encrypted copies are saved.",
+  ru: "Удаление оригиналов ({n}) не подтверждено. Зашифрованные копии сохранены.",
+  kk: "{n} түпнұсқаның жойылуы расталмады. Шифрланған көшірмелер сақталды.",
+  pt: "A exclusão de {n} originais não foi confirmada. As cópias criptografadas foram salvas.",
+  es: "No se confirmó la eliminación de {n} originales. Se guardaron las copias cifradas.",
+  fr: "La suppression de {n} originaux n’a pas été confirmée. Les copies chiffrées sont enregistrées.",
+  ar: "لم يتم تأكيد حذف {n} من الملفات الأصلية. تم حفظ النسخ المشفرة.",
+  zh: "未确认删除 {n} 个原文件。加密副本已保存。",
+  ko: "원본 {n}개의 삭제가 확인되지 않았습니다. 암호화된 사본은 저장되었습니다.",
+  ja: "元ファイル {n} 件の削除は未確認です。暗号化されたコピーは保存済みです。",
+  de: "Das Löschen von {n} Originalen wurde nicht bestätigt. Verschlüsselte Kopien sind gespeichert.",
+  it: "L’eliminazione di {n} originali non è stata confermata. Le copie cifrate sono salvate.",
+  tr: "{n} orijinalin silindiği doğrulanmadı. Şifrelenmiş kopyalar kaydedildi.",
+  pl: "Nie potwierdzono usunięcia {n} oryginałów. Zaszyfrowane kopie zapisano.",
+  hi: "{n} मूल फ़ाइलों को हटाने की पुष्टि नहीं हुई। एन्क्रिप्ट की गई प्रतियाँ सहेजी गई हैं।",
+  vi: "Chưa xác nhận xóa {n} bản gốc. Các bản sao mã hóa đã được lưu.",
+  id: "Penghapusan {n} file asli belum dikonfirmasi. Salinan terenkripsi telah disimpan.",
+};
