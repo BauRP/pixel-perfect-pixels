@@ -428,3 +428,6 @@ The scanner retains its stable MediaStore Files URI. For Android 10+ deletion, t
 
 ### Native ad status reconciliation (2026-11-30)
 NativeAds.getAdStatus returns LOADED, LOADING, IDLE or CONSENT_BLOCKED from the main thread. The JS scheduler reconciles missed terminal events on foreground/slot resume and at most four 15-second checks after the existing eight-second soft deadline. A native loader older than 45 seconds may release stale admission only if AdLoader.isLoading() is false. A still-loading SDK request is not replaced; late callbacks from an invalidated epoch cannot replace a new creative. Consent remains mandatory and retries use existing backoff. No extra ad provider, format or ID is introduced.
+
+### Public single-media sharing and release artifact guard (2026-11-30)
+Public content-URI sharing resolves a scanner Files row by its actual MEDIA_TYPE and checks a readable descriptor before opening the system chooser. Album sharing uses the same descriptor check. Safe base64 staging is unchanged. The signed candidate workflow additionally tests the compiled release variant and validates the packaged APK manifest (identity/version, min/target SDK, privacy settings, advertising metadata and storage permission) before publishing its signed prerelease assets. This is not a runtime or Play approval certificate.

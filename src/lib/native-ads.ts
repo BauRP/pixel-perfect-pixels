@@ -231,7 +231,10 @@ function onNetwork(raw: unknown) {
   if (prev !== "online") {
     attempt = 0;
     clearRetry();
-    void requestAd();
+    if (requestInFlight) {
+      if (statusChecksRemaining === 0) statusChecksRemaining = 4;
+      void reconcileAdStatus().finally(scheduleStatusCheck);
+    } else void requestAd();
   }
 }
 
@@ -303,6 +306,7 @@ function onConsent(c: ConsentStatus) {
   canRequestAds = c?.canRequestAds === true;
   if (c?.debugFallback === true) adLog("warn", "consent unresolved — DEBUG fallback allows test ads only");
   if (!canRequestAds) {
+    clearStatusTimer();
     clearRetry();
     clearDeadline();
     requestFreshness.advance();
@@ -472,6 +476,7 @@ async function initializeNativeAds(): Promise<void> {
       const appHandle = await App.addListener("appStateChange", ({ isActive }) => {
         foreground = isActive;
         if (!isActive) {
+          clearStatusTimer();
           clearRetry();
           hideNativeAd();
           return;
@@ -595,7 +600,17 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
       await NativeAds.hide();
       return;
     }
+    const requestToken = requestFreshness.capture();
+    const consentToken = consentFreshness.capture();
     const result = await NativeAds.setBounds(command.bounds);
+    // The reply may belong to a previous creative or consent decision.
+    if (!requestFreshness.isCurrent(requestToken) ||
+        !consentFreshness.isCurrent(consentToken)) return;
+    if (result?.reason === "CONSENT_REQUIRED") {
+      onConsent({required: privacyRequired, resolved: false, canRequestAds: false});
+      void refreshPendingConsent();
+      return;
+    }
     if (result?.reason === "NO_AD") {
       onAdGone();
       return;

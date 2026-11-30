@@ -64,11 +64,18 @@ jobs:
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/nova-release.jks"
           trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
           chmod +x ./gradlew
-          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
           test -s app/build/outputs/apk/release/app-release.apk
           test -s app/build/outputs/bundle/release/app-release.aab
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+          analyzer="$(command -v apkanalyzer || true)"
+          if [[ -z "$analyzer" ]]; then
+            analyzer="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f -print -quit)"
+          fi
+          test -n "$analyzer"
+          "$analyzer" manifest print app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/nova-release-manifest.xml"
+          python3 ../scripts/verify_release_manifest.py "$RUNNER_TEMP/nova-release-manifest.xml" "$NOVA_RELEASE_VERSION_CODE"
       - name: Publish signed prerelease (APK and AAB)
         env:
           GH_TOKEN: ${{ github.token }}

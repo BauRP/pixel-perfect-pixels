@@ -62,5 +62,31 @@ class NativeAdBuildPolicyTest(unittest.TestCase):
         self.assertNotIn('BuildConfig.DEBUG ?', plugin)
 
 
+class PackagedReleaseManifestTest(unittest.TestCase):
+    def test_valid_release_and_rejection_of_wrong_metadata(self):
+        from verify_release_manifest import verify_manifest
+        xml = """<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          package="app.lovable.privacygallery" android:versionCode="257">
+          <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>
+          <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
+          <application android:debuggable="false" android:allowBackup="false" android:usesCleartextTraffic="false">
+            <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9902253594429663~9587409077"/>
+            <meta-data android:name="com.google.android.gms.ads.flag.NATIVE_AD_DEBUGGER_ENABLED" android:value="false"/>
+          </application>
+        </manifest>"""
+        verify_manifest(xml, "257")
+        for old, new in (
+            ('android:debuggable="false"', 'android:debuggable="true"'),
+            ('android:value="false"', 'android:value="true"'),
+            ('android:allowBackup="false"', 'android:allowBackup="true"'),
+            ('android:targetSdkVersion="36"', 'android:targetSdkVersion="37"'),
+            ('android:versionCode="257"', 'android:versionCode="1"'),
+            ('ca-app-pub-9902253594429663~9587409077', 'wrong'),
+            ('com.google.android.gms.permission.AD_ID', 'android.permission.MANAGE_EXTERNAL_STORAGE'),
+        ):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                verify_manifest(xml.replace(old, new), "257")
+
+
 if __name__ == "__main__":
     unittest.main()

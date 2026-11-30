@@ -259,3 +259,57 @@ describe("reconcile native ad requests after a missed event", () => {
     } finally {stop();}
   });
 });
+
+describe("placement replies and renewed connectivity", () => {
+  const bounds = {x:0,y:0,width:120,height:120,clipTop:0,clipBottom:400,visible:true,label:"Ad",
+    colors:{surface:"#000",border:"#000",foreground:"#fff",muted:"#000",accent:"#fff",accentForeground:"#000"}};
+  it("does not let an old NO_AD reply invalidate a newly loaded creative", async () => {
+    const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      mock.events.get("adLoaded")!({});
+      let finish!: (value:{shown:boolean;reason:string}) => void;
+      mock.bounds.mockImplementationOnce(() => new Promise(resolve => {finish=resolve;}));
+      setNativeAdBounds(bounds);
+      await vi.waitFor(() => expect(mock.bounds).toHaveBeenCalledTimes(1));
+      mock.events.get("adGone")!({});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(2));
+      mock.events.get("adLoaded")!({});
+      finish({shown:false,reason:"NO_AD"});
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(getNativeAdState()).toBe("LOADED");
+      expect(mock.loadAd).toHaveBeenCalledTimes(2);
+    } finally {stop();}
+  });
+  it("refreshes UMP when native placement rejects consent, without another load", async () => {
+    const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      mock.events.get("adLoaded")!({});
+      mock.bounds.mockResolvedValueOnce({shown:false,reason:"CONSENT_REQUIRED"});
+      setNativeAdBounds(bounds);
+      await vi.waitFor(() => expect(mock.getConsentStatus).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    } finally {stop();}
+  });
+  it("reconciles a cached creative after network returns without a second load", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("networkChanged")!({status:"none"});
+      mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+      mock.events.get("networkChanged")!({status:"online"});
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("LOADED"));
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    } finally {stop();}
+  });
+});

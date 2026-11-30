@@ -390,7 +390,7 @@ public class SecureVaultPlugin extends Plugin {
             // Resolve the actual photo/video collection for scoped deletion,
             // retaining the original ID in the receipt sent back to JS.
             if (Build.VERSION.SDK_INT >= 29 && uri.getPathSegments().size() == 3) {
-                Uri typed = resolveTypedDeleteUri(resolver, uri);
+                Uri typed = resolveTypedMediaUri(resolver, uri);
                 if (typed == null) {
                     failed.add(original);
                     continue;
@@ -475,7 +475,7 @@ public class SecureVaultPlugin extends Plugin {
 
     private List<String> pendingFailedPaths;
 
-    private Uri resolveTypedDeleteUri(ContentResolver resolver, Uri uri) {
+    private Uri resolveTypedMediaUri(ContentResolver resolver, Uri uri) {
         try (Cursor cursor = resolver.query(uri,
                 new String[] { MediaStore.Files.FileColumns.MEDIA_TYPE },
                 null, null, null)) {
@@ -751,7 +751,19 @@ public class SecureVaultPlugin extends Plugin {
                     staged = PrivateShareStaging.stageBase64(cacheRoot, name, base64);
                     uri = providerUri(staged);
                 } else if (path.startsWith("content://")) {
-                    uri = Uri.parse(path);
+                    // Single-photo shares use the same public URI and access
+                    // checks as album shares. Do not grant a stale, unrelated
+                    // provider URI or an unreadable item to a recipient.
+                    Uri source = Uri.parse(path);
+                    if (!PublicMediaDeletionPolicy.isPublicMediaUri(source))
+                        throw new IOException("Invalid public media URI");
+                    ContentResolver resolver = getContext().getContentResolver();
+                    if (source.getPathSegments().size() == 3)
+                        source = resolveTypedMediaUri(resolver, source);
+                    if (!MediaSharePolicy.isPublicMediaUri(source))
+                        throw new IOException("Invalid photo or video URI");
+                    requireReadableShareUri(resolver, source);
+                    uri = source;
                 } else {
                     String abs = normalize(path);
                     File src = abs == null ? null : new File(abs);
@@ -832,10 +844,7 @@ public class SecureVaultPlugin extends Plugin {
                 try {
                     ContentResolver resolver = getContext().getContentResolver();
                     for (Uri uri : uris) {
-                        try (android.os.ParcelFileDescriptor descriptor =
-                                resolver.openFileDescriptor(uri, "r")) {
-                            if (descriptor == null) throw new IOException("Media unavailable");
-                        }
+                        requireReadableShareUri(resolver, uri);
                     }
                     Activity activity = getActivity();
                     if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
@@ -859,6 +868,13 @@ public class SecureVaultPlugin extends Plugin {
             }, "NovaGalleryAlbumShare").start();
         } catch (Exception ignored) {
             call.reject("Album sharing unavailable");
+        }
+    }
+
+    private void requireReadableShareUri(ContentResolver resolver, Uri uri) throws IOException {
+        try (android.os.ParcelFileDescriptor descriptor =
+                resolver.openFileDescriptor(uri, "r")) {
+            if (descriptor == null) throw new IOException("Media unavailable");
         }
     }
 
