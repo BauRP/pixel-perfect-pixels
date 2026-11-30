@@ -2,6 +2,7 @@ import { shareWebAlbum } from "@/lib/web-album-share";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell, ScreenHeader } from "@/components/AppShell";
 import { deviceScan, useDeviceScan, type ScannedItem } from "@/lib/device-scan";
+import { afterAndroidMediaLayout } from "@/lib/gallery-boot-gate";
 import {
   ArrowLeft, Play, MoreVertical, Share2, Trash2, Check, X,
   Pencil, RotateCw, RotateCcw, Info, Image as ImgIcon,
@@ -78,17 +79,22 @@ function FolderView() {
   // The root gallery is not mounted in that case, so it cannot start the
   // MediaStore scan on our behalf. Restore the index once, without a picker.
   useEffect(() => {
-    if (isNative() && !scanned && !scanning) void deviceScan.scan();
+    const native = import.meta.env.VITE_CAPACITOR_BUILD === "1" || isNative();
+    if (native && !scanned && !scanning)
+      return afterAndroidMediaLayout(true, () => void deviceScan.scan());
   }, [scanned, scanning]);
   // Returning from Android permission settings while inside an album must
   // revalidate its index even when the main Gallery route is unmounted.
   useEffect(() => {
-    if (!isNative()) return;
-    const refresh = () => deviceScan.requestRescan();
+    if (import.meta.env.VITE_CAPACITOR_BUILD !== "1" && !isNative()) return;
+    let ready = false;
+    const stopReady = afterAndroidMediaLayout(true, () => { ready = true; });
+    const refresh = () => { if (ready) deviceScan.requestRescan(); };
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      stopReady();
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
       document.removeEventListener("visibilitychange", refresh);

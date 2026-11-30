@@ -17,6 +17,7 @@ import { Fingerprint, HardDrive, KeyRound, Languages, Palette, FileText, ShieldC
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { getNativeStorageFreeBytes } from "@/lib/native-vault";
+import { createSingleFlightRefresh } from "@/lib/single-flight-refresh";
 import { safeStorageUsage } from "@/lib/safe-storage-capacity";
 import { useSafePin } from "@/lib/pin-store";
 import { changeSafePin } from "@/lib/safe-pin-auth";
@@ -46,14 +47,11 @@ function SettingsScreen() {
   const [availableBytes, setAvailableBytes] = useState<number | null>(null);
   useEffect(() => {
     let mounted = true;
-    let revision = 0;
-    const refresh = () => {
-      if (document.visibilityState === "hidden") return;
-      const token = ++revision;
-      void getNativeStorageFreeBytes().then(value => {
-        if (mounted && token === revision) setAvailableBytes(value);
-      });
-    };
+    const refresh = createSingleFlightRefresh(async () => {
+      if (!mounted || document.visibilityState === "hidden") return;
+      const value = await getNativeStorageFreeBytes();
+      if (mounted && document.visibilityState !== "hidden") setAvailableBytes(value);
+    });
     refresh();
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);

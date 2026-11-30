@@ -4,6 +4,7 @@ import { AppShell, ScreenHeader } from "@/components/AppShell";
 import { NativeAdTile } from "@/components/NativeAdTile";
 import { useT } from "@/lib/i18n";
 import { deviceScan, useDeviceScan, type ScannedAlbum } from "@/lib/device-scan";
+import { afterAndroidMediaLayout } from "@/lib/gallery-boot-gate";
 import { Loader2, Play, ImagePlus } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import { mediaAccessCopy, mediaScanRecoveryCopy } from "@/lib/media-access-copy";
@@ -50,28 +51,23 @@ function GalleryIndex() {
     // process kill or system-reclaimed restart, so rescan every cold-start
     // to rebuild `albums` — otherwise re-opening the app after a swipe
     // leaves the gallery empty.
-    // Give the WebView its first render opportunity before asking Android
-    // for the media permissions and a potentially large MediaStore scan.
-    // The scan is still mandatory on every cold launch; only its START is
-    // postponed briefly. Desktop/web keeps the original immediate scan.
-    const initialScanTimer = Capacitor.isNativePlatform()
-      ? setTimeout(() => void deviceScan.scan(), 250)
-      : null;
-    if (initialScanTimer === null) void deviceScan.scan();
-
-    // Re-scan whenever the app comes back to the foreground. This mirrors
-    // Android's onResume() lifecycle hook — permission grants and newly
-    // captured media are picked up immediately on return.
-    // Debounced + coalesced in deviceScan so focus/visibility/pageshow bursts
-    // (e.g. closing the permission dialog) produce a single scan.
+    // The Android SPA can identify its build even before Capacitor injection.
+    // Wait for the acknowledged frame instead of racing it with the media
+    // permission dialog or a large initial MediaStore query.
+    const native = import.meta.env.VITE_CAPACITOR_BUILD === "1" || Capacitor.isNativePlatform();
+    let ready = false;
+    const stopInitialScan = afterAndroidMediaLayout(native, () => {
+      ready = true;
+      void deviceScan.scan();
+    });
     const onVisible = () => {
-      if (document.visibilityState === "visible") deviceScan.requestRescan();
+      if (ready && document.visibilityState === "visible") deviceScan.requestRescan();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     window.addEventListener("pageshow", onVisible);
     return () => {
-      if (initialScanTimer !== null) clearTimeout(initialScanTimer);
+      stopInitialScan();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
       window.removeEventListener("pageshow", onVisible);

@@ -66,7 +66,7 @@ public class SecureVaultPlugin extends Plugin {
 
     // ── Runtime media permission (READ_MEDIA_* / READ_EXTERNAL_STORAGE) ─────
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
-    private static PluginCall pendingMediaCall = null;
+    private PluginCall pendingMediaCall = null;
 
     public static final int DELETE_REQUEST_CODE = 7311;
     private static final String VAULT_DIR = "nova_vault";
@@ -145,6 +145,19 @@ public class SecureVaultPlugin extends Plugin {
 
     @PluginMethod
     public void requestMediaPermission(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("Media permission activity unavailable");
+            return;
+        }
+        activity.runOnUiThread(() -> requestMediaPermissionOnMain(call, activity));
+    }
+
+    private void requestMediaPermissionOnMain(PluginCall call, Activity owner) {
+        if (instance != this || owner != getActivity() || owner.isFinishing() || owner.isDestroyed()) {
+            call.reject("Media permission activity unavailable");
+            return;
+        }
         String st = mediaPermissionState();
         Activity a = getActivity();
         boolean reselect = call.getBoolean("reselect", false);
@@ -163,19 +176,49 @@ public class SecureVaultPlugin extends Plugin {
         pendingMediaCall = call;
         getContext().getSharedPreferences("nova_perm", 0).edit().putBoolean("media_asked", true).apply();
         Log.i("GalleryScan", "requesting media permission");
-        ActivityCompat.requestPermissions(a, mediaPermissions(), MEDIA_PERM_REQUEST_CODE);
+        try {
+            ActivityCompat.requestPermissions(a, mediaPermissions(), MEDIA_PERM_REQUEST_CODE);
+        } catch (RuntimeException ignored) {
+            pendingMediaCall = null;
+            call.reject("Media permission request unavailable");
+        }
     }
 
-    /** Called from MainActivity.onRequestPermissionsResult. */
-    public static void onMediaPermissionResult() {
-        PluginCall c = pendingMediaCall;
-        pendingMediaCall = null;
-        if (c == null || instance == null) return;
+    /** Called only for the Activity owning the live Capacitor bridge. */
+    public static void onMediaPermissionResult(Activity owner) {
+        SecureVaultPlugin plugin = instance;
+        if (plugin == null || plugin.getActivity() != owner) return;
+        PluginCall c = plugin.pendingMediaCall;
+        plugin.pendingMediaCall = null;
+        if (c == null) return;
         JSObject r = new JSObject();
-        String st = instance.mediaPermissionState();
+        String st = plugin.mediaPermissionState();
         Log.i("GalleryScan", "media permission result: " + st);
         r.put("state", st);
         c.resolve(r);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        // An old Activity must not leave a static pending permission call
+        // that blocks the next bridge after rotation/manual boot recovery.
+        if (instance == this) instance = null;
+        PluginCall permission = pendingMediaCall;
+        pendingMediaCall = null;
+        if (permission != null) permission.reject("Media permission activity destroyed");
+        PluginCall deletion = pendingDeleteCall;
+        pendingDeleteCall = null;
+        pendingDeletePaths = null;
+        pendingDeleteUris = null;
+        pendingAlreadyDeleted = null;
+        pendingFailedPaths = null;
+        pendingAndroid10Requests = null;
+        pendingAndroid10Index = 0;
+        if (deletion != null) {
+            deletion.setKeepAlive(false);
+            deletion.reject("Media deletion activity destroyed; result unconfirmed");
+        }
+        super.handleOnDestroy();
     }
 
     // Read shared media by MediaStore content URIs: works with scoped storage.
@@ -575,9 +618,9 @@ public class SecureVaultPlugin extends Plugin {
     }
 
     /** Called after the OS confirmation screen closes. */
-    public static void onDeleteRequestResult(int resultCode) {
+    public static void onDeleteRequestResult(Activity owner, int resultCode) {
         SecureVaultPlugin plugin = instance;
-        if (plugin == null || plugin.pendingDeleteCall == null) return;
+        if (plugin == null || plugin.getActivity() != owner || plugin.pendingDeleteCall == null) return;
         if (Build.VERSION.SDK_INT == 29 && plugin.pendingAndroid10Requests != null &&
                 !plugin.pendingAndroid10Requests.isEmpty()) {
             plugin.finishAndroid10DeleteStep(resultCode);

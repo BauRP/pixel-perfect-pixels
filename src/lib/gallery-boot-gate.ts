@@ -30,3 +30,15 @@ export function afterMeasuredGalleryLayout(callback: () => void): () => void {
     observer?.disconnect();
   };
 }
+
+/** Automatic Android media reads wait for the same native layout handshake
+ * as optional ad work. This avoids opening a permission dialog while the
+ * startup UI is still unacknowledged. Browser and explicit user actions
+ * are not gated by this helper. */
+export function afterAndroidMediaLayout(
+  androidBuild: boolean, callback: () => void,
+): () => void {
+  if (androidBuild) return afterMeasuredGalleryLayout(callback);
+  callback();
+  return () => {};
+}

@@ -423,7 +423,7 @@ public class MainActivity extends BridgeActivity {
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == SecureVaultPlugin.DELETE_REQUEST_CODE) {
-            SecureVaultPlugin.onDeleteRequestResult(resultCode);
+            SecureVaultPlugin.onDeleteRequestResult(this, resultCode);
         }
     }
 
@@ -431,7 +431,7 @@ public class MainActivity extends BridgeActivity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == SecureVaultPlugin.MEDIA_PERM_REQUEST_CODE) {
-            SecureVaultPlugin.onMediaPermissionResult();
+            SecureVaultPlugin.onMediaPermissionResult(this);
         }
     }
 

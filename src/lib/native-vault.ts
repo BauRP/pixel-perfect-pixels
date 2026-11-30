@@ -60,9 +60,18 @@ const noop: SecureVaultPlugin = {
   async restoreFile() { return { path: "" }; },
 };
 
-export const SecureVault: SecureVaultPlugin = Capacitor.isNativePlatform()
-  ? registerPlugin<SecureVaultPlugin>("SecureVault")
-  : noop;
+// The platform may be injected after this module was first evaluated.
+ // Never permanently capture the browser no-op in an Android session.
+let nativeBridge: SecureVaultPlugin | undefined;
+export const SecureVault: SecureVaultPlugin = new Proxy(noop, {
+  get(target, property, receiver) {
+    if (!Capacitor.isNativePlatform()) {
+      return Reflect.get(target, property, receiver);
+    }
+    nativeBridge ??= registerPlugin<SecureVaultPlugin>("SecureVault");
+    return Reflect.get(nativeBridge, property);
+  },
+});
 
 export const isNative = () => Capacitor.isNativePlatform();
 

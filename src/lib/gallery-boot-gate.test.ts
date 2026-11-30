@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
+import { afterMeasuredGalleryLayout, afterAndroidMediaLayout } from "./gallery-boot-gate";
 
 afterEach(() => {
   delete document.documentElement.dataset.novaBootPhase;
@@ -47,5 +47,26 @@ describe("Android measured-layout gate for optional native ads", () => {
     afterMeasuredGalleryLayout(start)();
     await Promise.resolve();
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe("automatic media startup", () => {
+  it("defers Android media work until layout acknowledgement, even before bridge injection", async () => {
+    const scan = vi.fn();
+    const stop = afterAndroidMediaLayout(true, scan);
+    expect(scan).not.toHaveBeenCalled();
+    document.documentElement.dataset.novaBootPhase = "gallery-layout-ready";
+    await vi.waitFor(()=>expect(scan).toHaveBeenCalledTimes(1));
+    stop();
+  });
+  it("does not delay browser folder selection and cancels abandoned Android work", async () => {
+    const web = vi.fn();
+    const android = vi.fn();
+    afterAndroidMediaLayout(false, web);
+    expect(web).toHaveBeenCalledTimes(1);
+    afterAndroidMediaLayout(true, android)();
+    document.documentElement.dataset.novaBootPhase = "gallery-layout-ready";
+    await Promise.resolve();
+    expect(android).not.toHaveBeenCalled();
   });
 });
