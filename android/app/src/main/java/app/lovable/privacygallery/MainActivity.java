@@ -484,6 +484,13 @@ public class MainActivity extends BridgeActivity {
         if (hasFocus && !isFinishing() && !isDestroyed()) {
             // Gesture/3-button mode can change while we are backgrounded.
             refreshSystemAreas();
+            // A first paint probe may have been skipped while the initial
+            // Android permission dialog owned focus. Re-arm only within
+            // the existing startup window, never during an ordinary session.
+            if (galleryUiReady && !initialPaintVerified &&
+                    SystemClock.elapsedRealtime() - bootStartedAt < 40_000L) {
+                schedulePaintVerification();
+            }
         }
     }
 

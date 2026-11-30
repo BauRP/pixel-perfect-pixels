@@ -348,7 +348,7 @@ function onAdFailed(noFill: boolean, detail = "") {
 }
 
 async function requestAd(): Promise<void> {
-  if (!isNativeAdSupported() || !started || requestInFlight || !eligible()) return;
+  if (!isNativeAdSupported() || !started || requestInFlight || pendingNetworkRead || !eligible()) return;
   if (!hasMeasuredGalleryLayout()) {
     watchGalleryLayout();
     return;
@@ -508,6 +508,25 @@ async function initializeNativeAds(): Promise<void> {
 }
 
 let pendingConsentRead = false;
+let pendingNetworkRead = false;
+
+async function refreshVisibleNetwork(): Promise<void> {
+  if (!started || pendingNetworkRead || !inForeground() || screenActive === 0) return;
+  pendingNetworkRead = true;
+  const token = networkFreshness.capture();
+  try {
+    const snapshot = await NativeAds.getNetworkState();
+    if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
+      onNetwork(snapshot?.status);
+  } catch {
+    // Keep the last observed state; next network/lifecycle event can recover.
+  } finally {
+    pendingNetworkRead = false;
+    if (inForeground() && screenActive > 0 && state !== "LOADED" &&
+        !requestInFlight && retryTimer === null && net === "online")
+      void requestAd();
+  }
+}
 
 /** UMP events can be missed during activity recreation or a suspended JS
  * bridge. Re-read the authoritative status only on a visible lifecycle
@@ -527,15 +546,17 @@ async function refreshPendingConsent(): Promise<void> {
 
 function resumeVisibleAds() {
   if (!inForeground() || screenActive === 0) return;
-  if (started && !canRequestAds) void refreshPendingConsent();
+  if (started) {
+    void refreshVisibleNetwork();
+    if (!canRequestAds) void refreshPendingConsent();
+  }
   if (started && canRequestAds && (requestInFlight || state === "LOADED")) {
     if (requestInFlight && statusChecksRemaining === 0) statusChecksRemaining = 4;
     void reconcileAdStatus().finally(scheduleStatusCheck);
   }
   notifyStoreListeners(resumeListeners);
   if (state !== "LOADED" && !requestInFlight && retryTimer === null) {
-    if (started) void requestAd();
-    else if (hasMeasuredGalleryLayout()) startAdsAfterLayout();
+    if (!started && hasMeasuredGalleryLayout()) startAdsAfterLayout();
   }
 }
 
@@ -562,7 +583,7 @@ export function activateNativeAdSlot(): () => void {
     if (screenActive === 1 && typeof document !== "undefined")
       document.addEventListener("visibilitychange", onAdVisibilityChange);
     if (hasMeasuredGalleryLayout()) {
-      if (started && (requestInFlight || state === "LOADED")) resumeVisibleAds();
+      if (started) resumeVisibleAds();
       else startAdsAfterLayout();
     } else watchGalleryLayout();
   }

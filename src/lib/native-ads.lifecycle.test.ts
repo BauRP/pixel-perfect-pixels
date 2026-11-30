@@ -390,3 +390,42 @@ describe("expired native ad replacement", () => {
     } finally {reopen();}
   });
 });
+
+describe("foreground network snapshot recovery", () => {
+  it("recovers an offline scheduler when Android missed its online event", async () => {
+    mock.getNetworkState.mockResolvedValue({status:"none"});
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      expect(getNativeAdState()).toBe("NO_INTERNET");
+      mock.getNetworkState.mockResolvedValue({status:"online"});
+      mock.events.get("appStateChange")!({isActive:true});
+      await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("adLoaded")!({});
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {stop();}
+  });
+
+  it("coalesces foreground reads and rejects an obsolete online snapshot", async () => {
+    mock.getNetworkState.mockResolvedValue({status:"none"});
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      let finish!: (value:{status:string})=>void;
+      mock.getNetworkState.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+      mock.events.get("appStateChange")!({isActive:true});
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(mock.getNetworkState).toHaveBeenCalledTimes(2);
+      mock.events.get("networkChanged")!({status:"none"});
+      finish({status:"online"});
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(getNativeAdState()).toBe("NO_INTERNET");
+      expect(mock.loadAd).not.toHaveBeenCalled();
+    } finally {stop();}
+  });
+});

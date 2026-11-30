@@ -397,20 +397,22 @@ public class SecureVaultPlugin extends Plugin {
             call.reject("paths is required");
             return;
         }
-        List<String> paths;
-        try {
-            paths = input.toList();
-        } catch (org.json.JSONException e) {
-            call.reject("invalid paths");
-            return;
-        }
-
-        // Reject an oversized direct bridge call before changing any files.
-        // The JS scheduler submits at most 500 paths in a single operation.
-        if (paths.size() > 500) {
+        // Validate the entire bridge payload before touching a single file.
+        // JSONArray's generic toList does not enforce element types.
+        if (input.length() > 500) {
             call.reject("Media deletion batch too large");
             return;
         }
+        List<String> paths = new ArrayList<>();
+        for (int i = 0; i < input.length(); i++) {
+            Object value = input.opt(i);
+            if (!(value instanceof String) || ((String) value).isEmpty()) {
+                call.reject("Invalid media deletion selection");
+                return;
+            }
+            paths.add((String) value);
+        }
+        paths = new ArrayList<>(new java.util.LinkedHashSet<>(paths));
 
         List<String> deleted = new ArrayList<>();
         List<String> failed = new ArrayList<>();
@@ -442,7 +444,7 @@ public class SecureVaultPlugin extends Plugin {
                 if (Build.VERSION.SDK_INT <= 28 &&
                         PublicMediaDeletionPolicy.isUnindexedMediaFile(publicPath)) {
                     File file = new File(publicPath);
-                    if (file.exists() && file.delete()) {
+                    if (file.isFile() && file.delete()) {
                         deleted.add(original);
                     } else {
                         failed.add(original);
@@ -567,7 +569,7 @@ public class SecureVaultPlugin extends Plugin {
             (removed ? pendingAlreadyDeleted : pendingFailedPaths)
                     .add(pendingDeletePaths.get(index));
             index++;
-            if (index < pendingAndroid10Requests.size()) {
+            if (removed && index < pendingAndroid10Requests.size()) {
                 pendingAndroid10Index = index;
                 try {
                     Activity activity = getActivity();

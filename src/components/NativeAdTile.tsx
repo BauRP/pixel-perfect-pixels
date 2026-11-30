@@ -97,15 +97,24 @@ export function NativeAdTile({ columns }: { columns: number }) {
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     const overlayObserver = new MutationObserver(schedule);
     overlayObserver.observe(document.body, {
-      childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"],
+      childList: true, subtree: true, attributes: true, attributeFilter: ["data-state", "aria-hidden", "hidden"],
     });
     // Android 7-era WebViews can omit ResizeObserver. Window and viewport
     // resize events remain functional, without breaking native ad placement.
     const resize = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     resize?.observe(el);
+    // The slot can keep its own dimensions while the sticky header,
+    // navigation or scroll container changes the visible clipping region.
+    if (scroller) resize?.observe(scroller);
+    const header = document.querySelector("[data-sticky-header]");
+    const nav = document.querySelector("[data-bottom-nav]");
+    if (header) resize?.observe(header);
+    if (nav) resize?.observe(nav);
     scroller?.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
     window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
     const offResume = onAppResume(sync);
     // The ad is already loaded: place it immediately, independently of menu
     // mutations, and remeasure once the first layout has settled.
@@ -120,7 +129,9 @@ export function NativeAdTile({ columns }: { columns: number }) {
       resize?.disconnect();
       scroller?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
       window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
       offResume();
       hideNativeAd();
     };
