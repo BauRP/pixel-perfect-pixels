@@ -163,3 +163,21 @@ describe("native scan permission receipt and cached file invalidation", () => {
     await expect(materializeFile(items[0])).rejects.toThrow("Media no longer available");
   });
 });
+
+it("clears the previous selected set during a reselect even if the bridge fails", async () => {
+  mock.check.mockResolvedValue({state:"partial"});
+  const {deviceScan} = await import("./device-scan");
+  await deviceScan.scan();
+  expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+  let fail!: (reason: Error)=>void;
+  mock.request.mockImplementationOnce(()=>new Promise((_resolve,reject)=>{fail=reject;}));
+  const changing = deviceScan.changeMediaAccess();
+  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+  await vi.waitFor(()=>expect(mock.request).toHaveBeenCalledTimes(1));
+  mock.items.mockRejectedValueOnce(new Error("query unavailable"));
+  fail(new Error("permission callback lost"));
+  await changing;
+  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+  await deviceScan.scan();
+  expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+});

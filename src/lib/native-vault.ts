@@ -98,34 +98,45 @@ export async function ensureDeletePermission(): Promise<boolean> {
 // Android only supports one outstanding MediaStore consent dialog.
 // Do not start an overlapping batch or report its items as deleted.
 let deleteInFlight = false;
+// Keep each Android confirmation well below the MediaStore 2,000 URI
+// limit and reduce Binder pressure. The whole operation remains single-flight.
+const DELETE_BATCH_SIZE = 500;
 
 /** Permanently delete public media only after native confirmation. */
 export async function deleteOriginals(paths: string[]): Promise<DeleteResult> {
   if (!isNative() || paths.length === 0 || deleteInFlight)
     return { deleted: [], failed: paths };
   deleteInFlight = true;
+  const confirmed = new Set<string>();
+  const all = [...new Set(paths)];
   try {
-    const requested = [...new Set(paths.filter(Boolean))];
-    if (requested.length === 0) return { deleted: [], failed: [...new Set(paths)] };
-    const result = await SecureVault.deleteOriginals({ paths: requested });
-    // A malformed, late or partial bridge reply is never permission to
-    // remove any other item from the gallery or its encrypted index.
-    if (!Array.isArray(result?.deleted) || !Array.isArray(result?.failed) ||
-        !result.deleted.every(path => typeof path === "string") ||
-        !result.failed.every(path => typeof path === "string")) {
-      return { deleted: [], failed: [...new Set(paths)] };
+    const requested = all.filter(Boolean);
+    for (let offset = 0; offset < requested.length; offset += DELETE_BATCH_SIZE) {
+      const batch = requested.slice(offset, offset + DELETE_BATCH_SIZE);
+      const result = await SecureVault.deleteOriginals({ paths: batch });
+      // A malformed, late or partial reply cannot authorize further batches.
+      if (!Array.isArray(result?.deleted) || !Array.isArray(result?.failed) ||
+          !result.deleted.every(path => typeof path === "string") ||
+          !result.failed.every(path => typeof path === "string")) break;
+      const reported = new Set(result.deleted);
+      const rejected = new Set(result.failed);
+      let complete = true;
+      for (const path of batch) {
+        if (reported.has(path) && !rejected.has(path)) confirmed.add(path);
+        else complete = false;
+      }
+      // The native receipt cannot distinguish all reasons for a failed item.
+      // In particular, cancellation must never open another system dialog.
+      if (!complete) break;
     }
-    const reported = new Set(result.deleted);
-    // A contradictory Android acknowledgement is not confirmation of deletion.
-    const rejected = new Set(result.failed);
-    const deleted = requested.filter(path => reported.has(path) && !rejected.has(path));
-    const confirmed = new Set(deleted);
-    return { deleted, failed: [...new Set(paths)].filter(path => !confirmed.has(path)) };
   } catch {
-    return { deleted: [], failed: paths };
+    // Retain confirmations from earlier completed batches. Never infer
+    // success for the failed batch or any selection not sent to Android.
   } finally {
     deleteInFlight = false;
   }
+  return { deleted: all.filter(path => confirmed.has(path)),
+    failed: all.filter(path => !confirmed.has(path)) };
 }
 
 /**

@@ -313,3 +313,26 @@ describe("placement replies and renewed connectivity", () => {
     } finally {stop();}
   });
 });
+
+it("does not process a native status result after the gallery leaves the foreground", async () => {
+  const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+  const stop = activateNativeAdSlot();
+  try {
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    let finish!: (value:{status:string})=>void;
+    mock.getAdStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    mock.events.get("appStateChange")!({isActive:true});
+    await vi.waitFor(()=>expect(mock.getAdStatus).toHaveBeenCalledTimes(1));
+    mock.events.get("appStateChange")!({isActive:false});
+    finish({status:"IDLE"});
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(getNativeAdState()).toBe("LOADING");
+    mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+    mock.events.get("appStateChange")!({isActive:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("LOADED"));
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  } finally {stop();}
+});

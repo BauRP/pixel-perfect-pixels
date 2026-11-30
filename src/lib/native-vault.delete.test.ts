@@ -116,3 +116,29 @@ describe("native restore acknowledgement", () => {
     }
   });
 });
+
+describe("large public deletion selections", () => {
+  const paths = Array.from({length:1001},(_,i)=>"content://media/external/file/"+(i+1));
+  it("processes all selected paths in order without exceeding native admission", async () => {
+    mock.nativeDelete.mockImplementation(async ({paths})=>({deleted:paths,failed:[]}));
+    const {deleteOriginals} = await import("./native-vault");
+    expect(await deleteOriginals(paths)).toEqual({deleted:paths,failed:[]});
+    expect(mock.nativeDelete.mock.calls.map(([request])=>request.paths.length)).toEqual([500,500,1]);
+  });
+  it("stops after a partial or cancelled batch and preserves prior confirmations", async () => {
+    mock.nativeDelete.mockImplementationOnce(async ({paths})=>({deleted:paths,failed:[]}))
+      .mockResolvedValueOnce({deleted:[paths[500]],failed:[paths[501]]});
+    const {deleteOriginals} = await import("./native-vault");
+    const result = await deleteOriginals(paths);
+    expect(result.deleted).toEqual(paths.slice(0,501));
+    expect(result.failed).toEqual(paths.slice(501));
+    expect(mock.nativeDelete).toHaveBeenCalledTimes(2);
+  });
+  it("retains completed receipts if a later bridge call fails", async () => {
+    mock.nativeDelete.mockImplementationOnce(async ({paths})=>({deleted:paths,failed:[]}))
+      .mockRejectedValueOnce(new Error("activity unavailable"));
+    const {deleteOriginals} = await import("./native-vault");
+    expect(await deleteOriginals(paths)).toEqual({deleted:paths.slice(0,500),failed:paths.slice(500)});
+    expect(mock.nativeDelete).toHaveBeenCalledTimes(2);
+  });
+});

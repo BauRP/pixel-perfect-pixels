@@ -362,6 +362,13 @@ public class SecureVaultPlugin extends Plugin {
             return;
         }
 
+        // Reject an oversized direct bridge call before changing any files.
+        // The JS scheduler submits at most 500 paths in a single operation.
+        if (paths.size() > 500) {
+            call.reject("Media deletion batch too large");
+            return;
+        }
+
         List<String> deleted = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         List<Uri> confirmUris = new ArrayList<>();

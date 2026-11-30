@@ -725,6 +725,13 @@ export const deviceScan = {
     mediaAccessChanging = true;
     mediaAccessVersion++;
     mediaRequestedAutomatically = true;
+    // Selected-media access can change without changing the permission enum.
+    // Do not keep the old selected set visible during an explicit reselect,
+    // including a failed or interrupted system permission response.
+    if (state.mediaPermission === "partial") {
+      dropRemovedThumbnails([]);
+      set({ albums: [] });
+    }
     try {
       const { SecureVault } = await import("./native-vault");
       const status = (await SecureVault.requestMediaPermission({ reselect: true }))?.state;

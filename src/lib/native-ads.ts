@@ -264,7 +264,7 @@ async function reconcileAdStatus(): Promise<void> {
   try {
     const snapshot = await NativeAds.getAdStatus();
     if (!requestFreshness.isCurrent(token) || !consentFreshness.isCurrent(consentToken) ||
-        !canRequestAds) return;
+        !canRequestAds || !inForeground() || screenActive === 0) return;
     if (snapshot?.status === "LOADED") {
       if (state !== "LOADED") onAdLoaded();
     } else if (snapshot?.status === "IDLE") {
@@ -386,6 +386,7 @@ async function requestAd(): Promise<void> {
     if (res.reason === "CONSENT_PENDING" || res.reason === "CONSENT_REQUIRED") {
       // Consent state, not an ad failure: no backoff loop.
       requestInFlight = false;
+      clearStatusTimer();
       clearDeadline();
       if (consentFreshness.isCurrent(consentToken)) {
         consentFreshness.advance();

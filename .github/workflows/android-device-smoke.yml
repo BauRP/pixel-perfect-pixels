@@ -16,7 +16,9 @@ permissions:
 
 concurrency:
   group: android-emulators-${{ github.ref }}
-  cancel-in-progress: true
+  # Let the running compatibility matrix finish while development continues.
+  # GitHub keeps at most one newer pending run in this concurrency group.
+  cancel-in-progress: false
 
 jobs:
   build-apks:
