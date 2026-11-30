@@ -4,6 +4,9 @@ import android.util.Base64;
 import android.util.Base64InputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -98,9 +101,16 @@ final class PublicMediaStreams {
         boolean committed = false;
         try {
             staged = File.createTempFile(".nova-incomplete-", ".tmp", dir);
+            MessageDigest digest = expectedBytes > 0 ? MediaContentVerification.sha256() : null;
+            InputStream source = digest == null ? media : new DigestInputStream(media, digest);
             try (FileOutputStream out = new FileOutputStream(staged)) {
-                copyVerified(media, out, expectedBytes);
+                copyVerified(source, out, expectedBytes);
                 out.getFD().sync();
+            }
+            if (digest != null) {
+                try (InputStream stored = new FileInputStream(staged)) {
+                    MediaContentVerification.requireMatch(stored, expectedBytes, digest.digest());
+                }
             }
             if (!staged.renameTo(reserved)) throw new IOException("Media rename failed");
             committed = true;

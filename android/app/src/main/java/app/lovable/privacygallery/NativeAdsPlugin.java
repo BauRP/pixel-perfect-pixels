@@ -67,6 +67,9 @@ public class NativeAdsPlugin extends Plugin {
     /** Google's official native-advanced test unit — used for every debuggable build. */
 
     private NativeAd nativeAd = null;
+    // Native lifecycle is authoritative even if the JS hide callback is
+    // delayed by a suspended WebView.
+    private boolean activityForeground = true;
     private long nativeAdLoadedAt = -1;
     private final Runnable expireCachedAd = this::discardExpiredAd;
 
@@ -569,6 +572,13 @@ public class NativeAdsPlugin extends Plugin {
         activity.runOnUiThread(() -> {
             JSObject res = new JSObject();
             discardExpiredAd();
+            if (!activityForeground || activity.isFinishing() || activity.isDestroyed()) {
+                if (clipFrame != null) clipFrame.setVisibility(View.GONE);
+                res.put("shown", false);
+                res.put("reason", "HIDDEN");
+                call.resolve(res);
+                return;
+            }
             if (!canRequestAds()) {
                 if (clipFrame != null) clipFrame.setVisibility(View.GONE);
                 res.put("shown", false);
@@ -674,6 +684,22 @@ public class NativeAdsPlugin extends Plugin {
             tearDown();
             call.resolve();
         });
+    }
+
+    @Override
+    protected void handleOnPause() {
+        activityForeground = false;
+        if (clipFrame != null) clipFrame.setVisibility(View.GONE);
+        super.handleOnPause();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        activityForeground = true;
+        // Do not show automatically: the current gallery slot must send
+        // fresh bounds after navigation or foreground restoration.
+        discardExpiredAd();
     }
 
     @Override

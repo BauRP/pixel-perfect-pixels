@@ -20,7 +20,8 @@ public class PublicMediaWritePolicyTest {
         for (String s : new String[]{"../secret", "DCIM/../../secret",
                 "/storage/emulated/0", "Pictures//Camera",
                 "Pictures/./Camera", "Pictures\\..\\secret",
-                "C:/Windows", "Pictures/\u0000private"}) {
+                "C:/Windows", "Pictures/\u0000private",
+                "Android/data/app/files", "Android/obb/app", "android/DATA/app"}) {
             try {
                 PublicMediaWritePolicy.relativeDirectory(s, "image/jpeg");
                 fail("Unsafe destination accepted");

@@ -18,6 +18,8 @@ describe("Safe restored file publication receipts", () => {
       "content://media/external/images/media/3?x=1",
       "/storage/emulated/0/Android/data/app/file",
       "/storage/emulated/0/Android/obb/secret",
+      "/storage/emulated/0/android/DATA/app/file",
+      "/storage/emulated/0/ANDROID/OBB/app/file",
       "/storage/emulated/0/../data/secret",
       "/storage/emulated/0/DCIM\\secret",
       "/data/data/private",

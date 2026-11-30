@@ -9,7 +9,7 @@ export function isPublishedMediaDestination(path: unknown): path is string {
   if (path.endsWith("/") || path.includes("//") || path.includes("\\") ||
       path.split("/").some(part => part === "." || part === "..")) return false;
   const parts = path.split("/");
-  if (parts.some((part, index) => part === "Android" &&
-      (parts[index + 1] === "data" || parts[index + 1] === "obb"))) return false;
+  if (parts.some((part, index) => part.toLowerCase() === "android" &&
+      ["data", "obb"].includes(parts[index + 1]?.toLowerCase() ?? ""))) return false;
   return true;
 }

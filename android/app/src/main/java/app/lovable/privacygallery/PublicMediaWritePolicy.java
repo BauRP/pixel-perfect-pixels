@@ -1,5 +1,8 @@
 package app.lovable.privacygallery;
 
+import java.io.File;
+import java.io.IOException;
+
 /**
  * Validation for restoring encrypted photos into public media storage.
  * No Android dependencies: invalid relative paths cannot escape the
@@ -39,6 +42,28 @@ final class PublicMediaWritePolicy {
                 if (Character.isISOControl(part.charAt(i)))
                     throw new IllegalArgumentException("Unsafe media directory");
         }
+        requirePublicDirectory(path);
         return path;
+    }
+
+    private static void requirePublicDirectory(String path) {
+        String[] parts = path.split("/");
+        for (int i = 0; i + 1 < parts.length; i++) {
+            if ("Android".equalsIgnoreCase(parts[i]) &&
+                    ("data".equalsIgnoreCase(parts[i+1]) ||
+                     "obb".equalsIgnoreCase(parts[i+1])))
+                throw new IllegalArgumentException("Private media directory");
+        }
+    }
+
+    /** Validate the resolved legacy directory before creating any file. */
+    static File legacyPublicDirectory(File root, String relative) throws IOException {
+        File canonicalRoot = root.getCanonicalFile();
+        File directory = new File(canonicalRoot, relative).getCanonicalFile();
+        String prefix = canonicalRoot.getPath() + File.separator;
+        if (!directory.getPath().startsWith(prefix))
+            throw new IOException("Restore directory outside public storage");
+        requirePublicDirectory(directory.getPath().substring(prefix.length()));
+        return directory;
     }
 }

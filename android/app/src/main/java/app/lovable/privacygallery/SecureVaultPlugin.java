@@ -988,10 +988,22 @@ public class SecureVaultPlugin extends Plugin {
         if (uri == null) throw new IOException("MediaStore insert failed");
         boolean published = false;
         try {
+            java.security.MessageDigest digest = expectedBytes > 0
+                    ? MediaContentVerification.sha256() : null;
+            InputStream source = digest == null ? bytes
+                    : new java.security.DigestInputStream(bytes, digest);
             try (OutputStream output = resolver.openOutputStream(uri, "w")) {
                 if (output == null) throw new IOException("MediaStore output unavailable");
-                PublicMediaStreams.copyVerified(bytes, output, expectedBytes);
+                PublicMediaStreams.copyVerified(source, output, expectedBytes);
                 output.flush();
+            }
+            // Read the still-pending row back before it becomes public.
+            // If storage/provider altered even one byte, keep the encrypted
+            // original and discard only this incomplete output.
+            if (digest != null) {
+                try (InputStream stored = resolver.openInputStream(uri)) {
+                    MediaContentVerification.requireMatch(stored, expectedBytes, digest.digest());
+                }
             }
             ContentValues ready = new ContentValues();
             ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -1026,9 +1038,7 @@ public class SecureVaultPlugin extends Plugin {
         try {
             // PluginCall.getLong only accepts a boxed Long, whereas Android
             // JSON normally represents small media sizes as Integer.
-            expectedBytes = call.getData().has("expectedBytes")
-                    ? RestoreLengthPolicy.requirePositiveLength(call.getData().opt("expectedBytes"))
-                    : -1L;
+            expectedBytes = RestoreLengthPolicy.requirePositiveLength(call.getData().opt("expectedBytes"));
         } catch (IllegalArgumentException invalid) {
             call.reject("Invalid restore length");
             return;
@@ -1061,7 +1071,8 @@ public class SecureVaultPlugin extends Plugin {
                         : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
                 savedPath = writePublishedMedia(collection, restoreName, mime, restoreDirectory, bytes, expectedBytes).toString();
             } else {
-                File dir = new File(Environment.getExternalStorageDirectory(), restoreDirectory);
+                File dir = PublicMediaWritePolicy.legacyPublicDirectory(
+                        Environment.getExternalStorageDirectory(), restoreDirectory);
                 File output = PublicMediaStreams.writeLegacy(dir, restoreName, bytes, expectedBytes);
                 savedPath = output.getAbsolutePath();
                 Intent scan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
