@@ -861,7 +861,7 @@ public class SecureVaultPlugin extends Plugin {
             }
             // Validate access to every requested item off the UI thread.
             // An unreadable or removed item must not launch a partial share.
-            final String mime = MediaSharePolicy.chooserMime(call.getString("mime", "*/*"));
+            final String mime = MediaSharePolicy.chooserMimeForUris(uris);
             final String title = call.getString("title", "Share album");
             new Thread(() -> {
                 try {

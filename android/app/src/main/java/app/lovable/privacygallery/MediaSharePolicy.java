@@ -8,20 +8,21 @@ final class MediaSharePolicy {
     private MediaSharePolicy() {}
 
     static boolean isPublicMediaUri(Uri uri) {
-        if (uri == null || !"content".equals(uri.getScheme())
-                || !"media".equals(uri.getAuthority()) ||
-                uri.getQuery() != null || uri.getFragment() != null) return false;
-        List<String> segments = uri.getPathSegments();
-        if (segments.size() != 4 ||
-                !("external".equals(segments.get(0)) ||
-                  segments.get(0).startsWith("external_")) ||
-                !("images".equals(segments.get(1)) || "video".equals(segments.get(1))) ||
-                !"media".equals(segments.get(2))) return false;
-        String id = segments.get(3);
-        if (id.isEmpty() || "0".equals(id)) return false;
-        for (int i = 0; i < id.length(); i++)
-            if (id.charAt(i) < '0' || id.charAt(i) > '9') return false;
-        return true;
+        return PublicMediaDeletionPolicy.isPublicMediaUri(uri)
+                && uri.getPathSegments().size() == 4;
+    }
+
+    /** Use the actual validated media collection, not a caller MIME hint. */
+    static String chooserMimeForUris(List<Uri> uris) {
+        if (uris.isEmpty()) return "*/*";
+        String collection = null;
+        for (Uri uri : uris) {
+            if (!isPublicMediaUri(uri)) throw new IllegalArgumentException("Invalid media URI");
+            String next = uri.getPathSegments().get(1);
+            if (collection == null) collection = next;
+            else if (!collection.equals(next)) return "*/*";
+        }
+        return "images".equals(collection) ? "image/*" : "video/*";
     }
 
     /** Android intent filters need a specific media family when possible. */

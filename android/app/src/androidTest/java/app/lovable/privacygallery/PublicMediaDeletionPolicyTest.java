@@ -43,6 +43,10 @@ public class PublicMediaDeletionPolicyTest {
                 "content://media/external/file/1?delete=true",
                 "content://media/internal/file/8",
                 "content://media/external/file/0",
+                "content://media/external/file/0001",
+                "content://media/external_/file/1",
+                "content://media/external/file/%31",
+                "content://media/external//file/1",
                 "content://media/external/images/media/1/extra",
                 "content://media/external/downloads/9",
                 "file:///storage/emulated/0/photo.jpg"

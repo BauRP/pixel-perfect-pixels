@@ -355,3 +355,38 @@ it("treats native load consent rejection as a consent transition and recovers on
     expect(getNativeAdState()).toBe("LOADED");
   } finally {stop();}
 });
+
+describe("expired native ad replacement", () => {
+  it("reloads once on native expiry while the gallery is active", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("adLoaded")!({});
+      mock.events.get("adGone")!({});
+      mock.events.get("adGone")!({});
+      await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(2));
+      mock.events.get("adLoaded")!({});
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {stop();}
+  });
+  it("does not reload an expired creative while the gallery is closed", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    stop();
+    mock.events.get("adGone")!({});
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    const reopen = activateNativeAdSlot();
+    try {
+      await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(2));
+      mock.events.get("adLoaded")!({});
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {reopen();}
+  });
+});

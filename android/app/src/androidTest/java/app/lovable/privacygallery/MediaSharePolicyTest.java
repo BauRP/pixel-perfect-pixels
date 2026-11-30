@@ -27,8 +27,19 @@ public class MediaSharePolicyTest {
                 "content://media/external/images/media/1?foo=bar",
                 "content://media/external/images/media/1#fragment",
                 "content://media/internal/images/media/123",
-                "content://media/external/video/media/0"
+                "content://media/external/video/media/0",
+                "content://media/external/images/media/001",
+                "content://media/external/images/media/%31",
+                "content://media/external_/images/media/1",
+                "content://media/external//images/media/1"
         }) assertFalse(value, MediaSharePolicy.isPublicMediaUri(Uri.parse(value)));
+    }
+    @Test public void derivesChooserMimeFromEveryValidatedUri() {
+        Uri image = Uri.parse("content://media/external/images/media/1");
+        Uri video = Uri.parse("content://media/external_primary/video/media/2");
+        assertEquals("image/*", MediaSharePolicy.chooserMimeForUris(java.util.Arrays.asList(image)));
+        assertEquals("video/*", MediaSharePolicy.chooserMimeForUris(java.util.Arrays.asList(video)));
+        assertEquals("*/*", MediaSharePolicy.chooserMimeForUris(java.util.Arrays.asList(image, video)));
     }
     @Test public void choosesSpecificAndroidMimeForHomogeneousAlbums() {
         assertEquals("image/*", MediaSharePolicy.chooserMime("image/*"));

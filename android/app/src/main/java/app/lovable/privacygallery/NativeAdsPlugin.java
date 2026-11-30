@@ -67,6 +67,16 @@ public class NativeAdsPlugin extends Plugin {
     /** Google's official native-advanced test unit — used for every debuggable build. */
 
     private NativeAd nativeAd = null;
+    private long nativeAdLoadedAt = -1;
+    private final Runnable expireCachedAd = this::discardExpiredAd;
+
+    /** Retire an expired creative; JS owns admission for any replacement.
+     * The clock includes time spent asleep, unlike Handler's uptime clock. */
+    private void discardExpiredAd() {
+        if (nativeAd == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (NativeAdCacheLifetime.expired(nativeAdLoadedAt, now)) tearDown();
+    }
     private boolean loading = false;
     private AdLoader activeLoader;
     private long activeLoaderStartedAt;
@@ -367,6 +377,7 @@ public class NativeAdsPlugin extends Plugin {
     @PluginMethod
     public void getAdStatus(final PluginCall call) {
         mainHandler.post(() -> {
+            discardExpiredAd();
             if (loading && activeLoader != null &&
                     android.os.SystemClock.elapsedRealtime() - activeLoaderStartedAt
                             >= LOADER_RECOVERY_AGE_MS) {
@@ -410,6 +421,7 @@ public class NativeAdsPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        discardExpiredAd();
         if (nativeAd != null) {
             ret.put("started", false);
             ret.put("reason", "ALREADY_LOADED");
@@ -476,6 +488,9 @@ public class NativeAdsPlugin extends Plugin {
                                 }
                                 if (nativeAd != null) nativeAd.destroy();
                                 nativeAd = ad;
+                                nativeAdLoadedAt = android.os.SystemClock.elapsedRealtime();
+                                mainHandler.removeCallbacks(expireCachedAd);
+                                mainHandler.postDelayed(expireCachedAd, NativeAdCacheLifetime.MAX_AGE_MS);
                                 try {
                                     bindAd();
                                     notifyListeners("adLoaded", new JSObject());
@@ -553,6 +568,7 @@ public class NativeAdsPlugin extends Plugin {
 
         activity.runOnUiThread(() -> {
             JSObject res = new JSObject();
+            discardExpiredAd();
             if (!canRequestAds()) {
                 if (clipFrame != null) clipFrame.setVisibility(View.GONE);
                 res.put("shown", false);
@@ -854,6 +870,8 @@ public class NativeAdsPlugin extends Plugin {
     }
 
     private void tearDown() {
+        mainHandler.removeCallbacks(expireCachedAd);
+        nativeAdLoadedAt = -1;
         requestEpoch.invalidate();
         sdkGate.clear();
         if (clipFrame != null && clipFrame.getParent() instanceof ViewGroup) {
@@ -863,6 +881,10 @@ public class NativeAdsPlugin extends Plugin {
         if (nativeAd != null) nativeAd.destroy();
         clipFrame = null;
         adView = null;
+        badgeView = headlineView = bodyView = advertiserView = null;
+        iconView = null;
+        ctaView = null;
+        mediaView = null;
         boolean had = nativeAd != null;
         nativeAd = null;
         loading = false;
