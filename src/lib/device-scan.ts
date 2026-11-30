@@ -516,13 +516,13 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
     }
     // A narrower grant must never leave previously authorized thumbnails
     // on screen if the following MediaStore query fails.
-    if ((st === "partial" && state.mediaPermission === "granted") || st === "denied") {
+    if ((st === "partial" && state.mediaPermission === "granted") || st === "denied" ||
+        (st === "prompt" && (state.mediaPermission === "granted" || state.mediaPermission === "partial"))) {
       dropRemovedThumbnails([]);
       set({ albums: [], mediaPermission: st });
     } else set({ mediaPermission: st });
     console.info(SCAN_TAG, "media permission:", st);
-    // "prompt" means Android has NOT decided yet, which is not the same
-    // as the user explicitly denying access. Never clear prior albums.
+    // A prompt is not denial, but a previous grant may have disappeared.
     if (st === "granted" || st === "partial") return "allowed";
     return st === "denied" ? "denied" : "unavailable";
   } catch (e) {
@@ -624,8 +624,15 @@ async function scanNative(): Promise<boolean> {
       dropRemovedThumbnails([]);
       set({ albums: [], scanning: false, scanned: true, nativeScanUnavailable: false });
     } else {
-      console.warn(SCAN_TAG, `keeping ${state.albums.length} existing album(s) — status: ${res.status}, genuineEmpty: ${genuineEmpty}`);
-      set({ scanning: false, scanned: true, nativeScanUnavailable: true });
+      // Partial-to-partial selection may change outside the app.
+      // A failed query cannot validate the previous authorized set.
+      if (state.mediaPermission === "partial") {
+        dropRemovedThumbnails([]);
+        set({ albums: [], scanning: false, scanned: true, nativeScanUnavailable: true });
+      } else {
+        console.warn(SCAN_TAG, `keeping ${state.albums.length} existing album(s) — status: ${res.status}, genuineEmpty: ${genuineEmpty}`);
+        set({ scanning: false, scanned: true, nativeScanUnavailable: true });
+      }
     }
     return true;
   })();

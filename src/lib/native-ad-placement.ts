@@ -26,9 +26,13 @@ export function rectanglesOverlap(a: PlacementRect, b: PlacementRect): boolean {
 export function createLatestAsyncDispatcher<T>(
   sender: (value: T) => Promise<unknown>,
   onFailure?: () => void,
+  retryDelaysMs: readonly number[] = [],
 ): (value: T) => void {
+  type Command = { value: T; generation: number; attempt: number };
   let inFlight = false;
-  let pending: { value: T } | null = null;
+  let pending: Command | null = null;
+  let generation = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
   const drain = async () => {
     if (inFlight) return;
     inFlight = true;
@@ -42,6 +46,15 @@ export function createLatestAsyncDispatcher<T>(
           // A temporary native bridge failure must not prevent a later
           // placement or the final hide from being delivered.
           try { onFailure?.(); } catch { /* do not break the queue */ }
+          // Retry only the latest desired placement; a new command cancels it.
+          if (current.generation === generation && current.attempt < retryDelaysMs.length) {
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              if (current.generation !== generation) return;
+              pending = { ...current, attempt: current.attempt + 1 };
+              void drain();
+            }, retryDelaysMs[current.attempt]);
+          }
         }
       }
     } finally {
@@ -50,7 +63,10 @@ export function createLatestAsyncDispatcher<T>(
     }
   };
   return (value: T) => {
-    pending = { value };
+    generation += 1;
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+    pending = { value, generation, attempt: 0 };
     void drain();
   };
 }

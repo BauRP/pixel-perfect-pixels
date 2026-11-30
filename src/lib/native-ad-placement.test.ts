@@ -57,3 +57,31 @@ describe("native ad and independent gallery menu", () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("bounded native placement recovery", () => {
+  it("retries a transient command without another UI event", async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error("not ready")).mockResolvedValue(undefined);
+    const submit = createLatestAsyncDispatcher<string>(send, undefined, [10, 20]);
+    submit("visible");
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls).toEqual([["visible"], ["visible"]]);
+  });
+  it("cancels a scheduled retry when a newer hide arrives", async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error("not ready")).mockResolvedValue(undefined);
+    const failed = vi.fn();
+    const submit = createLatestAsyncDispatcher<string>(send, failed, [150]);
+    submit("visible");
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+    submit("hide");
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(send.mock.calls).toEqual([["visible"], ["hide"]]);
+  });
+  it("does not retry indefinitely", async () => {
+    const send = vi.fn().mockRejectedValue(new Error("not ready"));
+    const submit = createLatestAsyncDispatcher<string>(send, undefined, [10, 20]);
+    submit("hide");
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+});

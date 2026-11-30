@@ -100,3 +100,29 @@ describe("native scan snapshot and explicit recovery", () => {
     expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
   });
 });
+
+describe("restricted gallery access after external permission changes", () => {
+  it("does not retain an old selected-photo set after a partial refresh fails", async () => {
+    mock.check.mockResolvedValue({state:"partial"});
+    const {deviceScan,getLastScanResult} = await import("./device-scan");
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+    mock.items.mockRejectedValueOnce(new Error("provider unavailable"));
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    expect(getLastScanResult()?.status).toBe("unavailable");
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+  });
+  it("clears a previous grant when Android returns to a permission prompt", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan} = await import("./device-scan");
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+    mock.check.mockResolvedValue({state:"prompt"});
+    mock.request.mockResolvedValue({state:"prompt"});
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    expect(mock.items).toHaveBeenCalledTimes(1);
+  });
+});

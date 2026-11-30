@@ -458,9 +458,12 @@ public class SecureVaultPlugin extends Plugin {
     private List<String> pendingFailedPaths;
 
     private boolean mediaExists(Uri uri) {
+        // Selected-media access can hide an existing row without deleting it.
+        boolean fullReadAccess = "granted".equals(mediaPermissionState());
         try (Cursor cursor = getContext().getContentResolver().query(
                 uri, new String[] { MediaStore.MediaColumns._ID }, null, null, null)) {
-            return MediaStoreCursorPolicy.isPresentOrUnknown(cursor);
+            return MediaStoreCursorPolicy.isPresentOrUnknown(
+                    cursor, fullReadAccess && "granted".equals(mediaPermissionState()));
         } catch (Exception error) {
             // Inaccessible is not proof of deletion: avoid a false success.
             return true;
@@ -493,14 +496,19 @@ public class SecureVaultPlugin extends Plugin {
 
         if (paths != null && uris != null) {
             for (int i = 0; i < paths.size(); i++) {
+                // Cancellation is never confirmation for pending items.
+                if (resultCode != Activity.RESULT_OK) {
+                    failed.add(paths.get(i));
+                    continue;
+                }
                 boolean removed = !plugin.mediaExists(uris.get(i));
-                if (Build.VERSION.SDK_INT == 29 &&
-                        resultCode == Activity.RESULT_OK && !removed) {
+                if (Build.VERSION.SDK_INT == 29 && !removed) {
                     // The Android 10 prompt grants one operation; actually
                     // execute it after obtaining consent before reporting success.
                     try {
                         removed = plugin.getContext().getContentResolver()
                                 .delete(uris.get(i), null, null) > 0;
+                        if (!removed) removed = !plugin.mediaExists(uris.get(i));
                     } catch (Exception ignored) {
                         removed = false;
                     }

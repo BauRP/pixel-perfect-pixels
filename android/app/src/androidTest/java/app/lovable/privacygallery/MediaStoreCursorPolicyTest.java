@@ -21,6 +21,13 @@ public class MediaStoreCursorPolicyTest {
             assertTrue(MediaStoreCursorPolicy.isPresentOrUnknown(cursor));
         }
     }
+    @Test public void restrictedMediaAccessCannotProveDeletion() {
+        try (MatrixCursor cursor = new MatrixCursor(new String[] { "_id" })) {
+            assertTrue(MediaStoreCursorPolicy.isPresentOrUnknown(cursor, false));
+            assertFalse(MediaStoreCursorPolicy.isPresentOrUnknown(cursor, true));
+        }
+        assertTrue(MediaStoreCursorPolicy.isPresentOrUnknown(null, true));
+    }
     @Test public void rejectsOnlyCorruptMediaRows() {
         assertFalse(MediaStoreCursorPolicy.isValidMediaRow(0L, "photo.jpg"));
         assertFalse(MediaStoreCursorPolicy.isValidMediaRow(-3L, "photo.jpg"));

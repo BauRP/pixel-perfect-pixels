@@ -8,7 +8,11 @@ final class MediaStoreCursorPolicy {
     private MediaStoreCursorPolicy() {}
 
     static boolean isPresentOrUnknown(Cursor cursor) {
-        return cursor == null || cursor.moveToFirst();
+        return isPresentOrUnknown(cursor, true);
+    }
+
+    static boolean isPresentOrUnknown(Cursor cursor, boolean fullReadAccess) {
+        return !fullReadAccess || cursor == null || cursor.moveToFirst();
     }
 
     /** Corrupt OEM rows are discarded individually, not treated as proof

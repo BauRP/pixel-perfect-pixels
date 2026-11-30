@@ -512,9 +512,18 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
       return;
     }
     const result = await NativeAds.setBounds(command.bounds);
-    if (result?.reason === "NO_AD") onAdGone();
+    if (result?.reason === "NO_AD") {
+      onAdGone();
+      return;
+    }
+    // Retry placement, not AdLoader; hidden/outside slots are valid outcomes.
+    if (typeof result?.shown !== "boolean" ||
+        result.reason === "VIEW_NOT_READY" || result.reason === "WEBVIEW_NOT_READY") {
+      throw new Error("Native ad placement temporarily unavailable");
+    }
   },
   () => adLog("warn", "native ad placement command failed"),
+  [180, 500, 1200],
 );
 
 /** Show/reposition a loaded native ad regardless of menu-open state. */

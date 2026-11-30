@@ -160,3 +160,21 @@ describe("native cache recovery and network validation", () => {
     } finally {stop();}
   });
 });
+
+describe("placement retry without another ad request", () => {
+  it("repositions the cached creative when the Android view becomes ready", async () => {
+    mock.bounds.mockResolvedValueOnce({shown:false,reason:"VIEW_NOT_READY"});
+    const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      mock.events.get("adLoaded")!({});
+      setNativeAdBounds({x:0,y:0,width:120,height:120,clipTop:0,clipBottom:400,visible:true,label:"Ad",
+        colors:{surface:"#000",border:"#000",foreground:"#fff",muted:"#000",accent:"#fff",accentForeground:"#000"}});
+      await vi.waitFor(() => expect(mock.bounds).toHaveBeenCalledTimes(2));
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {stop();}
+  });
+});
