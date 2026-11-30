@@ -835,11 +835,23 @@ public class SecureVaultPlugin extends Plugin {
                 } else {
                     String abs = normalize(path);
                     File src = abs == null ? null : new File(abs);
-                    if (src == null || !src.isFile()) {
-                        call.reject("File not found");
+                    // Absolute-path sharing is a legacy public-gallery
+                    // fallback, not a way to export arbitrary app files.
+                    // Explicit decrypted Safe exports still use base64.
+                    if (src == null || !src.isFile() ||
+                            !PublicMediaDeletionPolicy.isPublicLegacyFile(src.getPath())) {
+                        call.reject("Public media unavailable");
                         return;
                     }
-                    staged = PrivateShareStaging.stageFile(cacheRoot, src.getName(), src);
+                    File canonical = src.getCanonicalFile();
+                    Uri indexed = findMediaUri(canonical.getPath());
+                    if (indexed != null) {
+                        if (resolveTypedMediaUri(getContext().getContentResolver(), indexed) == null)
+                            throw new IOException("Not a photo or video");
+                    } else if (!PublicMediaDeletionPolicy.isUnindexedMediaFile(canonical.getPath())) {
+                        throw new IOException("Not a public media file");
+                    }
+                    staged = PrivateShareStaging.stageFile(cacheRoot, canonical.getName(), canonical);
                     uri = providerUri(staged);
                 }
                 final File sharedCopy = staged;

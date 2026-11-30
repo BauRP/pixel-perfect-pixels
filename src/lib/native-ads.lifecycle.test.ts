@@ -429,3 +429,27 @@ describe("foreground network snapshot recovery", () => {
     } finally {stop();}
   });
 });
+
+describe("authoritative network event during a stalled snapshot", () => {
+  it("allows a fresh online event to unblock admission without parallel reads", async () => {
+    mock.getNetworkState.mockResolvedValue({status:"none"});
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      let finish!: (value:{status:string})=>void;
+      mock.getNetworkState.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+      mock.events.get("appStateChange")!({isActive:true});
+      mock.events.get("networkChanged")!({status:"online"});
+      await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("appStateChange")!({isActive:true});
+      expect(mock.getNetworkState).toHaveBeenCalledTimes(2);
+      finish({status:"none"});
+      mock.events.get("adLoaded")!({});
+      await Promise.resolve();
+      expect(getNativeAdState()).toBe("LOADED");
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    } finally {stop();}
+  });
+});

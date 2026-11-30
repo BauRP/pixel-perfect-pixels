@@ -211,6 +211,7 @@ function normalizeNetwork(status: unknown): NetStatus {
 
 function onNetwork(raw: unknown) {
   const status = normalizeNetwork(raw);
+  const wasWaiting = waitingForCurrentNetwork();
   networkFreshness.advance();
   const prev = net;
   net = status;
@@ -235,6 +236,10 @@ function onNetwork(raw: unknown) {
       if (statusChecksRemaining === 0) statusChecksRemaining = 4;
       void reconcileAdStatus().finally(scheduleStatusCheck);
     } else void requestAd();
+  } else if (wasWaiting && !requestInFlight && retryTimer === null) {
+    // The native event supersedes an outstanding, possibly stalled read.
+    // Do not start another read or reset ordinary ad retry backoff.
+    void requestAd();
   }
 }
 
@@ -348,7 +353,7 @@ function onAdFailed(noFill: boolean, detail = "") {
 }
 
 async function requestAd(): Promise<void> {
-  if (!isNativeAdSupported() || !started || requestInFlight || pendingNetworkRead || !eligible()) return;
+  if (!isNativeAdSupported() || !started || requestInFlight || waitingForCurrentNetwork() || !eligible()) return;
   if (!hasMeasuredGalleryLayout()) {
     watchGalleryLayout();
     return;
@@ -509,11 +514,18 @@ async function initializeNativeAds(): Promise<void> {
 
 let pendingConsentRead = false;
 let pendingNetworkRead = false;
+let pendingNetworkToken: number | null = null;
+
+function waitingForCurrentNetwork(): boolean {
+  return pendingNetworkRead && pendingNetworkToken !== null &&
+    networkFreshness.isCurrent(pendingNetworkToken);
+}
 
 async function refreshVisibleNetwork(): Promise<void> {
   if (!started || pendingNetworkRead || !inForeground() || screenActive === 0) return;
   pendingNetworkRead = true;
   const token = networkFreshness.capture();
+  pendingNetworkToken = token;
   try {
     const snapshot = await NativeAds.getNetworkState();
     if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
@@ -522,6 +534,7 @@ async function refreshVisibleNetwork(): Promise<void> {
     // Keep the last observed state; next network/lifecycle event can recover.
   } finally {
     pendingNetworkRead = false;
+    pendingNetworkToken = null;
     if (inForeground() && screenActive > 0 && state !== "LOADED" &&
         !requestInFlight && retryTimer === null && net === "online")
       void requestAd();

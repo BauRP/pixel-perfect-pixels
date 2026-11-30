@@ -255,7 +255,9 @@ export async function restoreToPublic(opts: {
   const path = res?.path;
   // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
   // A bogus bridge reply must never authorize deleting the encrypted copy.
-  if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes)
+  const expectedCollection = opts.mime.startsWith("video/") ? "video" : "images";
+  if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes ||
+      (path.startsWith("content://") && path.split("/")[4] !== expectedCollection))
     throw new Error("Android did not confirm a complete published restored file");
   return path;
 }

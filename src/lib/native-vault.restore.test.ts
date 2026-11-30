@@ -19,6 +19,18 @@ describe("complete native Safe restore acknowledgement", () => {
     await expect(restoreToPublic(input)).resolves.toBe(path);
     expect(mock.restore).toHaveBeenLastCalledWith(input);
   });
+  it("requires a MediaStore receipt in the requested photo or video collection", async () => {
+    const {restoreToPublic} = await import("./native-vault");
+    const video = "content://media/external/video/media/2";
+    mock.restore.mockResolvedValueOnce({path:video,bytesWritten:3});
+    await expect(restoreToPublic(input)).rejects.toThrow("complete published");
+    mock.restore.mockResolvedValueOnce({path,bytesWritten:3});
+    await expect(restoreToPublic({...input,mime:"video/mp4"})).rejects.toThrow("complete published");
+    mock.restore.mockResolvedValueOnce({path:video,bytesWritten:3});
+    await expect(restoreToPublic({...input,mime:"video/mp4"})).resolves.toBe(video);
+    mock.restore.mockResolvedValueOnce({path:"/storage/emulated/0/Movies/clip.mp4",bytesWritten:3});
+    await expect(restoreToPublic({...input,mime:"video/mp4"})).resolves.toBe("/storage/emulated/0/Movies/clip.mp4");
+  });
   it("rejects invalid sizes before calling the native writer", async () => {
     const {restoreToPublic} = await import("./native-vault");
     for (const expectedBytes of [0,-1,NaN,1.5]) {

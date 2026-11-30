@@ -58,10 +58,10 @@ final class PublicMediaDeletionPolicy {
             String root = Environment.getExternalStorageDirectory().getCanonicalPath();
             String file = new File(path).getCanonicalPath();
             if (!file.startsWith(root + "/")) return false;
-            String relative = file.substring(root.length() + 1);
-            if (relative.startsWith("Android/data/") ||
-                    relative.startsWith("Android/obb/") ||
-                    relative.startsWith("Android/media/")) return false;
+            String relative = file.substring(root.length() + 1).toLowerCase(java.util.Locale.ROOT);
+            if (relative.equals("android/data") || relative.startsWith("android/data/") ||
+                    relative.equals("android/obb") || relative.startsWith("android/obb/") ||
+                    relative.equals("android/media") || relative.startsWith("android/media/")) return false;
             return true;
         } catch (IOException ignored) {
             return false;

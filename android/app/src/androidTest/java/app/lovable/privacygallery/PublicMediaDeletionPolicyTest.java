@@ -73,6 +73,9 @@ public class PublicMediaDeletionPolicyTest {
                 root + "/DCIM/../../private.key",
                 root + "/Android/data/other.app/files/private.png",
                 root + "/Android/obb/other.app/private.mp4",
+                root + "/ANDROID/DATA/other.app/private.jpg",
+                root + "/android/OBB/other.app/private.mp4",
+                root + "/android/MEDIA/other.app/private.jpg",
                 "/"
         }) assertFalse(invalid, PublicMediaDeletionPolicy.isPublicLegacyFile(invalid));
     }
