@@ -38,3 +38,15 @@ describe("media removal on large gallery/Safe batches", () => {
     expect(createRemovalMatcher([])({ path: "DCIM/Camera/photo-1.jpg" })).toBe(false);
   });
 });
+
+describe("removal receipts preserve unrelated gallery media", () => {
+  it("does not match every browser item from an empty receipt", () => {
+    expect(createRemovalMatcher(["", "file://"])({path:"DCIM/a.jpg"})).toBe(false);
+  });
+  it("never removes another folder's same-named file by a bare suffix", () => {
+    const removed = createRemovalMatcher(["/storage/emulated/0/DCIM/Camera/a.jpg"]);
+    expect(removed({path:"a.jpg"})).toBe(false);
+    expect(removed({path:"Pictures/a.jpg"})).toBe(false);
+    expect(removed({path:"DCIM/Camera/a.jpg"})).toBe(true);
+  });
+});

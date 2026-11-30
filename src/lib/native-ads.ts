@@ -72,6 +72,7 @@ interface ConsentStatus { required: boolean; canRequestAds: boolean; resolved: b
 
 interface NativeAdsPlugin {
   getNetworkState(): Promise<NetInfo>;
+  getAdStatus(): Promise<{ status: "LOADED" | "LOADING" | "IDLE" | "CONSENT_BLOCKED" }>;
   loadAd(options: { adId: string }): Promise<{ started: boolean; reason?: string }>;
   setBounds(options: NativeAdBounds): Promise<{ shown: boolean; reason?: string }>;
   getConsentStatus(): Promise<ConsentStatus>;
@@ -137,6 +138,10 @@ const requestFreshness = createAsyncSnapshotGate();
 let attempt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
+let statusTimer: ReturnType<typeof setTimeout> | null = null;
+let statusReadInFlight = false;
+let statusChecksRemaining = 0;
+const AD_STATUS_CHECK_MS = 15_000;
 let foreground = true;
 let screenActive = 0; // number of mounted ad slots (0 or 1)
 let started = false;
@@ -230,7 +235,50 @@ function onNetwork(raw: unknown) {
   }
 }
 
+function clearStatusTimer() {
+  if (statusTimer !== null) clearTimeout(statusTimer);
+  statusTimer = null;
+}
+
+function scheduleStatusCheck() {
+  if (statusTimer !== null || statusChecksRemaining <= 0 || !requestInFlight ||
+      !inForeground() || screenActive === 0 || !canRequestAds) return;
+  statusTimer = setTimeout(() => {
+    statusTimer = null;
+    statusChecksRemaining--;
+    void reconcileAdStatus().finally(scheduleStatusCheck);
+  }, AD_STATUS_CHECK_MS);
+}
+
+/** Recover an event lost while JS was suspended. Native state is read before
+ * any retry; a current SDK load is never restarted just because JS timed out. */
+async function reconcileAdStatus(): Promise<void> {
+  if (!started || !canRequestAds || !inForeground() || screenActive === 0 ||
+      statusReadInFlight || (!requestInFlight && state !== "LOADED")) return;
+  statusReadInFlight = true;
+  const token = requestFreshness.capture();
+  const consentToken = consentFreshness.capture();
+  try {
+    const snapshot = await NativeAds.getAdStatus();
+    if (!requestFreshness.isCurrent(token) || !consentFreshness.isCurrent(consentToken) ||
+        !canRequestAds) return;
+    if (snapshot?.status === "LOADED") {
+      if (state !== "LOADED") onAdLoaded();
+    } else if (snapshot?.status === "IDLE") {
+      if (state === "LOADED") onAdGone();
+      else if (requestInFlight) onAdFailed(false, "native request ended without callback");
+    } else if (snapshot?.status === "CONSENT_BLOCKED") {
+      // Hide immediately and refresh consent rather than treating this as
+      // a network failure. No request may start until UMP allows it again.
+      onConsent({ required: privacyRequired, resolved: false, canRequestAds: false });
+      void refreshPendingConsent();
+    }
+  } catch { /* next bounded check or foreground event can recover */ }
+  finally { statusReadInFlight = false; }
+}
+
 function onAdLoaded() {
+  clearStatusTimer();
   requestFreshness.advance();
   requestInFlight = false;
   clearDeadline();
@@ -281,6 +329,7 @@ function onAdGone() {
 }
 
 function onAdFailed(noFill: boolean, detail = "") {
+  clearStatusTimer();
   requestFreshness.advance();
   requestInFlight = false;
   clearDeadline();
@@ -310,6 +359,8 @@ async function requestAd(): Promise<void> {
     return;
   }
   requestInFlight = true;
+  clearStatusTimer();
+  statusChecksRemaining = 4;
   requestFreshness.advance();
   const requestToken = requestFreshness.capture();
   setState("LOADING");
@@ -319,7 +370,10 @@ async function requestAd(): Promise<void> {
     deadlineTimer = null;
     // Soft deadline: show fallback, keep the SDK request alive; a late
     // adLoaded still transitions to LOADED, a late adFailed schedules a retry.
-    if (state === "LOADING") setState("TIMED_OUT");
+    if (state === "LOADING") {
+      setState("TIMED_OUT");
+      scheduleStatusCheck();
+    }
   }, AD_SOFT_DEADLINE_MS);
   try {
     const consentToken = consentFreshness.capture();
@@ -468,6 +522,10 @@ async function refreshPendingConsent(): Promise<void> {
 function resumeVisibleAds() {
   if (!inForeground() || screenActive === 0) return;
   if (started && !canRequestAds) void refreshPendingConsent();
+  if (started && canRequestAds && (requestInFlight || state === "LOADED")) {
+    if (requestInFlight && statusChecksRemaining === 0) statusChecksRemaining = 4;
+    void reconcileAdStatus().finally(scheduleStatusCheck);
+  }
   notifyStoreListeners(resumeListeners);
   if (state !== "LOADED" && !requestInFlight && retryTimer === null) {
     if (started) void requestAd();
@@ -477,6 +535,7 @@ function resumeVisibleAds() {
 
 function onAdVisibilityChange() {
   if (document.visibilityState === "hidden") {
+    clearStatusTimer();
     clearRetry();
     hideNativeAd();
   } else resumeVisibleAds();
@@ -496,8 +555,10 @@ export function activateNativeAdSlot(): () => void {
   if (isNativeAdSupported()) {
     if (screenActive === 1 && typeof document !== "undefined")
       document.addEventListener("visibilitychange", onAdVisibilityChange);
-    if (hasMeasuredGalleryLayout()) startAdsAfterLayout();
-    else watchGalleryLayout();
+    if (hasMeasuredGalleryLayout()) {
+      if (started && (requestInFlight || state === "LOADED")) resumeVisibleAds();
+      else startAdsAfterLayout();
+    } else watchGalleryLayout();
   }
   return () => {
     screenActive = Math.max(0, screenActive - 1);
@@ -506,6 +567,7 @@ export function activateNativeAdSlot(): () => void {
       if (isNativeAdSupported()) hideNativeAd();
       bootReadyCancel?.();
       bootReadyCancel = null;
+      clearStatusTimer();
       clearRetry();
       if (startRetryTimer !== null) clearTimeout(startRetryTimer);
       startRetryTimer = null;

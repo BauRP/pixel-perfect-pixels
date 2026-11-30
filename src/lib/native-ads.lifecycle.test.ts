@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 const mock = vi.hoisted(() => ({
   events: new Map<string, (value: any) => void>(),
-  getConsentStatus: vi.fn(), loadAd: vi.fn(), getNetworkState: vi.fn(),
+  getConsentStatus: vi.fn(), loadAd: vi.fn(), getNetworkState: vi.fn(), getAdStatus: vi.fn(),
   addListener: vi.fn(), appListener: vi.fn(),
   privacyStatus: vi.fn(), privacyForm: vi.fn(), hide: vi.fn(), bounds: vi.fn(),
 }));
@@ -11,6 +11,7 @@ vi.mock("@capacitor/core", () => ({
   registerPlugin: () => ({
     getBuildInfo: async () => ({testAds:true}),
     getConsentStatus: mock.getConsentStatus, getNetworkState: mock.getNetworkState,
+    getAdStatus: mock.getAdStatus,
     addListener: mock.addListener, loadAd: mock.loadAd, log: async () => {},
     destroy: async () => {}, hide: mock.hide, setBounds: mock.bounds,
     getPrivacyOptionsStatus: mock.privacyStatus, showPrivacyOptionsForm: mock.privacyForm,
@@ -30,6 +31,7 @@ beforeEach(() => {
     mock.events.set(name, cb); return {remove: async () => {}};
   });
   mock.loadAd.mockResolvedValue({started:true});
+  mock.getAdStatus.mockResolvedValue({status:"LOADING"});
   mock.hide.mockResolvedValue(undefined);
   mock.bounds.mockResolvedValue({shown:true});
   mock.privacyStatus.mockResolvedValue({required:false});
@@ -207,6 +209,53 @@ describe("recover a missed native consent update on foreground", () => {
       await Promise.resolve();
       expect(mock.loadAd).not.toHaveBeenCalled();
       expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    } finally {stop();}
+  });
+});
+
+describe("reconcile native ad requests after a missed event", () => {
+  it("recovers a cached creative on resume without another ad request", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+      mock.events.get("appStateChange")!({isActive:true});
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("LOADED"));
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    } finally {stop();}
+  });
+  it("keeps a genuinely active native request single-flight on resume", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("appStateChange")!({isActive:true});
+      await vi.waitFor(() => expect(mock.getAdStatus).toHaveBeenCalledTimes(1));
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+      expect(getNativeAdState()).toBe("LOADING");
+      mock.events.get("adLoaded")!({});
+    } finally {stop();}
+  });
+  it("ignores a stale native idle snapshot after a successful callback", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      let finish!: (value: {status:string}) => void;
+      mock.getAdStatus.mockImplementationOnce(() => new Promise(resolve => {finish=resolve;}));
+      mock.events.get("appStateChange")!({isActive:true});
+      mock.events.get("adLoaded")!({});
+      finish({status:"IDLE"});
+      await Promise.resolve();
+      expect(getNativeAdState()).toBe("LOADED");
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
     } finally {stop();}
   });
 });

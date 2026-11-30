@@ -68,6 +68,9 @@ public class NativeAdsPlugin extends Plugin {
 
     private NativeAd nativeAd = null;
     private boolean loading = false;
+    private AdLoader activeLoader;
+    private long activeLoaderStartedAt;
+    private static final long LOADER_RECOVERY_AGE_MS = 45_000L;
     private final NativeAdRequestEpoch requestEpoch = new NativeAdRequestEpoch();
     private final AtomicBoolean sdkInitStarted = new AtomicBoolean(false);
     // Google Mobile Ads initialization is asynchronous. The first AdLoader
@@ -134,6 +137,9 @@ public class NativeAdsPlugin extends Plugin {
     /** Reports a recoverable SDK failure so JS can retry with normal backoff. */
     private void reportAdFailure(int code, String reason) {
         loading = false;
+        activeLoader = null;
+        activeLoaderStartedAt = 0;
+        requestEpoch.invalidate();
         JSObject error = new JSObject();
         error.put("code", code);
         error.put("message", reason);
@@ -355,6 +361,33 @@ public class NativeAdsPlugin extends Plugin {
     }
 
     // ── Loading ─────────────────────────────────────────────────────────────
+    /** Read-only reconciliation for a missed SDK callback. Only retire a
+     * stale loader after the SDK itself reports that it is no longer loading.
+     * A still-active SDK request must never be replaced by a parallel one. */
+    @PluginMethod
+    public void getAdStatus(final PluginCall call) {
+        mainHandler.post(() -> {
+            if (loading && activeLoader != null &&
+                    android.os.SystemClock.elapsedRealtime() - activeLoaderStartedAt
+                            >= LOADER_RECOVERY_AGE_MS) {
+                try {
+                    if (!activeLoader.isLoading()) {
+                        loading = false;
+                        activeLoader = null;
+                        activeLoaderStartedAt = 0;
+                        requestEpoch.invalidate();
+                    }
+                } catch (RuntimeException ignored) {
+                    // Unknown SDK state is not permission to start a new load.
+                }
+            }
+            JSObject result = new JSObject();
+            result.put("status", !canRequestAds() ? "CONSENT_BLOCKED"
+                    : nativeAd != null ? "LOADED" : loading ? "LOADING" : "IDLE");
+            call.resolve(result);
+        });
+    }
+
     @PluginMethod
     public void loadAd(final PluginCall call) {
         // Serialize admission, teardown and Google callbacks on the UI thread.
@@ -426,26 +459,39 @@ public class NativeAdsPlugin extends Plugin {
                                     return;
                                 }
                                 loading = false;
+                                activeLoader = null;
+                                activeLoaderStartedAt = 0;
+                                requestEpoch.invalidate();
                                 Activity a = getActivity();
                                 if (a == null || a.isDestroyed() || a.isFinishing()) {
                                     ad.destroy();
+                                    reportAdFailure(-1002, "ACTIVITY_UNAVAILABLE");
                                     return;
                                 }
                                 if (!canRequestAds()) {
                                     // User could withdraw consent while an ad loads.
                                     ad.destroy();
+                                    notifyListeners("consentUpdated", consentStatus(), true);
                                     return;
                                 }
                                 if (nativeAd != null) nativeAd.destroy();
                                 nativeAd = ad;
-                                bindAd();
-                                notifyListeners("adLoaded", new JSObject());
+                                try {
+                                    bindAd();
+                                    notifyListeners("adLoaded", new JSObject());
+                                } catch (RuntimeException ignored) {
+                                    tearDown();
+                                    reportAdFailure(-1004, "AD_BIND_FAILED");
+                                }
                             })
                             .withAdListener(new AdListener() {
                                 @Override
                                 public void onAdFailedToLoad(LoadAdError error) {
                                     if (!requestEpoch.isCurrent(token)) return;
                                     loading = false;
+                                    activeLoader = null;
+                                    activeLoaderStartedAt = 0;
+                                    requestEpoch.invalidate();
                                     Log.w(TAG, "native ad failed: " + error.getCode() + " " + error.getMessage());
                                     JSObject ev = new JSObject();
                                     ev.put("code", error.getCode());
@@ -459,6 +505,8 @@ public class NativeAdsPlugin extends Plugin {
                                     .setMediaAspectRatio(NativeAdOptions.NATIVE_MEDIA_ASPECT_RATIO_ANY)
                                     .build())
                             .build();
+                    activeLoader = loader;
+                    activeLoaderStartedAt = android.os.SystemClock.elapsedRealtime();
                     loader.loadAd(new AdRequest.Builder().build());
                 } catch (Throwable t) {
                     reportAdFailure(-1, "AD_LOADER_EXCEPTION");
@@ -818,6 +866,8 @@ public class NativeAdsPlugin extends Plugin {
         boolean had = nativeAd != null;
         nativeAd = null;
         loading = false;
+        activeLoader = null;
+        activeLoaderStartedAt = 0;
         if (had) notifyListeners("adGone", new JSObject());
     }
 }

@@ -425,3 +425,6 @@ See §5.6: there is no App Open ad and no cooldown timer.
 
 ### Scoped deletion consent (2026-11-30)
 The scanner retains its stable MediaStore Files URI. For Android 10+ deletion, the native bridge resolves the row's actual MEDIA_TYPE to a photo/video collection URI, returning the original scanner identity in the result. Android 10 processes recoverable grants sequentially, one system prompt per item; cancellation stops pending prompts, retains previous confirmed deletions and reports the rest unconfirmed. Android 11+ keeps the existing batch prompt. No unrestricted permission is requested. Safe encryption and persistence prerequisites are unchanged. An unconfirmed deletion triggers gallery refresh and never discards a secured copy.
+
+### Native ad status reconciliation (2026-11-30)
+NativeAds.getAdStatus returns LOADED, LOADING, IDLE or CONSENT_BLOCKED from the main thread. The JS scheduler reconciles missed terminal events on foreground/slot resume and at most four 15-second checks after the existing eight-second soft deadline. A native loader older than 45 seconds may release stale admission only if AdLoader.isLoading() is false. A still-loading SDK request is not replaced; late callbacks from an invalidated epoch cannot replace a new creative. Consent remains mandatory and retries use existing backoff. No extra ad provider, format or ID is introduced.

@@ -16,6 +16,7 @@ export function createRemovalMatcher(paths: readonly string[]): (item: Removable
   const relativeSuffixes = new Set<string>();
   for (const original of paths) {
     const path = normalizePath(original);
+    if (!path) continue;
     exact.add(path);
     // Content URIs are provider identities, never filesystem suffixes.
     if (path.startsWith("content://")) continue;
@@ -23,7 +24,9 @@ export function createRemovalMatcher(paths: readonly string[]): (item: Removable
     // matches. Materialize ONLY slash-boundary suffixes to keep it exact.
     for (let slash = path.indexOf("/"); slash !== -1; slash = path.indexOf("/", slash + 1)) {
       const suffix = path.slice(slash + 1);
-      if (suffix) relativeSuffixes.add(suffix);
+      // A bare basename is not an identity: different albums can contain
+      // the same filename. Legacy suffix matching requires a folder.
+      if (suffix.includes("/")) relativeSuffixes.add(suffix);
     }
   }
   return (item) =>
