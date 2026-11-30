@@ -160,8 +160,11 @@ function hasMeasuredGalleryLayout(): boolean {
 }
 function startAdsAfterLayout() {
   if (!isNativeAdSupported() || screenActive === 0 || !hasMeasuredGalleryLayout()) return;
+  const alreadyStarted = started;
   void start().then(() => {
-    if (screenActive === 0 || state === "LOADED" || !canRequestAds) return;
+    if (screenActive === 0) return;
+    if (alreadyStarted && !canRequestAds) void refreshPendingConsent();
+    if (state === "LOADED" || !canRequestAds) return;
     if (net !== "online") onNetwork(net);
     else if (!requestInFlight && retryTimer === null) void requestAd();
   });
@@ -444,8 +447,27 @@ async function initializeNativeAds(): Promise<void> {
   }
 }
 
+let pendingConsentRead = false;
+
+/** UMP events can be missed during activity recreation or a suspended JS
+ * bridge. Re-read the authoritative status only on a visible lifecycle
+ * event, without opening a form ourselves or starting an ad backoff loop. */
+async function refreshPendingConsent(): Promise<void> {
+  if (!started || canRequestAds || pendingConsentRead || !inForeground() || screenActive === 0) return;
+  pendingConsentRead = true;
+  const token = consentFreshness.capture();
+  try {
+    const snapshot = await NativeAds.getConsentStatus();
+    if (consentFreshness.isCurrent(token) && typeof snapshot?.canRequestAds === "boolean" &&
+        typeof snapshot?.resolved === "boolean" && typeof snapshot?.required === "boolean")
+      onConsent(snapshot);
+  } catch { /* next lifecycle event may recover the native bridge */ }
+  finally { pendingConsentRead = false; }
+}
+
 function resumeVisibleAds() {
   if (!inForeground() || screenActive === 0) return;
+  if (started && !canRequestAds) void refreshPendingConsent();
   notifyStoreListeners(resumeListeners);
   if (state !== "LOADED" && !requestInFlight && retryTimer === null) {
     if (started) void requestAd();

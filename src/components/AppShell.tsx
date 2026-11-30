@@ -154,13 +154,15 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         : import.meta.env.VITE_CAPACITOR_BUILD === "1" && !routed
           ? "ROUTE_CONTENT_NOT_MOUNTED"
           : assessGalleryLayout(values);
-      if (layoutIssue === "OK") {
+      const signal = { ...values, layoutIssue };
+      const acknowledged = publishLayout.isAcknowledged(signal);
+      if (layoutIssue === "OK" && acknowledged) {
         root.dataset.novaBootPhase = "gallery-layout-ready";
         if (watchdog !== undefined) {
           clearInterval(watchdog);
           watchdog = undefined;
         }
-      } else if (layoutIssue !== lastReportedIssue) {
+      } else if (layoutIssue !== "OK" && layoutIssue !== lastReportedIssue) {
         // Log once per distinct problem. No photos, IDs, paths or secrets.
         console.warn("[NovaLayout] " + layoutIssue +
           " viewport=" + values.viewportWidth + "x" + values.viewportHeight +
@@ -168,10 +170,12 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
           " insets=" + values.nativeInsetsReady);
       }
       lastReportedIssue = layoutIssue;
-      publishLayout({ ...values, layoutIssue });
+      // Do not stop the startup watchdog or release ad initialization
+      // until the native bridge has acknowledged a valid layout.
+      if (!acknowledged) publishLayout(signal);
       // Retry BOTH early native insets and not-yet-laid-out navigation.
       // This is bounded, and real OS events still refresh measurements.
-      if (layoutIssue !== "OK" && insetRetryCount < MAX_INSET_RETRIES
+      if ((layoutIssue !== "OK" || !acknowledged) && insetRetryCount < MAX_INSET_RETRIES
           && pendingRetry === undefined) {
         // Keep one retry alive across unrelated resize/observer notifications.
         // Previously every schedule() cancelled the pending retry, so a busy
@@ -179,10 +183,13 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         insetRetryCount++;
         pendingRetry = setTimeout(() => {
           pendingRetry = undefined;
+          // The Capacitor platform may not have been injected at the first
+          // React commit. Retry initialization as well as snapshot reads.
+          initSystemInsets();
           refreshSystemInsetsForViewport();
           schedule();
         }, 1200);
-      } else if (layoutIssue === "OK") {
+      } else if (layoutIssue === "OK" && acknowledged) {
         insetRetryCount = 0;
         if (pendingRetry !== undefined) {
           clearTimeout(pendingRetry);

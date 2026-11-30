@@ -177,9 +177,11 @@ export async function updateSystemBarAppearance(lightBackground: boolean): Promi
  * Only the mounted gallery UI sends this native handshake.
  * A WebView's loading progress alone cannot certify React has rendered.
  */
-export function signalGalleryUiReady(evidence: GalleryLayoutEvidence): void {
-  if (!Capacitor.isNativePlatform()) return;
-  void nativeInsets.signalUiReady(evidence).catch((error) => {
-    console.warn("[gallery] native UI-ready signal failed", error);
-  });
+export async function signalGalleryUiReady(evidence: GalleryLayoutEvidence): Promise<void> {
+  if (!Capacitor.isNativePlatform()) {
+    if (import.meta.env.VITE_CAPACITOR_BUILD === "1")
+      throw new Error("Native layout bridge not ready");
+    return;
+  }
+  await nativeInsets.signalUiReady(evidence);
 }

@@ -65,3 +65,31 @@ describe("Android layout evidence bridge rate limiting", () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("native layout bridge acknowledgement", () => {
+  it("does not mark a rejected native callback as delivered and retries identical geometry", async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error("bridge unavailable")).mockResolvedValue(undefined);
+    const publish = createLayoutSignalPublisher(send);
+    expect(publish(evidence)).toBe(true);
+    expect(publish.isAcknowledged(evidence)).toBe(false);
+    expect(publish(evidence)).toBe(false);
+    await vi.waitFor(() => expect(publish(evidence)).toBe(true));
+    await vi.waitFor(() => expect(publish.isAcknowledged(evidence)).toBe(true));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+  it("never sends simultaneous native callbacks and does not acknowledge changed geometry", async () => {
+    let finish!: () => void;
+    const send = vi.fn().mockImplementationOnce(() => new Promise<void>(resolve => {finish = resolve;}))
+      .mockResolvedValue(undefined);
+    const publish = createLayoutSignalPublisher(send);
+    const changed = {...evidence, viewportHeight: 640};
+    expect(publish(evidence)).toBe(true);
+    expect(publish(changed)).toBe(false);
+    finish();
+    await vi.waitFor(() => expect(publish.isAcknowledged(evidence)).toBe(true));
+    expect(publish.isAcknowledged(changed)).toBe(false);
+    expect(publish(changed)).toBe(true);
+    await vi.waitFor(() => expect(publish.isAcknowledged(changed)).toBe(true));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});

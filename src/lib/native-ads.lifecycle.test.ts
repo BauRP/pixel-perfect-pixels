@@ -178,3 +178,35 @@ describe("placement retry without another ad request", () => {
     } finally {stop();}
   });
 });
+
+describe("recover a missed native consent update on foreground", () => {
+  it("resumes eligible requests using the current native consent status", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+      mock.events.get("appStateChange")!({isActive:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("adLoaded")!({});
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {stop();}
+  });
+  it("coalesces foreground reads and never lets a stale grant override a newer refusal", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      let finish!: (result: any) => void;
+      mock.getConsentStatus.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+      mock.events.get("appStateChange")!({isActive:true});
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(mock.getConsentStatus).toHaveBeenCalledTimes(2);
+      mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:false});
+      finish({required:false,resolved:true,canRequestAds:true});
+      await Promise.resolve();
+      expect(mock.loadAd).not.toHaveBeenCalled();
+      expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    } finally {stop();}
+  });
+});

@@ -9,23 +9,44 @@ export type NativeLayoutSignal = GalleryLayoutEvidence & { layoutIssue: string }
  * bridge error to recover without requiring a viewport change.
  */
 export function createLayoutSignalPublisher(
-  publish: (signal: NativeLayoutSignal) => void,
+  publish: (signal: NativeLayoutSignal) => void | Promise<void>,
   repeatAfterMs = 10_000,
   clock: () => number = () => Date.now(),
-): (signal: NativeLayoutSignal) => boolean {
+): ((signal: NativeLayoutSignal) => boolean) & {
+  isAcknowledged: (signal: NativeLayoutSignal) => boolean;
+} {
   let lastSignature: string | null = null;
   let lastSentAt = Number.NEGATIVE_INFINITY;
-  return (signal) => {
+  let inFlight = false;
+  const send = (signal: NativeLayoutSignal): boolean => {
+    if (inFlight) return false;
     const signature = JSON.stringify(signal);
     const now = clock();
     if (signature === lastSignature && now - lastSentAt < repeatAfterMs) {
       return false;
     }
-    // Only acknowledge delivery to the callback after it returns normally.
-    // A synchronous bridge failure must not suppress the next measurement.
-    publish(signal);
-    lastSignature = signature;
-    lastSentAt = now;
+    // A Capacitor Promise resolving, not merely invoking the proxy, is
+    // evidence that native code received the measurement. Never flood a
+    // stalled bridge; the existing bounded watchdog will try the latest
+    // geometry again after this request completes or rejects.
+    const result = publish(signal);
+    if (result !== undefined) {
+      inFlight = true;
+      void Promise.resolve(result).then(() => {
+        lastSignature = signature;
+        lastSentAt = clock();
+      }, () => {
+        lastSignature = null;
+        lastSentAt = Number.NEGATIVE_INFINITY;
+      }).finally(() => { inFlight = false; });
+    } else {
+      lastSignature = signature;
+      lastSentAt = now;
+    }
     return true;
   };
+  return Object.assign(send, {
+    isAcknowledged: (signal: NativeLayoutSignal) =>
+      !inFlight && lastSignature === JSON.stringify(signal),
+  });
 }
