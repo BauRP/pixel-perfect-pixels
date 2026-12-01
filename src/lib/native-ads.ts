@@ -476,7 +476,8 @@ async function initializeNativeAds(): Promise<void> {
     // Ensure actual plugin calls work BEFORE treating initialization as done.
     // Network and UMP state are independent of popup/menu geometry.
     const build = await NativeAds.getBuildInfo();
-    testAdsBuild = !!build.testAds;
+    if (typeof build?.testAds !== "boolean") throw new Error("Invalid native ad build identity");
+    testAdsBuild = build.testAds;
     notifyStoreListeners(listeners);
 
     started = true;
@@ -502,8 +503,11 @@ async function initializeNativeAds(): Promise<void> {
     networkFreshness.advance();
     net = "unvalidated";
     onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
+    // Old callbacks are retired above. A stalled remove acknowledgement
+    // must not prevent the next startup or cleanup of the other handles.
+    // Each remove addresses its original listener handle, never a new one.
     for (const handle of handles) {
-      try { await handle.remove(); } catch { /* listener already detached */ }
+      try { void handle.remove().catch(() => {}); } catch { /* already detached */ }
     }
     adLog("error", `NativeAds startup incomplete: ${error instanceof Error ? error.message : String(error)}`);
     scheduleBridgeRetry();

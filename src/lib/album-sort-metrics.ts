@@ -26,3 +26,18 @@ export function measureAlbumForSort(
     size,
   };
 }
+
+type SortMedia = {mtime?: number; size?: number};
+type SortMetrics = ReturnType<typeof measureAlbumForSort>;
+const publishedMetrics = new WeakMap<readonly SortMedia[], SortMetrics>();
+
+/** Gallery publishes a new item array when membership or metadata changes.
+ * Cache only those immutable published arrays, not mutable scan worklists.
+ * The weak key lets deleted albums and their metrics be collected. */
+export function measurePublishedAlbumForSort(items: readonly SortMedia[]): SortMetrics {
+  const cached = publishedMetrics.get(items);
+  if (cached) return cached;
+  const value = measureAlbumForSort(items);
+  publishedMetrics.set(items, value);
+  return value;
+}

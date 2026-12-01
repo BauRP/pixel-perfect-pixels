@@ -45,3 +45,32 @@ it("preserves saved view settings on a failed storage read and recovers on the n
     expect(getPrefs("folders").columns).toBe(4);
   }finally{spy.mockRestore();hook.unmount();}
 });
+
+it("merges a grid change with the latest saved values even without a mounted subscriber",async()=>{
+  const {getPrefs,setPrefs}=await import("./view-prefs");
+  const original=getPrefs("media");
+  localStorage.setItem(key,JSON.stringify({folders:{columns:4,field:"name",dir:"asc"},media:original}));
+  setPrefs("media",{columns:2});
+  expect(getPrefs("folders")).toEqual({columns:4,field:"name",dir:"asc"});
+  const folders=getPrefs("folders");
+  setPrefs("media",{dir:"asc"});
+  expect(getPrefs("folders")).toBe(folders);
+  expect(JSON.parse(localStorage.getItem(key)!).folders).toEqual(folders);
+});
+
+it("does not retry a failed read inside the same write and overwrite durable choices",async()=>{
+  localStorage.setItem(key,JSON.stringify({folders:{columns:4,field:"name",dir:"asc"},media:{columns:2,field:"size",dir:"asc"}}));
+  const {getPrefs,setPrefs}=await import("./view-prefs");
+  const get=Storage.prototype.getItem;
+  const spy=vi.spyOn(Storage.prototype,"getItem").mockImplementationOnce(()=>{throw new Error("unavailable");});
+  const writes=vi.spyOn(Storage.prototype,"setItem");
+  try{
+    setPrefs("folders",{dir:"desc"});
+    expect(writes).not.toHaveBeenCalled();
+    expect(JSON.parse(get.call(localStorage,key)!).folders.dir).toBe("asc");
+    expect(getPrefs("folders").columns).toBe(4);
+    setPrefs("folders",{dir:"desc"});
+    expect(getPrefs("folders")).toEqual({columns:4,field:"name",dir:"desc"});
+    expect(getPrefs("media")).toEqual({columns:2,field:"size",dir:"asc"});
+  }finally{spy.mockRestore();writes.mockRestore();}
+});

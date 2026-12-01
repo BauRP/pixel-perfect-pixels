@@ -8,6 +8,7 @@
 // every subscriber re-renders instantly through useSyncExternalStore.
 
 import { useSyncExternalStore } from "react";
+import { notifyStoreListeners } from "./store-notify";
 
 export type Columns = 2 | 3 | 4;
 export type SortField = "created" | "name" | "size" | "modified";
@@ -29,7 +30,7 @@ const DEFAULTS: Record<Scope, ViewPrefs> = {
 };
 
 let listeners: (() => void)[] = [];
-const emit = () => listeners.forEach((l) => l());
+const emit = () => notifyStoreListeners(listeners);
 
 // Cached snapshot — useSyncExternalStore requires a stable object identity
 // between renders, otherwise React loops forever re-reading the store.
@@ -55,12 +56,13 @@ export function sanitizeViewPrefs(scope: Scope, raw: unknown): ViewPrefs {
   return { columns, field, dir };
 }
 
-function load(): Record<Scope, ViewPrefs> {
-  if (loaded || typeof window === "undefined") return cache;
+function load(force = false): Record<Scope, ViewPrefs> {
+  if ((!force && loaded) || typeof window === "undefined") return cache;
   let raw: string | null;
   try { raw = localStorage.getItem(KEY); }
-  catch { return cache; }
+  catch { loaded = false; return cache; }
   loaded = true;
+  const previous = cache;
   try {
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
@@ -74,11 +76,16 @@ function load(): Record<Scope, ViewPrefs> {
   } catch {
     cache = { ...DEFAULTS };
   }
+  cache = {
+    folders: samePrefs(previous.folders, cache.folders) ? previous.folders : cache.folders,
+    media: samePrefs(previous.media, cache.media) ? previous.media : cache.media,
+  };
   return cache;
 }
 
 function save(next: Record<Scope, ViewPrefs>) {
-  const previous = load();
+  // Do not reread here: the patch and the write must use the same base.
+  const previous = cache;
   // Never overwrite unknown saved settings after a transient read failure.
   if (typeof window !== "undefined" && !loaded) return;
   // Repeatedly choosing the same layout should not write to localStorage
@@ -94,7 +101,10 @@ function save(next: Record<Scope, ViewPrefs>) {
       return;
     }
   }
-  cache = next;
+  cache = {
+    folders: samePrefs(previous.folders, next.folders) ? previous.folders : next.folders,
+    media: samePrefs(previous.media, next.media) ? previous.media : next.media,
+  };
   emit();
 }
 
@@ -103,7 +113,11 @@ export function getPrefs(scope: Scope): ViewPrefs {
 }
 
 export function setPrefs(scope: Scope, patch: Partial<ViewPrefs>) {
-  const cur = load();
+  // A different window may have written while no listener was mounted.
+  // Merge against the latest durable value; an unavailable read cannot
+  // authorize replacing either scope with a cached/default value.
+  const cur = refreshPrefs();
+  if (typeof window !== "undefined" && !loaded) return;
   save({ ...cur, [scope]: sanitizeViewPrefs(scope, { ...cur[scope], ...patch }) });
 }
 
@@ -114,20 +128,18 @@ function samePrefs(a: ViewPrefs, b: ViewPrefs): boolean {
   return a.columns === b.columns && a.field === b.field && a.dir === b.dir;
 }
 
+function refreshPrefs(): Record<Scope, ViewPrefs> {
+  const previous = cache;
+  const current = load(true);
+  if (previous.folders !== current.folders || previous.media !== current.media) emit();
+  return current;
+}
 function onPrefsStorage(event: StorageEvent) {
   if (event.key !== null && event.key !== KEY) return;
-  const previous = load();
-  loaded = false;
-  const current = load();
-  const foldersChanged = !samePrefs(previous.folders, current.folders);
-  const mediaChanged = !samePrefs(previous.media, current.media);
-  // Preserve the untouched scope's identity, including equivalent external
-  // writes, while allowing an actual storage reset to restore defaults.
-  cache = {
-    folders: foldersChanged ? current.folders : previous.folders,
-    media: mediaChanged ? current.media : previous.media,
-  };
-  if (foldersChanged || mediaChanged) emit();
+  refreshPrefs();
+}
+function onPrefsFocus() {
+  if (!loaded) refreshPrefs();
 }
 
 function subscribe(cb: () => void) {
@@ -135,11 +147,13 @@ function subscribe(cb: () => void) {
   listeners.push(cb);
   if (first && typeof window !== "undefined") {
     window.addEventListener("storage", onPrefsStorage);
+    window.addEventListener("focus", onPrefsFocus);
   }
   return () => {
     listeners = listeners.filter((x) => x !== cb);
     if (listeners.length === 0 && typeof window !== "undefined") {
       window.removeEventListener("storage", onPrefsStorage);
+      window.removeEventListener("focus", onPrefsFocus);
     }
   };
 }

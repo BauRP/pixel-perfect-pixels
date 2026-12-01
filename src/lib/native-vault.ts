@@ -264,7 +264,8 @@ export async function shareNativeAlbum(
   // Fail before crossing the bridge when even one requested URI is not
   // an exact typed public image/video row. The native checks remain mandatory.
   if (!uris.every(uri => typeof uri === "string" &&
-      (mediaUriForSharing(uri,"image") === uri || mediaUriForSharing(uri,"video") === uri))) return false;
+      ((mime !== "video/*" && mediaUriForSharing(uri,"image") === uri) ||
+       (mime !== "image/*" && mediaUriForSharing(uri,"video") === uri)))) return false;
   const uniqueUris = [...new Set(uris)];
   nativeShareInFlight = true;
   try {

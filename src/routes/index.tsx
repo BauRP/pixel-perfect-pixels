@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ViewOptionsMenu } from "@/components/ViewOptionsMenu";
 import { useViewPrefs, sortRows } from "@/lib/view-prefs";
 import { resolveAdaptiveGridColumns } from "@/lib/adaptive-grid-columns";
-import { measureAlbumForSort } from "@/lib/album-sort-metrics";
+import { measurePublishedAlbumForSort } from "@/lib/album-sort-metrics";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -91,7 +91,7 @@ function GalleryIndex() {
     const rows = filteredAlbums.map((a) => ({
       album: a,
       name: a.name,
-      ...measureAlbumForSort(a.items),
+      ...measurePublishedAlbumForSort(a.items),
     }));
     return sortRows(rows, prefs.field, prefs.dir).map((r) => r.album);
   }, [filteredAlbums, prefs.field, prefs.dir]);

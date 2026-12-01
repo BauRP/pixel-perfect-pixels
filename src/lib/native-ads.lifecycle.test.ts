@@ -776,3 +776,29 @@ it("retires callbacks from a failed native ad initialization before retrying",as
     await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
   }finally{stop();}
 });
+
+it("recovers after malformed build identity even when old listener removal stalls",async()=>{
+  const removals=vi.fn(()=>new Promise<void>(()=>{}));
+  mock.addListener.mockImplementation(async(name,cb)=>{
+    mock.events.set(name,cb);return {remove:removals};
+  });
+  mock.getBuildInfo.mockResolvedValueOnce({testAds:"false"});
+  const {activateNativeAdSlot,getNativeAdState,isTestAdsBuild}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(removals).toHaveBeenCalledTimes(5));
+    expect(getNativeAdState()).toBe("CONSENT_PENDING");
+    expect(isTestAdsBuild()).toBe(false);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    const obsolete=mock.events.get("consentUpdated")!;
+    await Promise.resolve();await Promise.resolve();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    expect(mock.getBuildInfo).toHaveBeenCalledTimes(2);
+    expect(isTestAdsBuild()).toBe(true);
+    obsolete({required:false,resolved:true,canRequestAds:true});
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+  }finally{stop();}
+});
