@@ -21,26 +21,30 @@ type ThumbEntry = { url: string; owned: boolean; sourceKey?: string };
 const cache = new Map<string, ThumbEntry>();
 type PendingThumb = { sourceKey: string; promise: Promise<string> };
 const inFlight = new Map<string, PendingThumb>();
-const MAX_ACTIVE_VIDEO_DECODERS = 2;
-let activeVideoDecoders = 0;
-const queuedVideoDecoders: Array<() => void> = [];
-
-export async function withVideoDecoder<T>(work: () => Promise<T>): Promise<T> {
-  if (activeVideoDecoders >= MAX_ACTIVE_VIDEO_DECODERS) {
-    await new Promise<void>((resume) => queuedVideoDecoders.push(resume));
-  } else {
-    activeVideoDecoders++;
-  }
-  try {
-    return await work();
-  } finally {
-    // Transfer the reserved permit directly to the oldest waiter. Do not
-    // expose a free slot before its Promise continuation resumes.
-    const next = queuedVideoDecoders.shift();
-    if (next) next();
-    else activeVideoDecoders--;
-  }
+function createDecoderLimiter(limit: number) {
+  let active = 0;
+  const queued: Array<() => void> = [];
+  return async function withDecoder<T>(work: () => Promise<T>): Promise<T> {
+    if (active >= limit) {
+      await new Promise<void>((resume) => queued.push(resume));
+    } else {
+      active++;
+    }
+    try {
+      return await work();
+    } finally {
+      // Transfer the reserved permit directly to the oldest waiter.
+      const next = queued.shift();
+      if (next) next();
+      else active--;
+    }
+  };
 }
+
+export const withVideoDecoder = createDecoderLimiter(2);
+// Full-resolution image bitmaps are also expensive on old WebViews.
+// Bound their simultaneous allocation without blocking native video permits.
+export const withImageDecoder = createDecoderLimiter(2);
 
 function releaseEntry(entry: ThumbEntry | undefined) {
   if (entry?.owned && entry.url.startsWith("blob:")) URL.revokeObjectURL(entry.url);
@@ -288,7 +292,10 @@ export function getThumb(item: ScannedItem): Promise<string> {
       }
       const blob = item.kind === "video"
         ? await decodeVideo(() => renderVideoPoster(file))
-        : await renderImage(file);
+        : await withImageDecoder(() => {
+            if (!current()) throw new Error("Thumbnail no longer current");
+            return renderImage(file);
+          });
       return publish(URL.createObjectURL(blob), true);
     } catch {
       // Unsupported/invalid decodes must not overwrite a NEWER source.

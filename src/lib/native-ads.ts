@@ -22,7 +22,7 @@ import { backoffDelay } from "./backoff";
 import { createLatestAsyncDispatcher } from "./native-ad-placement";
 import { waitForNativePlugin } from "./native-ad-bridge-ready";
 import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
-import { createAsyncSnapshotGate } from "./async-snapshot-gate";
+import { createAsyncSnapshotGate, createRevisionReadSlot } from "./async-snapshot-gate";
 import { notifyStoreListeners } from "./store-notify";
 
 export { cssColorToHex } from "./css-color";
@@ -139,7 +139,7 @@ let attempt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
-let statusReadInFlight = false;
+const statusReads = createRevisionReadSlot<string>();
 let statusChecksRemaining = 0;
 const AD_STATUS_CHECK_MS = 15_000;
 let foreground = true;
@@ -234,7 +234,8 @@ function onNetwork(raw: unknown) {
     clearRetry();
     if (requestInFlight) {
       if (statusChecksRemaining === 0) statusChecksRemaining = 4;
-      void reconcileAdStatus().finally(scheduleStatusCheck);
+      void reconcileAdStatus();
+      scheduleStatusCheck();
     } else void requestAd();
   } else if (wasWaiting && !requestInFlight && retryTimer === null) {
     // The native event supersedes an outstanding, possibly stalled read.
@@ -254,7 +255,8 @@ function scheduleStatusCheck() {
   statusTimer = setTimeout(() => {
     statusTimer = null;
     statusChecksRemaining--;
-    void reconcileAdStatus().finally(scheduleStatusCheck);
+    void reconcileAdStatus();
+    scheduleStatusCheck();
   }, AD_STATUS_CHECK_MS);
 }
 
@@ -262,10 +264,11 @@ function scheduleStatusCheck() {
  * any retry; a current SDK load is never restarted just because JS timed out. */
 async function reconcileAdStatus(): Promise<void> {
   if (!started || !canRequestAds || !inForeground() || screenActive === 0 ||
-      statusReadInFlight || (!requestInFlight && state !== "LOADED")) return;
-  statusReadInFlight = true;
+      (!requestInFlight && state !== "LOADED")) return;
   const token = requestFreshness.capture();
   const consentToken = consentFreshness.capture();
+  const lease = statusReads.begin(`${token}:${consentToken}`);
+  if (!lease) return;
   try {
     const snapshot = await NativeAds.getAdStatus();
     if (!requestFreshness.isCurrent(token) || !consentFreshness.isCurrent(consentToken) ||
@@ -282,7 +285,7 @@ async function reconcileAdStatus(): Promise<void> {
       void refreshPendingConsent();
     }
   } catch { /* next bounded check or foreground event can recover */ }
-  finally { statusReadInFlight = false; }
+  finally { statusReads.finish(lease); }
 }
 
 function onAdLoaded() {
@@ -524,19 +527,17 @@ function ensureAppLifecycleListener() {
 }
 
 let pendingConsentRead: number | null = null;
-let pendingNetworkRead = false;
-let pendingNetworkToken: number | null = null;
+const networkReads = createRevisionReadSlot<number>();
 
 function waitingForCurrentNetwork(): boolean {
-  return pendingNetworkRead && pendingNetworkToken !== null &&
-    networkFreshness.isCurrent(pendingNetworkToken);
+  return networkReads.isPending(networkFreshness.capture());
 }
 
 async function refreshVisibleNetwork(): Promise<void> {
-  if (!started || pendingNetworkRead || !inForeground() || screenActive === 0) return;
-  pendingNetworkRead = true;
+  if (!started || !inForeground() || screenActive === 0) return;
   const token = networkFreshness.capture();
-  pendingNetworkToken = token;
+  const lease = networkReads.begin(token);
+  if (!lease) return;
   try {
     const snapshot = await NativeAds.getNetworkState();
     if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
@@ -548,9 +549,7 @@ async function refreshVisibleNetwork(): Promise<void> {
     if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
       onNetwork("unvalidated");
   } finally {
-    pendingNetworkRead = false;
-    pendingNetworkToken = null;
-    if (inForeground() && screenActive > 0 && state !== "LOADED" &&
+    if (networkReads.finish(lease) && inForeground() && screenActive > 0 && state !== "LOADED" &&
         !requestInFlight && retryTimer === null && net === "online")
       void requestAd();
   }
@@ -587,7 +586,8 @@ function resumeVisibleAds() {
   }
   if (started && canRequestAds && (requestInFlight || state === "LOADED")) {
     if (requestInFlight && statusChecksRemaining === 0) statusChecksRemaining = 4;
-    void reconcileAdStatus().finally(scheduleStatusCheck);
+    void reconcileAdStatus();
+    scheduleStatusCheck();
   }
   notifyStoreListeners(resumeListeners);
   if (state !== "LOADED" && !requestInFlight && retryTimer === null) {
@@ -624,7 +624,10 @@ export function activateNativeAdSlot(): () => void {
       else startAdsAfterLayout();
     } else watchGalleryLayout();
   }
+  let released = false;
   return () => {
+    if (released) return;
+    released = true;
     screenActive = Math.max(0, screenActive - 1);
     if (screenActive === 0) {
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onAdVisibilityChange);

@@ -125,3 +125,43 @@ describe("thumbnail cache ownership and decoder lifetimes", () => {
     expect(revocations).not.toHaveBeenCalledWith("blob:gallery-owned");
   });
 });
+
+describe("bounded image thumbnail work", () => {
+  it("limits image decodes separately and releases permits even after a failure", async () => {
+    const { withImageDecoder, withVideoDecoder } = await import("./thumbnails");
+    const started: number[] = [];
+    const finish: Array<() => void> = [];
+    const work = (n: number) => withImageDecoder(async () => {
+      started.push(n);
+      await new Promise<void>(resolve => { finish[n] = resolve; });
+      if (n === 1) throw new Error("broken image");
+      return n;
+    });
+    const a = work(1).catch(() => -1), b = work(2), c = work(3);
+    expect(started).toEqual([1, 2]);
+    expect(await withVideoDecoder(async () => 4)).toBe(4);
+    finish[1]!();
+    expect(await a).toBe(-1);
+    await vi.waitFor(() => expect(started).toEqual([1, 2, 3]));
+    finish[2]!(); finish[3]!();
+    expect(await Promise.all([b,c])).toEqual([2,3]);
+  });
+  it("does not allocate a bitmap for a removed image waiting for a permit", async () => {
+    const { withImageDecoder, getThumb, dropThumbnails } = await import("./thumbnails");
+    const release: Array<() => void> = [];
+    const a = withImageDecoder(() => new Promise<void>(resolve => release.push(resolve)));
+    const b = withImageDecoder(() => new Promise<void>(resolve => release.push(resolve)));
+    const bitmap = vi.fn();
+    vi.stubGlobal("createImageBitmap", bitmap);
+    const item = nativeItem("removed-queued-image", "image");
+    item.file = new File(["image"], "image.jpg", {type:"image/jpeg"});
+    const queued = getThumb(item);
+    await Promise.resolve();
+    dropThumbnails([item.id]);
+    release[0]!();
+    expect(await queued).toBe(item.url);
+    expect(bitmap).not.toHaveBeenCalled();
+    release[1]!();
+    await Promise.all([a,b]);
+  });
+});
