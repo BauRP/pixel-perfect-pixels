@@ -591,7 +591,11 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
   }
 }
 
-async function runNativeScan(version: number): Promise<ScanResult> {
+async function runNativeScan(version: number, indexRevision: number): Promise<ScanResult> {
+  const assertCurrent = () => {
+    if (version !== mediaAccessVersion || mediaAccessChanging || indexRevision !== nativeIndexRevision)
+      throw new Error("MediaStore scan superseded");
+  };
   const permission = await ensureMediaPermission(version);
   if (permission === "unavailable") {
     return { status: "unavailable", albums: [], errors: ["media permission bridge unavailable"], roots: [] };
@@ -599,8 +603,11 @@ async function runNativeScan(version: number): Promise<ScanResult> {
   if (permission === "denied") {
     return { status: "permission_denied", albums: [], errors: ["media permission not granted"], roots: [] };
   }
+  assertCurrent();
   const { SecureVault } = await import("./native-vault");
+  assertCurrent();
   const response = await SecureVault.getMediaItems();
+  assertCurrent();
   // Native permission is checked before and after the provider query. An
   // explicit access change can also invalidate this entire JS operation.
   if (version !== mediaAccessVersion || mediaAccessChanging)
@@ -645,14 +652,15 @@ async function runNativeScan(version: number): Promise<ScanResult> {
       url: Capacitor.convertFileSrc(media.uri), nativeMime: media.mime,
       mtime: media.mtime, size: media.size, path, nativeUri: media.uri,
     } });
-  });
+  }, 256, assertCurrent);
+  assertCurrent();
   const nativeSkippedRows = typeof response.skippedRows === "number" &&
     Number.isSafeInteger(response.skippedRows) && response.skippedRows >= 0
       ? response.skippedRows : 0;
   const status = classifyNativeRows(
     response.items.length, invalidRows, entries.length, nativeSkippedRows,
   );
-  return { status, albums: status === "unavailable" ? [] : await groupMediaItemsInBatches(entries),
+  return { status, albums: status === "unavailable" ? [] : await groupMediaItemsInBatches(entries, 256, assertCurrent),
     errors: status === "unavailable" ? ["Android returned only malformed media rows"] : [],
     roots: [{ root: "MediaStore", ok: status !== "unavailable", items: entries.length }] };
 }
@@ -674,7 +682,7 @@ async function scanNative(): Promise<boolean> {
     set({ scanning: true });
     let res: ScanResult;
     try {
-      res = await runNativeScan(version);
+      res = await runNativeScan(version, indexRevision);
     } catch (e) {
       res = { status: "unavailable", albums: [], errors: [errText(e)], roots: [] };
     }

@@ -68,7 +68,7 @@ function load(): Record<Scope, ViewPrefs> {
         folders: sanitizeViewPrefs("folders", obj.folders),
         media: sanitizeViewPrefs("media", obj.media),
       };
-    }
+    } else cache = { ...DEFAULTS };
   } catch {
     cache = { ...DEFAULTS };
   }
@@ -115,8 +115,15 @@ function onPrefsStorage(event: StorageEvent) {
   const previous = load();
   loaded = false;
   const current = load();
-  if (!samePrefs(previous.folders, current.folders) ||
-      !samePrefs(previous.media, current.media)) emit();
+  const foldersChanged = !samePrefs(previous.folders, current.folders);
+  const mediaChanged = !samePrefs(previous.media, current.media);
+  // Preserve the untouched scope's identity, including equivalent external
+  // writes, while allowing an actual storage reset to restore defaults.
+  cache = {
+    folders: foldersChanged ? current.folders : previous.folders,
+    media: mediaChanged ? current.media : previous.media,
+  };
+  if (foldersChanged || mediaChanged) emit();
 }
 
 function subscribe(cb: () => void) {

@@ -484,9 +484,10 @@ async function initializeNativeAds(): Promise<void> {
     if (startRetryTimer !== null) clearTimeout(startRetryTimer);
     startRetryTimer = null;
 
-    try {
-      const { App } = await import("@capacitor/app");
-      const appHandle = await App.addListener("appStateChange", ({ isActive }) => {
+    // The optional lifecycle bridge must not hold the authoritative UMP
+    // snapshot hostage if its registration callback never returns.
+    void import("@capacitor/app").then(({App}) =>
+      App.addListener("appStateChange", ({isActive}) => {
         foreground = isActive;
         if (!isActive) {
           clearStatusTimer();
@@ -495,13 +496,12 @@ async function initializeNativeAds(): Promise<void> {
           return;
         }
         resumeVisibleAds();
-      });
-      handles.push(appHandle);
-    } catch {
-      // AdMob is ready even if the optional app-state listener is unavailable.
-    }
+      }),
+    ).catch(() => {
+      // The document visibility listener and native Activity remain active.
+    });
 
-    // A push received during getConsentStatus or optional listener setup is newer.
+    // A push received during getConsentStatus is newer.
     if (consentFreshness.isCurrent(consentToken)) onConsent(consent);
     if (net !== "online") onNetwork(net);
     else if (state !== "LOADED" && !requestInFlight) void requestAd();

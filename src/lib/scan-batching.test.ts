@@ -31,3 +31,18 @@ describe("nonblocking MediaStore conversion", () => {
     })).rejects.toThrow("invalid record");
   });
 });
+
+it("stops processing a superseded scan at the next yield instead of converting its remaining rows", async () => {
+  vi.useFakeTimers();
+  const visited:number[] = [];
+  let valid=true;
+  const work=processInBatches([0,1,2,3,4,5], id=>visited.push(id),2,()=>{
+    if(!valid) throw new Error("obsolete");
+  });
+  const rejected=expect(work).rejects.toThrow("obsolete");
+  expect(visited).toEqual([0,1]);
+  valid=false;
+  await vi.runAllTimersAsync();
+  await rejected;
+  expect(visited).toEqual([0,1]);
+});

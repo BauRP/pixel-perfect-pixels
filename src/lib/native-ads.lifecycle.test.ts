@@ -501,3 +501,15 @@ it("does not start a new ad on a failed foreground connectivity snapshot", async
     expect(getNativeAdState()).toBe("LOADED");
   } finally {stop();}
 });
+
+it("completes authoritative consent initialization despite a stalled optional App listener", async () => {
+  mock.appListener.mockImplementationOnce(()=>new Promise(()=>{}));
+  mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try {
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+  } finally {stop();}
+});

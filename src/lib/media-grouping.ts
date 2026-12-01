@@ -44,13 +44,17 @@ export function groupMediaItems(entries: readonly MediaEntry[]): ScannedAlbum[] 
 /** Yield while sorting a huge single folder; sorting only between folders
  * was not enough for a 100,000-photo camera roll. This stable merge retains
  * each original ScannedItem object and newest-first ordering. */
-async function sortLargeAlbumItems(items: ScannedItem[]): Promise<void> {
+async function sortLargeAlbumItems(items: ScannedItem[], assertCurrent: () => void): Promise<void> {
+  assertCurrent();
   const batchSize = 8192;
   if (items.length <= batchSize) {
     items.sort((a, b) => b.mtime - a.mtime);
     return;
   }
-  const yieldToUi = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+  const yieldToUi = async () => {
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    assertCurrent();
+  };
   for (let i = 0; i < items.length; i += batchSize) {
     const chunk = items.slice(i, i + batchSize).sort((a, b) => b.mtime - a.mtime);
     for (let j = 0; j < chunk.length; j++) items[i + j] = chunk[j];
@@ -91,14 +95,16 @@ async function sortLargeAlbumItems(items: ScannedItem[]): Promise<void> {
 export async function groupMediaItemsInBatches(
   entries: readonly MediaEntry[],
   batchSize = 256,
+  assertCurrent: () => void = () => {},
 ): Promise<ScannedAlbum[]> {
   const groups: AlbumMap = new Map();
-  await processInBatches(entries, entry => addMedia(groups, entry), batchSize);
+  await processInBatches(entries, entry => addMedia(groups, entry), batchSize, assertCurrent);
   const result: ScannedAlbum[] = [];
   // Sort the contents of every folder without monopolizing the WebView
   // when most of the library lives inside one giant Camera folder.
   for (const [name, items] of groups) {
-    await sortLargeAlbumItems(items);
+    await sortLargeAlbumItems(items, assertCurrent);
+    assertCurrent();
     result.push({
       id: encodeURIComponent(name),
       name: name.split("/").pop() || "Root",
