@@ -387,14 +387,11 @@ function FolderView() {
       toast.error(t("share_failed"));
       return;
     }
-    let file: File;
-    try { file = await materializeFile(item); }
-    catch { toast.info(t("share_failed")); return; }
+    // Use the same exception-safe browser chooser as album sharing. With an
+    // already available File this keeps the browser's original click activation.
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-    if (nav.canShare && nav.canShare({ files: [file] })) {
-      try { await nav.share({ files: [file], title: item.name }); return; } catch { return; }
-    }
-    toast.info(t("share_failed"));
+    const result = await shareWebAlbum([item], nav, item.name, materializeFile, { requireAll: true });
+    if (result === "unsupported") toast.info(t("share_failed"));
   };
 
   return (

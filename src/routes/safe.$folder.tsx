@@ -30,7 +30,7 @@ import { toast } from "sonner";
 import { useDeviceScan, materializeFile, deviceScan, type ScannedItem } from "@/lib/device-scan";
 import { photoFlags } from "@/lib/photo-flags";
 import { partitionDeletableMedia } from "@/lib/media-delete-protection";
-import { isCompleteMediaForSafeMove } from "@/lib/safe-move-integrity";
+import { isCompleteMediaForSafeMove, currentSecuredNativePaths } from "@/lib/safe-move-integrity";
 import {
   isNative, deleteOriginals, ensurePrivateVaultDir,
   restoreToPublic, shareNative,
@@ -202,17 +202,22 @@ function SafeFolderView() {
       // 2. Only AFTER the encrypted copy is safely written do we delete the
       //    originals from public storage, so the media disappears from the
       //    system gallery and every third-party file manager.
-      const paths = secured
-        .map((it) => it.nativeUri ?? it.path)
-        .filter((p): p is string => Boolean(p));
       let removed = 0;
-      if (isNative() && paths.length > 0) {
+      if (isNative()) {
         requireSafeSession(accessToken);
-        const res = await deleteOriginals(paths);
-        removed = res.deleted.length;
-        deviceScan.removeByPaths(res.deleted);
-        if (res.failed.length > 0) {
-          toast.warning(safeOriginalsUnconfirmedCopy[lang].replace("{n}", String(res.failed.length)));
+        // Encryption can take seconds or minutes. Revalidate the live gallery
+        // row and protection flag, rather than deleting a stale selection.
+        const paths = currentSecuredNativePaths(
+          secured, deviceScan.authorizedNativeRows(), photoFlags.isProtected,
+        );
+        if (paths.length > 0) {
+          const res = await deleteOriginals(paths);
+          removed = res.deleted.length;
+          deviceScan.removeByPaths(res.deleted);
+        }
+        const unconfirmed = secured.length - removed;
+        if (unconfirmed > 0) {
+          toast.warning(safeOriginalsUnconfirmedCopy[lang].replace("{n}", String(unconfirmed)));
         }
         // A cancelled or unconfirmed system receipt can also reflect a
         // permission change. Refresh the public index without dropping the

@@ -814,6 +814,13 @@ export const deviceScan = {
     if (!handled) await scanWithInput();
   },
   getAlbum(id: string) { return state.albums.find((a) => a.id === id); },
+  /** Current authorized native rows for the final Safe-move deletion check.
+   * No stale index may authorize deletion after a failed scan or reselect. */
+  *authorizedNativeRows(): IterableIterator<ScannedItem> {
+    if (!Capacitor.isNativePlatform() || mediaAccessChanging || state.nativeScanUnavailable ||
+        (state.mediaPermission !== "granted" && state.mediaPermission !== "partial")) return;
+    for (const album of state.albums) yield* album.items;
+  },
   /**
    * Drop items whose underlying file has been permanently removed from
    * public storage (e.g. after a secure move into the Safe). Matching is

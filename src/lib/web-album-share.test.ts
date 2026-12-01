@@ -104,3 +104,15 @@ describe("share only the complete browser selection", () => {
     expect(share).not.toHaveBeenCalled();
   });
 });
+
+it("supports a single-file browser chooser without optional canShare and catches a throwing capability probe", async () => {
+  const file=new File(["a"],"a.jpg");
+  const share=vi.fn(async()=>{});
+  const read=vi.fn();
+  expect(await shareWebAlbum([item(file.name,file)],{share},"Photo",read,{requireAll:true})).toBe("shared");
+  expect(share).toHaveBeenCalledWith({files:[file],title:"Photo"});
+  share.mockClear();
+  expect(await shareWebAlbum([item(file.name,file)],{share,canShare:()=>{throw new Error("blocked");}},"Photo",read,{requireAll:true})).toBe("unsupported");
+  expect(share).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+});

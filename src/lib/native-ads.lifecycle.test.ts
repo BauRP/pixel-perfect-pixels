@@ -484,3 +484,20 @@ describe("malformed native consent receipts", () => {
     } finally {stop();}
   });
 });
+
+it("does not start a new ad on a failed foreground connectivity snapshot", async () => {
+  const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+  const stop = activateNativeAdSlot();
+  try {
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.getNetworkState.mockRejectedValueOnce(new Error("bridge unavailable"));
+    mock.events.get("appStateChange")!({isActive:true});
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("WAITING_FOR_NETWORK"));
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    mock.events.get("networkChanged")!({status:"online"});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+  } finally {stop();}
+});

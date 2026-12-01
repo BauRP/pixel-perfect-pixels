@@ -538,7 +538,11 @@ async function refreshVisibleNetwork(): Promise<void> {
     if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
       onNetwork(snapshot?.status);
   } catch {
-    // Keep the last observed state; next network/lifecycle event can recover.
+    // A failed foreground read is not proof that the previously online
+    // connection still exists. Wait for an authoritative event or next
+    // lifecycle snapshot rather than immediately starting an ad on stale data.
+    if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
+      onNetwork("unvalidated");
   } finally {
     pendingNetworkRead = false;
     pendingNetworkToken = null;
