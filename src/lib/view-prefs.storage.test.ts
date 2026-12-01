@@ -24,3 +24,24 @@ describe("external view preference changes",()=>{
     }finally{hook.unmount();}
   });
 });
+
+it("preserves saved view settings on a failed storage read and recovers on the next event",async()=>{
+  const {useViewPrefs,setPrefs,getPrefs}=await import("./view-prefs");
+  const hook=renderHook(()=>useViewPrefs("folders"));
+  act(()=>setPrefs("folders",{columns:4}));
+  const saved=hook.result.current[0];
+  const originalGet=Storage.prototype.getItem;
+  const spy=vi.spyOn(Storage.prototype,"getItem").mockImplementation(function(this:Storage,k:string){
+    if(k===key) throw new Error("storage temporarily unavailable");
+    return originalGet.call(this,k);
+  });
+  try{
+    act(()=>window.dispatchEvent(new StorageEvent("storage",{key})));
+    expect(hook.result.current[0]).toBe(saved);
+    act(()=>setPrefs("folders",{columns:3}));
+    expect(getPrefs("folders")).toBe(saved);
+    spy.mockRestore();
+    act(()=>window.dispatchEvent(new StorageEvent("storage",{key})));
+    expect(getPrefs("folders").columns).toBe(4);
+  }finally{spy.mockRestore();hook.unmount();}
+});

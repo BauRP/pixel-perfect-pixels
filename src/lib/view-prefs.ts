@@ -57,9 +57,11 @@ export function sanitizeViewPrefs(scope: Scope, raw: unknown): ViewPrefs {
 
 function load(): Record<Scope, ViewPrefs> {
   if (loaded || typeof window === "undefined") return cache;
+  let raw: string | null;
+  try { raw = localStorage.getItem(KEY); }
+  catch { return cache; }
   loaded = true;
   try {
-    const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
       const obj = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
@@ -77,6 +79,8 @@ function load(): Record<Scope, ViewPrefs> {
 
 function save(next: Record<Scope, ViewPrefs>) {
   const previous = load();
+  // Never overwrite unknown saved settings after a transient read failure.
+  if (typeof window !== "undefined" && !loaded) return;
   // Repeatedly choosing the same layout should not write to localStorage
   // or notify every gallery tile again.
   if (samePrefs(previous.folders, next.folders) &&

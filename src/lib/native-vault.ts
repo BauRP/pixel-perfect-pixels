@@ -14,6 +14,7 @@
 
 import { registerPlugin, Capacitor } from "@capacitor/core";
 import { isPublishedMediaDestination } from "./public-restore-policy";
+import { mediaUriForSharing } from "./media-share-uri";
 export { isPublishedMediaDestination } from "./public-restore-policy";
 
 export type MediaPermissionState = "granted" | "partial" | "denied" | "prompt";
@@ -257,9 +258,14 @@ export async function shareNativeAlbum(
   // Match the Java bridge cap before serializing a huge album into a
   // Capacitor call. Never silently share only a subset of the user's album.
   if (!isNative() || uris.length === 0 || uris.length > 1000 || nativeShareInFlight) return false;
+  // Fail before crossing the bridge when even one requested URI is not
+  // an exact typed public image/video row. The native checks remain mandatory.
+  if (!uris.every(uri => typeof uri === "string" &&
+      (mediaUriForSharing(uri,"image") === uri || mediaUriForSharing(uri,"video") === uri))) return false;
+  const uniqueUris = [...new Set(uris)];
   nativeShareInFlight = true;
   try {
-    const result = await SecureVault.shareMediaUris({ uris, title, mime });
+    const result = await SecureVault.shareMediaUris({ uris: uniqueUris, title, mime });
     // A missing or malformed bridge reply is not a successful share.
     return result?.success === true;
   } catch { return false; }

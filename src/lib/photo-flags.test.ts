@@ -157,3 +157,47 @@ it("persists unusual browser file IDs without treating them as object prototypes
   expect(restored.isProtected("__proto__")).toBe(false);
   expect(restored.isProtected("constructor")).toBe(true);
 });
+
+it("blocks destructive actions and preserves flags when protection storage is temporarily unreadable", async () => {
+  const {photoFlags,usePhotoFlags}=await import("./photo-flags");
+  photoFlags.setProtected("saved",true);
+  photoFlags.setName("saved","Saved.jpg");
+  const hook=renderHook(()=>usePhotoFlags());
+  const original=hook.result.current;
+  const originalGet=Storage.prototype.getItem;
+  const spy=vi.spyOn(Storage.prototype,"getItem").mockImplementation(function(this:Storage,key:string){
+    if(key==="vault.photo.protected.v1") throw new Error("storage unavailable");
+    return originalGet.call(this,key);
+  });
+  try {
+    act(()=>window.dispatchEvent(new StorageEvent("storage",{key:"vault.photo.protected.v1"})));
+    expect(hook.result.current).toBe(original);
+    expect(photoFlags.isProtected("saved")).toBe(true);
+    expect(photoFlags.isProtected("unknown")).toBe(true);
+    expect(()=>photoFlags.setProtected("saved",false)).toThrow("storage unavailable");
+    expect(()=>photoFlags.setProtectedMany(["saved"],false)).toThrow("storage unavailable");
+    expect(photoFlags.getName("saved")).toBe("Saved.jpg");
+    spy.mockRestore();
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(photoFlags.isProtected("saved")).toBe(true);
+    expect(photoFlags.isProtected("unknown")).toBe(false);
+    expect(hook.result.current.names).toBe(original.names);
+  } finally {spy.mockRestore();hook.unmount();}
+});
+
+it("refuses to overwrite name overrides after a transient read failure", async()=>{
+  localStorage.setItem("vault.photo.names.v1",'{"saved":"Saved.jpg"}');
+  const originalGet=Storage.prototype.getItem;
+  const spy=vi.spyOn(Storage.prototype,"getItem").mockImplementation(function(this:Storage,key:string){
+    if(key==="vault.photo.names.v1") throw new Error("storage unavailable");
+    return originalGet.call(this,key);
+  });
+  const {photoFlags}=await import("./photo-flags");
+  try {
+    expect(()=>photoFlags.setName("new","New.jpg")).toThrow("storage unavailable");
+    spy.mockRestore();
+    photoFlags.setName("new","New.jpg");
+    expect(photoFlags.getName("saved")).toBe("Saved.jpg");
+    expect(photoFlags.getName("new")).toBe("New.jpg");
+  } finally {spy.mockRestore();}
+});

@@ -100,3 +100,19 @@ describe("single-file and album chooser exclusion", () => {
     expect(await shareNative({path})).toBe(true);
   });
 });
+
+it("rejects a mixed invalid album before opening any native chooser",async()=>{
+  const {shareNativeAlbum}=await import("./native-vault");
+  const photo="content://media/external/images/media/1";
+  for(const invalid of ["content://private.app/images/media/2","content://media/external/file/2",photo+"?extra=1",photo+"\n"])
+    expect(await shareNativeAlbum([photo,invalid],"Album")).toBe(false);
+  expect(mock.shareMediaUris).not.toHaveBeenCalled();
+});
+
+it("shares each selected public URI once in the original selection order",async()=>{
+  const {shareNativeAlbum}=await import("./native-vault");
+  const a="content://media/external/images/media/1",b="content://media/external_primary/video/media/2";
+  mock.shareMediaUris.mockResolvedValue({success:true});
+  expect(await shareNativeAlbum([b,a,b],"Album")).toBe(true);
+  expect(mock.shareMediaUris).toHaveBeenCalledWith({uris:[b,a],title:"Album",mime:"*/*"});
+});

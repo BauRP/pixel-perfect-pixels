@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { persistentPhotoFlagKey } from "./photo-flag-key";
+import { notifyStoreListeners } from "./store-notify";
 
 // Per-item local flags: protection-from-deletion and rename overrides.
 // Persisted flags have one stable snapshot for React's useSyncExternalStore:
@@ -13,14 +14,19 @@ type PhotoFlagsSnapshot = { prot: ProtectedSet; names: NameMap };
 
 const SERVER_SNAPSHOT: PhotoFlagsSnapshot = { prot: {}, names: {} };
 let cached: PhotoFlagsSnapshot | null = null;
+let protectionReadable = true;
+let namesReadable = true;
 const listeners = new Set<() => void>();
 
 function readEntries<T extends true | string>(
   key: string, valid: (v: unknown) => v is T,
-): Record<string, T> {
+): Record<string, T> | null {
   if (typeof window === "undefined") return {};
+  let stored: string | null;
+  try { stored = localStorage.getItem(key); }
+  catch { return null; }
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(key) || "{}");
+    const raw: unknown = JSON.parse(stored || "{}");
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
     // Do not trust prototype properties or malformed legacy data.
     const result: Record<string, T> = Object.create(null);
@@ -41,27 +47,55 @@ function readEntries<T extends true | string>(
   }
 }
 
-function readProt(): ProtectedSet {
+function readProt(): ProtectedSet | null {
   return readEntries(PROT_KEY, (v): v is true => v === true);
 }
 
-function readNames(): NameMap {
+function readNames(): NameMap | null {
   return readEntries(NAME_KEY, (v): v is string => typeof v === "string");
 }
 
 export function getPhotoFlagsSnapshot(): PhotoFlagsSnapshot {
-  if (cached === null) cached = { prot: readProt(), names: readNames() };
+  if (cached === null) {
+    const prot = readProt(), names = readNames();
+    protectionReadable = prot !== null;
+    namesReadable = names !== null;
+    cached = { prot: prot ?? {}, names: names ?? {} };
+  }
   return cached;
 }
 
-function emit() {
-  for (const listener of [...listeners]) listener();
+function emit() { notifyStoreListeners(listeners); }
+
+/** A temporary storage access failure is not an instruction to remove
+ * protection or overwrite existing names. Retain the last durable maps. */
+function refreshFlags(key: string | null) {
+  const previous = getPhotoFlagsSnapshot();
+  let prot = previous.prot, names = previous.names;
+  if (key === null || key === PROT_KEY) {
+    const value = readProt();
+    protectionReadable = value !== null;
+    if (value !== null) prot = value;
+  }
+  if (key === null || key === NAME_KEY) {
+    const value = readNames();
+    namesReadable = value !== null;
+    if (value !== null) names = value;
+  }
+  if (prot !== previous.prot || names !== previous.names) {
+    cached = { prot, names };
+    emit();
+  }
 }
 
 function updatedByAnotherTab(event: StorageEvent) {
   if (event.key !== null && event.key !== PROT_KEY && event.key !== NAME_KEY) return;
-  cached = null;
-  emit();
+  refreshFlags(event.key);
+}
+
+function recoverUnavailableFlags() {
+  if (!protectionReadable) refreshFlags(PROT_KEY);
+  if (!namesReadable) refreshFlags(NAME_KEY);
 }
 
 function subscribe(listener: () => void) {
@@ -69,11 +103,13 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   if (first && typeof window !== "undefined") {
     window.addEventListener("storage", updatedByAnotherTab);
+    window.addEventListener("focus", recoverUnavailableFlags);
   }
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0 && typeof window !== "undefined") {
       window.removeEventListener("storage", updatedByAnotherTab);
+      window.removeEventListener("focus", recoverUnavailableFlags);
     }
   };
 }
@@ -105,10 +141,16 @@ function writeNames(v: NameMap) {
 
 export const photoFlags = {
   isProtected(id: string): boolean {
-    return Object.prototype.hasOwnProperty.call(getPhotoFlagsSnapshot().prot,
+    const snapshot = getPhotoFlagsSnapshot();
+    // A blocked read cannot authorize irreversible deletion. All destructive
+    // callers already consult this method immediately before their request.
+    return !protectionReadable || Object.prototype.hasOwnProperty.call(snapshot.prot,
       persistentPhotoFlagKey(id));
   },
   setProtected(id: string, v: boolean): void {
+    getPhotoFlagsSnapshot();
+    if (!protectionReadable) refreshFlags(PROT_KEY);
+    if (!protectionReadable) throw new Error("Photo protection storage unavailable");
     const m: ProtectedSet = Object.assign(Object.create(null), getPhotoFlagsSnapshot().prot);
     const stable = clearOldPhotoFlagKeys(m, id);
     if (v) m[stable] = true;
@@ -121,6 +163,9 @@ export const photoFlags = {
   setProtectedMany(ids: readonly string[], enabled: boolean): void {
     const stableIds = new Set(ids.map(persistentPhotoFlagKey));
     if (stableIds.size === 0) return;
+    getPhotoFlagsSnapshot();
+    if (!protectionReadable) refreshFlags(PROT_KEY);
+    if (!protectionReadable) throw new Error("Photo protection storage unavailable");
     const next: ProtectedSet = Object.assign(Object.create(null), getPhotoFlagsSnapshot().prot);
     for (const current of Object.keys(next)) {
       if (stableIds.has(persistentPhotoFlagKey(current))) delete next[current];
@@ -136,6 +181,9 @@ export const photoFlags = {
     return Object.prototype.hasOwnProperty.call(m, stable) ? m[stable] : null;
   },
   setName(id: string, name: string): void {
+    getPhotoFlagsSnapshot();
+    if (!namesReadable) refreshFlags(NAME_KEY);
+    if (!namesReadable) throw new Error("Photo name storage unavailable");
     const m: NameMap = Object.assign(Object.create(null), getPhotoFlagsSnapshot().names);
     const stable = clearOldPhotoFlagKeys(m, id);
     m[stable] = name;
