@@ -31,9 +31,10 @@ import { useDeviceScan, materializeFile, deviceScan, type ScannedItem } from "@/
 import { photoFlags } from "@/lib/photo-flags";
 import { partitionDeletableMedia } from "@/lib/media-delete-protection";
 import { isCompleteMediaForSafeMove, currentSecuredNativePaths } from "@/lib/safe-move-integrity";
+import { safeImportHasSpace } from "@/lib/safe-import-space";
 import {
   isNative, deleteOriginals, ensurePrivateVaultDir,
-  restoreToPublic, shareNative,
+  restoreToPublic, shareNative, getNativeStorageFreeBytes,
 } from "@/lib/native-vault";
 import { ConfirmSheet } from "./gallery.$folder";
 import {
@@ -178,7 +179,15 @@ function SafeFolderView() {
         requireSafeSession(accessToken);
         try {
           // Re-read native media rather than moving a cached preview of an older file.
-          const file = await materializeFile(it, { fresh: true });
+          if (isNative()) {
+            const free = await getNativeStorageFreeBytes();
+            requireSafeSession(accessToken);
+            if (!safeImportHasSpace(free, [it.size]))
+              throw new Error("Not enough device storage to safely import into Safe");
+          }
+          const file = await materializeFile(it, {
+            fresh: true, assertCurrent: () => requireSafeSession(accessToken),
+          });
           requireSafeSession(accessToken);
           if (!isCompleteMediaForSafeMove(it.size, file.size)) {
             throw new Error("Selected media could not be read completely");

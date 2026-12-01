@@ -183,3 +183,24 @@ describe("complete source bytes for a fresh Safe move", () => {
     await expect(materializeFile(media,{fresh:true})).resolves.toHaveProperty("size",4);
   });
 });
+
+it("rejects a fresh read completed after the Safe locks, without filling the preview cache",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const media=item(4);
+  let resolve!: (value:{data:string})=>void;
+  native.readFile.mockImplementationOnce(()=>new Promise(r=>{resolve=r;}));
+  let active=true;
+  const guard=()=>{if(!active)throw new Error("Vault locked");};
+  const task=materializeFile(media,{fresh:true,assertCurrent:guard});
+  active=false;
+  resolve({data:"AQIDBA=="});
+  await expect(task).rejects.toThrow("Vault locked");
+  expect(media.file).toBeNull();
+  expect(await materializeFile(media)).toHaveProperty("size",4);
+});
+
+it("does not start native source reading for a cancelled Safe session",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  await expect(materializeFile(item(4),{fresh:true,assertCurrent:()=>{throw new Error("Vault locked");}})).rejects.toThrow("Vault locked");
+  expect(native.readFile).not.toHaveBeenCalled();
+});

@@ -318,7 +318,7 @@ export const vault = {
         assertCurrent();
         if (!Number.isSafeInteger(f.size) || f.size < 0 || buf.byteLength !== f.size)
           throw new Error("Selected file could not be read completely");
-        const { iv, cipher } = await encryptBytes(buf, importKey);
+        const { iv, cipher } = await encryptBytes(buf, importKey, assertCurrent);
         assertCurrent();
         const id = createSecureId();
         let blobPath: string | undefined;
@@ -415,12 +415,16 @@ export const vault = {
       folder.files.some(entry => entry.id === file.id && entry.iv === file.iv &&
         entry.cipher === file.cipher && entry.blobPath === file.blobPath &&
         entry.type === file.type && entry.size === file.size));
-    if (!stillIndexed()) throw new Error("Safe file no longer exists");
+    const assertCurrent = () => {
+      if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||
+          !state.unlocked) throw new Error("Vault was locked during preview");
+      if (!stillIndexed()) throw new Error("Safe file no longer exists");
+    };
+    assertCurrent();
     const cipher = file.blobPath ? await readBlob(file.blobPath) : file.cipher;
+    assertCurrent();
     if (!cipher) throw new Error("Encrypted data missing");
-    if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||
-        !state.unlocked) throw new Error("Vault was locked during preview");
-    const plain = await decryptBytes(file.iv, cipher, key);
+    const plain = await decryptBytes(file.iv, cipher, key, assertCurrent);
     // A PIN lock while a slow video decrypt is in progress must not deliver
     // decrypted media to a screen that is no longer authorized to show it.
     if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||

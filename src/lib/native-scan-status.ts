@@ -10,6 +10,10 @@ export function classifyNativeRows(
   // Native Java may drop invalid Cursor rows before serializing the JS
   // array. Never mistake that truncated result for a truly empty library.
   if (nativeSkippedRows > 0) return "unavailable";
-  if (totalRows > 0 && invalidRows === totalRows) return "unavailable";
+  // Even one unrecognized provider row may be a real photo. If no valid
+  // media survived, unsupported rows do not prove that the library is empty.
+  if (!Number.isSafeInteger(totalRows) || !Number.isSafeInteger(invalidRows) ||
+      totalRows < 0 || invalidRows < 0 || invalidRows > totalRows || invalidRows > 0)
+    return "unavailable";
   return "empty";
 }

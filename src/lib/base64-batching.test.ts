@@ -79,3 +79,15 @@ it("stops decoding on permission invalidation at the next yield", async () => {
   await failure;
   expect(guard).toHaveBeenCalledTimes(3);
 });
+
+it("stops encoding at the next chunk after the Safe session is locked",async()=>{
+  vi.useFakeTimers();
+  let valid=true;
+  const guard=vi.fn(()=>{if(!valid)throw new Error("Vault locked");});
+  const task=encodeBase64InBatches(new Uint8Array(72),12,guard);
+  const failure=expect(task).rejects.toThrow("Vault locked");
+  valid=false;
+  await vi.runAllTimersAsync();
+  await failure;
+  expect(guard).toHaveBeenCalledTimes(3);
+});

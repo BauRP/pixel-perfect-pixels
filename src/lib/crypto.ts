@@ -180,23 +180,31 @@ export async function rewrapWithNewPassword(
 /** Encrypt raw file bytes under the unwrapped file key. Returns {iv, cipher} b64. */
 export async function encryptBytes(
   bytes: ArrayBuffer, key: CryptoKey,
+  assertCurrent: () => void = () => {},
 ): Promise<{ iv: string; cipher: string }> {
+  assertCurrent();
   const iv = random(IV_BYTES);
   const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv: bs(iv) }, key, bytes);
-  return { iv: toB64(iv), cipher: await encodeBase64InBatches(cipher) };
+  assertCurrent();
+  return { iv: toB64(iv), cipher: await encodeBase64InBatches(cipher, 192 * 1024, assertCurrent) };
 }
 
 export async function decryptBytes(
   iv: string, cipher: string, key: CryptoKey,
+  assertCurrent: () => void = () => {},
 ): Promise<ArrayBuffer> {
   // A single atob() on a long video can freeze the WebView while the
   // decrypted Safe preview is loading. Decode with event-loop yields and
   // pass the complete ArrayBuffer directly to native SubtleCrypto.
-  const decoded = await decodeBase64InBatches(cipher);
+  const decoded = await decodeBase64InBatches(cipher, 256 * 1024, assertCurrent);
+  assertCurrent();
   const bytes = decoded.buffer instanceof ArrayBuffer &&
     decoded.byteOffset === 0 && decoded.byteLength === decoded.buffer.byteLength
     ? decoded.buffer : bs(copyAB(decoded));
-  return crypto.subtle.decrypt(
+  const plaintext = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: bs(fromB64(iv)) }, key, bytes,
   );
+  try { assertCurrent(); }
+  catch (error) { new Uint8Array(plaintext).fill(0); throw error; }
+  return plaintext;
 }

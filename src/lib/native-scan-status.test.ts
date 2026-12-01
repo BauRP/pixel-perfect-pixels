@@ -20,11 +20,17 @@ describe("native MediaStore empty-library safety", () => {
   });
   it("retains legitimate empty results when only unsupported valid media is returned", () => {
     expect(classifyNativeRows(2, 0, 0)).toBe("empty");
-    expect(classifyNativeRows(3, 1, 0)).toBe("empty");
+    expect(classifyNativeRows(3, 1, 0)).toBe("unavailable");
   });
 });
 
 it("does not certify an empty library with a malformed native skipped-row count",()=>{
   for(const count of [NaN,-1,Infinity,0.5])
     expect(classifyNativeRows(0,0,0,count)).toBe("unavailable");
+});
+
+it("never certifies an empty result when healthy unsupported rows mask damaged media",()=>{
+  expect(classifyNativeRows(5,1,0)).toBe("unavailable");
+  expect(classifyNativeRows(5,0,0)).toBe("empty");
+  expect(classifyNativeRows(5,1,1)).toBe("success");
 });

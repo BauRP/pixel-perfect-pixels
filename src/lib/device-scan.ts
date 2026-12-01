@@ -153,9 +153,14 @@ function retainNativeFile(item: ScannedItem, file: File) {
   }
 }
 
-export async function materializeFile(item: ScannedItem, options?: { fresh?: boolean }): Promise<File> {
-  if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
+export async function materializeFile(item: ScannedItem, options?: { fresh?: boolean; assertCurrent?: () => void }): Promise<File> {
   const fresh = options?.fresh === true && !!item.nativeUri;
+  // A caller-specific Safe session must never cancel a shared preview read.
+  const assertCurrent = () => {
+    if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
+    if (fresh) options?.assertCurrent?.();
+  };
+  assertCurrent();
   if (item.file && !fresh) {
     const bytes = cachedNativeFiles.get(item);
     if (bytes !== undefined) {
@@ -171,8 +176,8 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   }
   const task = (async (): Promise<File> => {
   const res = await Filesystem.readFile({ path: item.nativeUri });
-  // Reject an obsolete authorization before allocating a decoded copy.
-  if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
+  // Reject obsolete permission or Safe session before allocating a copy.
+  assertCurrent();
   // A single atob() of a large video creates a second, full-size binary
   // string and blocks the WebView JS thread until every byte is copied.
   // Decode in bounded chunks with event-loop turns between them instead.
@@ -183,10 +188,8 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   if (typeof payload !== "string" && !(payload instanceof Blob))
     throw new Error("Invalid Android media data");
   const bytes = typeof payload === "string"
-    ? await decodeBase64InBatches(payload, 256 * 1024, () => {
-        if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
-      }) : payload;
-  if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
+    ? await decodeBase64InBatches(payload, 256 * 1024, assertCurrent) : payload;
+  assertCurrent();
   const mime = mediaMime(item);
   const file = new File([bytes], item.name, { type: mime, lastModified: item.mtime });
   // A destructive Safe move requires a fresh, complete source read. If

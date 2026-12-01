@@ -50,7 +50,9 @@ export async function decodeBase64InBatches(
 export async function encodeBase64InBatches(
   bytes: ArrayBuffer | Uint8Array,
   batchBytes = 192 * 1024,
+  assertCurrent: () => void = () => {},
 ): Promise<string> {
+  assertCurrent();
   const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const size = Number.isFinite(batchBytes)
     ? Math.max(3, Math.floor(batchBytes / 3) * 3)
@@ -58,6 +60,7 @@ export async function encodeBase64InBatches(
   const parts: string[] = [];
   for (let start = 0; start < input.length; start += size) {
     if (start > 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+    assertCurrent();
     const end = Math.min(input.length, start + size);
     let binary = "";
     // Spread at most 8192 values: older WebViews have small argument limits.
@@ -66,5 +69,6 @@ export async function encodeBase64InBatches(
     }
     parts.push(btoa(binary));
   }
+  assertCurrent();
   return parts.join("");
 }
