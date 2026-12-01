@@ -731,7 +731,7 @@ interface ConsentPlugin {
 const Consent = NativeAds as unknown as ConsentPlugin;
 
 let privacyRequired = false;
-let privacyReadInFlight = false;
+let privacyRead: { token: number } | null = null;
 let privacyFormInFlight = false;
 const privacyListeners = new Set<() => void>();
 function setPrivacyRequired(v: boolean) {
@@ -740,16 +740,21 @@ function setPrivacyRequired(v: boolean) {
   privacyRequired = v;
   notifyStoreListeners(privacyListeners);
 }
-function watchPrivacy() {
-  if (privacyReadInFlight || !isNativeAdSupported()) return;
+function watchPrivacy(event?: Event) {
+  if (!isNativeAdSupported()) return;
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-  privacyReadInFlight = true;
   const token = privacyFreshness.capture();
+  // Only a later visible lifecycle event may retire an obsolete read. The
+  // form's own follow-up must not immediately issue a parallel request.
+  if (privacyRead && (!event || privacyRead.token === token)) return;
+  if (event && privacyFormInFlight) return;
+  const read = { token };
+  privacyRead = read;
   void Consent.getPrivacyOptionsStatus().then((r) => {
     if (privacyFreshness.isCurrent(token) && typeof r?.required === "boolean")
       setPrivacyRequired(r.required);
   }).catch(() => { /* retry on focus or next settings visit */ })
-    .finally(() => { privacyReadInFlight = false; });
+    .finally(() => { if (privacyRead === read) privacyRead = null; });
 }
 
 function subscribePrivacy(cb: () => void) {

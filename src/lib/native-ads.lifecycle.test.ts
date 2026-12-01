@@ -701,3 +701,28 @@ it("recovers current creative status while an obsolete request status read is un
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   } finally {stop();}
 });
+
+it("refreshes current privacy settings after a newer form even if an older read stalls",async()=>{
+  let oldFinish!: (r:{required:boolean})=>void;
+  let currentFinish!: (r:{required:boolean})=>void;
+  mock.privacyStatus.mockImplementationOnce(()=>new Promise(resolve=>{oldFinish=resolve;}));
+  mock.privacyForm.mockResolvedValue({required:true,resolved:true,canRequestAds:false});
+  const {usePrivacyOptionsRequired,showPrivacyOptions}=await import("./native-ads");
+  const hook=renderHook(()=>usePrivacyOptionsRequired());
+  try{
+    expect(mock.privacyStatus).toHaveBeenCalledTimes(1);
+    await act(async()=>{expect(await showPrivacyOptions()).toBe(true);});
+    expect(hook.result.current).toBe(true);
+    expect(mock.privacyStatus).toHaveBeenCalledTimes(1);
+    mock.privacyStatus.mockImplementationOnce(()=>new Promise(resolve=>{currentFinish=resolve;}));
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(mock.privacyStatus).toHaveBeenCalledTimes(2);
+    await act(async()=>{oldFinish({required:false});});
+    expect(hook.result.current).toBe(true);
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(mock.privacyStatus).toHaveBeenCalledTimes(2);
+    await act(async()=>{currentFinish({required:false});});
+    expect(hook.result.current).toBe(false);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+  }finally{hook.unmount();}
+});

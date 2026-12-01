@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ check: vi.fn(), request: vi.fn(), items: vi.fn(), read: vi.fn() }));
+const mock = vi.hoisted(() => ({ check: vi.fn(), request: vi.fn(), items: vi.fn(), read: vi.fn(), convert: vi.fn() }));
 vi.mock("@capacitor/core", () => ({
-  Capacitor: { isNativePlatform: () => true, convertFileSrc: (s: string) => s },
+  Capacitor: { isNativePlatform: () => true, convertFileSrc: mock.convert },
   registerPlugin: () => ({
     checkMediaPermission: mock.check, requestMediaPermission: mock.request, getMediaItems: mock.items,
   }),
 }));
 vi.mock("@capacitor/filesystem", () => ({Directory: {}, Filesystem: {readFile:mock.read}}));
 const row = {uri:"content://media/external/file/1", name:"photo.jpg", mime:"image/jpeg", relativePath:"DCIM", size:3, mtime:1};
-beforeEach(() => { vi.resetModules(); vi.resetAllMocks(); mock.items.mockResolvedValue({items:[row]}); });
+beforeEach(() => { vi.resetModules(); vi.resetAllMocks(); mock.items.mockResolvedValue({items:[row]}); mock.convert.mockImplementation((s:string)=>s); });
 describe("native permission changes", () => {
   it("can retry a failed first permission request rather than disabling it forever", async () => {
     mock.check.mockResolvedValue({state:"prompt"});
@@ -286,4 +286,21 @@ it("continues scanning valid photos when a provider returns an unpaired surrogat
   await deviceScan.scan();
   expect(getLastScanResult()?.status).toBe("success");
   expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri)).toEqual([row.uri]);
+});
+
+it("isolates failed media URL conversion and preserves a healthy duplicate",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const other={...row,uri:"content://media/external/file/2",name:"other.jpg"};
+  mock.items.mockResolvedValue({items:[row,row,other]});
+  mock.convert.mockImplementationOnce(()=>{throw new Error("bad provider URI");});
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("success");
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri).sort()).toEqual([row.uri,other.uri].sort());
+  mock.items.mockResolvedValue({items:[row]});
+  mock.convert.mockReturnValueOnce("");
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("unavailable");
+  expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(2);
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
 });

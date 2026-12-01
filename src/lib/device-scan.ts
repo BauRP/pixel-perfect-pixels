@@ -654,13 +654,21 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     const media = normalizeNativeMedia(raw);
     if (!media) { invalidRows++; return; }
     const kind = inferNativeMediaKind(media.mime, media.name);
-    if (!kind || !acceptUri(media.uri)) return;
+    if (!kind) return;
+    // A provider-specific URI conversion failure must not abort every
+    // other photo in the scan. Do not reserve the ID until conversion works.
+    let url: string;
+    try {
+      url = Capacitor.convertFileSrc(media.uri);
+      if (typeof url !== "string" || !url.trim()) throw new Error("Media URL unavailable");
+    } catch { invalidRows++; return; }
+    if (!acceptUri(media.uri)) return;
     const folder = media.relativePath.replace(/^\/+|\/+$/g, "") || "Pictures";
     const path = folder + "/" + media.name;
     entries.push({ path, item: {
       id: media.uri + ":" + media.size + ":" + media.mtime,
       name: media.name, kind, file: null,
-      url: Capacitor.convertFileSrc(media.uri), nativeMime: media.mime,
+      url, nativeMime: media.mime,
       mtime: media.mtime, size: media.size, path, nativeUri: media.uri,
     } });
   }, 256, assertCurrent);

@@ -201,3 +201,21 @@ it("refuses to overwrite name overrides after a transient read failure", async()
     expect(photoFlags.getName("new")).toBe("New.jpg");
   } finally {spy.mockRestore();}
 });
+
+it("revalidates protection without a mounted gallery and preserves unchanged snapshots",async()=>{
+  const {photoFlags,getPhotoFlagsSnapshot}=await import("./photo-flags");
+  const original=getPhotoFlagsSnapshot();
+  expect(photoFlags.refreshProtection()).toBe(true);
+  expect(getPhotoFlagsSnapshot()).toBe(original);
+  localStorage.setItem("vault.photo.protected.v1",'{"newlyProtected":true}');
+  expect(photoFlags.refreshProtection()).toBe(true);
+  expect(photoFlags.isProtected("newlyProtected")).toBe(true);
+  const spy=vi.spyOn(Storage.prototype,"getItem").mockImplementation(()=>{throw new Error("unavailable");});
+  try{
+    expect(photoFlags.refreshProtection()).toBe(false);
+    expect(photoFlags.isProtected("anything")).toBe(true);
+  }finally{spy.mockRestore();}
+  expect(photoFlags.refreshProtection()).toBe(true);
+  expect(photoFlags.isProtected("anything")).toBe(false);
+  expect(photoFlags.isProtected("newlyProtected")).toBe(true);
+});

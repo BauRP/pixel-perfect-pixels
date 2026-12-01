@@ -164,6 +164,7 @@ function SafeFolderView() {
       // A protection flag forbids that deletion in every other gallery
       // flow; enforce the SAME policy before any encryption/import starts.
       // Protected selections remain intact in the public library.
+      photoFlags.refreshProtection();
       const { allowed: movable, protectedItems } = partitionDeletableMedia(
         items, photoFlags.isProtected,
       );
@@ -207,12 +208,14 @@ function SafeFolderView() {
         requireSafeSession(accessToken);
         // Encryption can take seconds or minutes. Revalidate the live gallery
         // row and protection flag, rather than deleting a stale selection.
+        photoFlags.refreshProtection();
         const paths = currentSecuredNativePaths(
           secured, deviceScan.authorizedNativeRows(), photoFlags.isProtected,
         );
         if (paths.length > 0) {
           const res = await deleteOriginals(paths, batch => {
             requireSafeSession(accessToken);
+            if (!photoFlags.refreshProtection()) return false;
             const current = new Set(currentSecuredNativePaths(
               secured, deviceScan.authorizedNativeRows(), photoFlags.isProtected,
             ));

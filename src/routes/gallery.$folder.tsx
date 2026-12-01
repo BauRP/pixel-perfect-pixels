@@ -239,6 +239,7 @@ function FolderView() {
         if (isNative()) deviceScan.requestRescan();
         return;
       }
+      photoFlags.refreshProtection();
       const { allowed, protectedItems } = partitionDeletableMedia(
         targets, photoFlags.isProtected,
       );
@@ -281,11 +282,13 @@ function FolderView() {
   const purgeFromDevice = async (targets: ScannedItem[]): Promise<Set<string>> => {
     // Defense in depth: even a future caller must not send protected items
     // to the Android public-file deletion bridge.
+    photoFlags.refreshProtection();
     const { allowed } = partitionDeletableMedia(targets, photoFlags.isProtected);
     const paths = allowed.map((i) => i.nativeUri ?? i.path).filter(Boolean);
     if (!isNative()) return new Set(paths);
     try {
       const result = await deleteOriginals(paths, batch => {
+        if (!photoFlags.refreshProtection()) return false;
         const current = currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items,
           allowed.filter(item => batch.includes(item.nativeUri ?? item.path)), true);
         return current !== null &&
@@ -310,6 +313,7 @@ function FolderView() {
       if (isNative()) deviceScan.requestRescan();
       return;
     }
+    photoFlags.refreshProtection();
     if (photoFlags.isProtected(item.id)) {
       toast.warning(t("protected_toast"));
       return;

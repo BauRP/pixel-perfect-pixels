@@ -69,18 +69,24 @@ function emit() { notifyStoreListeners(listeners); }
 
 /** A temporary storage access failure is not an instruction to remove
  * protection or overwrite existing names. Retain the last durable maps. */
+function sameFlags<T extends true | string>(a: Record<string,T>, b: Record<string,T>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key =>
+    Object.prototype.hasOwnProperty.call(b,key) && a[key] === b[key]);
+}
+
 function refreshFlags(key: string | null) {
   const previous = getPhotoFlagsSnapshot();
   let prot = previous.prot, names = previous.names;
   if (key === null || key === PROT_KEY) {
     const value = readProt();
     protectionReadable = value !== null;
-    if (value !== null) prot = value;
+    if (value !== null && !sameFlags(prot,value)) prot = value;
   }
   if (key === null || key === NAME_KEY) {
     const value = readNames();
     namesReadable = value !== null;
-    if (value !== null) names = value;
+    if (value !== null && !sameFlags(names,value)) names = value;
   }
   if (prot !== previous.prot || names !== previous.names) {
     cached = { prot, names };
@@ -140,6 +146,12 @@ function writeNames(v: NameMap) {
 }
 
 export const photoFlags = {
+  /** Re-read once at the start of a destructive operation and again before
+   * each native batch. The Safe may be open without a gallery subscriber. */
+  refreshProtection(): boolean {
+    refreshFlags(PROT_KEY);
+    return protectionReadable;
+  },
   isProtected(id: string): boolean {
     const snapshot = getPhotoFlagsSnapshot();
     // A blocked read cannot authorize irreversible deletion. All destructive
