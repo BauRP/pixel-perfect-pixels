@@ -189,6 +189,12 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
   const mime = mediaMime(item);
   const file = new File([bytes], item.name, { type: mime, lastModified: item.mtime });
+  // A destructive Safe move requires a fresh, complete source read. If
+  // MediaStore reports a known size and the provider returns different
+  // bytes, refuse the move rather than encrypting a truncated replacement.
+  // Unknown metadata size remains supported, but never move empty media.
+  if (fresh && (file.size === 0 || (item.size > 0 && file.size !== item.size)))
+    throw new Error("Media changed or incomplete read");
   // Unknown-sized and large native media are deliberately NOT cached.
   // This does not remove the current File from its caller; it just releases
   // the gallery's long-lived reference once the operation finishes.

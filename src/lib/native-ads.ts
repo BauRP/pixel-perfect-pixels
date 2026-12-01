@@ -527,17 +527,18 @@ function ensureAppLifecycleListener() {
 }
 
 let pendingConsentRead: number | null = null;
-const networkReads = createRevisionReadSlot<number>();
+// Keep one physical network read outstanding. A newer network event may
+// authorize admission, but must not start parallel native reads on resume.
+let pendingNetworkToken: number | null = null;
 
 function waitingForCurrentNetwork(): boolean {
-  return networkReads.isPending(networkFreshness.capture());
+  return pendingNetworkToken !== null && networkFreshness.isCurrent(pendingNetworkToken);
 }
 
 async function refreshVisibleNetwork(): Promise<void> {
-  if (!started || !inForeground() || screenActive === 0) return;
+  if (!started || pendingNetworkToken !== null || !inForeground() || screenActive === 0) return;
   const token = networkFreshness.capture();
-  const lease = networkReads.begin(token);
-  if (!lease) return;
+  pendingNetworkToken = token;
   try {
     const snapshot = await NativeAds.getNetworkState();
     if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
@@ -549,7 +550,8 @@ async function refreshVisibleNetwork(): Promise<void> {
     if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
       onNetwork("unvalidated");
   } finally {
-    if (networkReads.finish(lease) && inForeground() && screenActive > 0 && state !== "LOADED" &&
+    pendingNetworkToken = null;
+    if (inForeground() && screenActive > 0 && state !== "LOADED" &&
         !requestInFlight && retryTimer === null && net === "online")
       void requestAd();
   }

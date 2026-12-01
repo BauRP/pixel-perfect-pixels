@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({restore: vi.fn(),save:vi.fn()}));
+const mock = vi.hoisted(() => ({restore: vi.fn(),save:vi.fn(),wallpaper:vi.fn()}));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {isNativePlatform: () => true},
-  registerPlugin: () => ({restoreFile: mock.restore,saveImage:mock.save}),
+  registerPlugin: () => ({restoreFile: mock.restore,saveImage:mock.save,setWallpaper:mock.wallpaper}),
 }));
 beforeEach(() => {vi.resetModules(); vi.resetAllMocks();});
 const input = {base64:"bmV3", name:"photo.jpg", mime:"image/jpeg", expectedBytes:3};
@@ -65,4 +65,28 @@ describe("verified edited image export",()=>{
     await expect(saveEditedImage("AQID","edited.jpg","video/mp4")).rejects.toThrow("Invalid edited");
     expect(mock.save).not.toHaveBeenCalled();
   });
+});
+
+it("rejects malformed or mismatched restored bytes before creating public media",async()=>{
+  const {restoreToPublic}=await import("./native-vault");
+  for(const base64 of ["AQI=","AQIDBA==","AQ==AQ==","AQ!D",""])
+    await expect(restoreToPublic({...input,base64})).rejects.toThrow("Invalid restored media data");
+  expect(mock.restore).not.toHaveBeenCalled();
+});
+
+it("requires an actual wallpaper success receipt and retries only with supplied bytes",async()=>{
+  const {setWallpaper,setWallpaperSafely}=await import("./native-vault");
+  mock.wallpaper.mockResolvedValueOnce({success:"false"});
+  expect(await setWallpaper({path})).toBe(false);
+  mock.wallpaper.mockRejectedValueOnce(new Error("unavailable"));
+  expect(await setWallpaper({path})).toBe(false);
+  const getBase64=vi.fn(async()=> "AQID");
+  mock.wallpaper.mockResolvedValueOnce({success:"false"}).mockResolvedValueOnce({success:true});
+  expect(await setWallpaperSafely({path,getBase64})).toBe(true);
+  expect(getBase64).toHaveBeenCalledTimes(1);
+  mock.wallpaper.mockResolvedValueOnce({success:true});
+  expect(await setWallpaperSafely({path,getBase64})).toBe(true);
+  expect(getBase64).toHaveBeenCalledTimes(1);
+  mock.wallpaper.mockResolvedValueOnce({success:"true"});
+  expect(await setWallpaperSafely({getBase64})).toBe(false);
 });

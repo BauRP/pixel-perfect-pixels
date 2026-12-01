@@ -678,3 +678,26 @@ it("recovers consent on resume even when an older superseded read never returned
     expect(getNativeAdState()).toBe("LOADED");
   }finally{stop();}
 });
+
+it("recovers current creative status while an obsolete request status read is unresolved", async () => {
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try {
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    let finish!: (value:{status:string})=>void;
+    mock.getAdStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    mock.events.get("appStateChange")!({isActive:true});
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+    mock.events.get("adLoaded")!({});
+    mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+    mock.events.get("appStateChange")!({isActive:true});
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(2);
+    finish({status:"IDLE"});
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  } finally {stop();}
+});

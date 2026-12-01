@@ -165,8 +165,10 @@ export async function setWallpaper(opts: {
   path?: string; base64?: string; target?: "home" | "lock" | "both";
 }): Promise<boolean> {
   if (!isNative()) return false;
-  const res = await SecureVault.setWallpaper(opts);
-  return !!res.success;
+  try {
+    const res = await SecureVault.setWallpaper(opts);
+    return res?.success === true;
+  } catch { return false; }
 }
 
 /**
@@ -188,17 +190,28 @@ export async function setWallpaperSafely(opts: {
   if (opts.path) {
     try {
       const res = await SecureVault.setWallpaper({ path: opts.path, target });
-      if (res?.success) return true;
+      if (res?.success === true) return true;
     } catch { /* fall through to the base64 attempt */ }
   }
   if (opts.getBase64) {
     try {
       const base64 = await opts.getBase64();
       const res = await SecureVault.setWallpaper({ base64, target });
-      return !!res?.success;
+      return res?.success === true;
     } catch { return false; }
   }
   return false;
+}
+
+/** Validate compact Base64 emitted by the canvas and Safe encoder,
+ * without allocating a second full image or video buffer. */
+function compactBase64Length(base64: string): number | null {
+  if (!base64 || base64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(base64)) return null;
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const firstPadding = base64.indexOf("=");
+  const size = base64.length / 4 * 3 - padding;
+  return size > 0 && (firstPadding === -1 || firstPadding === base64.length - padding)
+    ? size : null;
 }
 
 /** Persist an edited image (base64) into public storage; returns its path. */
@@ -206,16 +219,8 @@ export async function saveEditedImage(
   base64: string, name: string, mime = "image/jpeg",
 ): Promise<string> {
   if (!isNative()) return "";
-  // Canvas emits compact base64. Determine the decoded length without
-  // allocating another full image, and reject malformed/empty exports.
-  if (!base64 || base64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(base64))
-    throw new Error("Invalid edited image data");
-  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
-  const firstPadding = base64.indexOf("=");
-  const expectedBytes = base64.length / 4 * 3 - padding;
-  if (expectedBytes <= 0 ||
-      (firstPadding !== -1 && firstPadding !== base64.length - padding) ||
-      !/^image\/[a-z0-9][a-z0-9.+-]*$/i.test(mime))
+  const expectedBytes = compactBase64Length(base64);
+  if (expectedBytes === null || !/^image\/[a-z0-9][a-z0-9.+-]*$/i.test(mime))
     throw new Error("Invalid edited image data");
   const res = await SecureVault.saveImage({ base64, name, mime, expectedBytes });
   const path = res?.path;
@@ -275,6 +280,10 @@ export async function restoreToPublic(opts: {
   if (!isNative()) return "";
   if (!Number.isSafeInteger(opts.expectedBytes) || opts.expectedBytes <= 0)
     throw new Error("Invalid restored media length");
+  // The native writer verifies the actual output again. Reject corrupted
+  // or mismatched input before transferring it or creating a public file.
+  if (compactBase64Length(opts.base64) !== opts.expectedBytes)
+    throw new Error("Invalid restored media data");
   const res = await SecureVault.restoreFile(opts);
   const path = res?.path;
   // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.

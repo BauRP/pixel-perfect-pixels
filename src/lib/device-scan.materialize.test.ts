@@ -163,3 +163,23 @@ describe("bounded total native file cache", () => {
     expect(entries.filter(entry=>entry.file)).toHaveLength(4);
   });
 });
+
+describe("complete source bytes for a fresh Safe move", () => {
+  it("refuses a shorter or longer source before returning a destructive move candidate", async () => {
+    const {materializeFile}=await import("./device-scan");
+    const media=item(4);
+    for (const data of ["AQI=", "AQIDBAU=", ""]) {
+      native.readFile.mockResolvedValueOnce({data});
+      await expect(materializeFile(media,{fresh:true})).rejects.toThrow("Media changed or incomplete read");
+      expect(media.file).toBeNull();
+    }
+    await expect(materializeFile(media,{fresh:true})).resolves.toHaveProperty("size",4);
+  });
+  it("supports a nonempty unknown-size source, but never a zero-byte Safe move", async () => {
+    const {materializeFile}=await import("./device-scan");
+    const media=item(0);
+    native.readFile.mockResolvedValueOnce({data:""});
+    await expect(materializeFile(media,{fresh:true})).rejects.toThrow("Media changed or incomplete read");
+    await expect(materializeFile(media,{fresh:true})).resolves.toHaveProperty("size",4);
+  });
+});
