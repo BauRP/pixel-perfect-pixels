@@ -177,7 +177,7 @@ function SafeFolderView() {
         requireSafeSession(accessToken);
         try {
           // Re-read native media rather than moving a cached preview of an older file.
-          const file = await materializeFile(it.nativeUri ? { ...it, file: null } : it);
+          const file = await materializeFile(it, { fresh: true });
           requireSafeSession(accessToken);
           if (!isCompleteMediaForSafeMove(it.size, file.size)) {
             throw new Error("Selected media could not be read completely");

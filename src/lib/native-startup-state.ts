@@ -39,3 +39,8 @@ export function shouldShowBlockingBootOverlay(
 ): boolean {
   return state === "waiting-for-route" || state === "waiting-for-shell";
 }
+
+/** A recovery page is not gallery readiness, but must remain accessible. */
+export function hasNativeRecoverySurface(root: ParentNode): boolean {
+  return !!root.querySelector("[data-nova-react-recovery], [data-nova-error], [data-nova-route-recovery]");
+}

@@ -272,16 +272,23 @@ export function getThumb(item: ScannedItem): Promise<string> {
 
   pending.promise = Promise.resolve().then(async () => {
     try {
-      if (!item.file) {
+      if (!current()) return item.url;
+      // Removed media may still be queued behind both decoder permits.
+      const decodeVideo = (work: () => Promise<Blob>) => withVideoDecoder(() => {
+        if (!current()) throw new Error("Thumbnail no longer current");
+        return work();
+      });
+      const file = item.file;
+      if (!file) {
         if (item.kind === "video") {
-          const blob = await withVideoDecoder(() => renderVideoPosterFromUrl(item.url, false));
+          const blob = await decodeVideo(() => renderVideoPosterFromUrl(item.url, false));
           return publish(URL.createObjectURL(blob), true);
         }
         return publish(item.url, false);
       }
       const blob = item.kind === "video"
-        ? await withVideoDecoder(() => renderVideoPoster(item.file!))
-        : await renderImage(item.file);
+        ? await decodeVideo(() => renderVideoPoster(file))
+        : await renderImage(file);
       return publish(URL.createObjectURL(blob), true);
     } catch {
       // Unsupported/invalid decodes must not overwrite a NEWER source.

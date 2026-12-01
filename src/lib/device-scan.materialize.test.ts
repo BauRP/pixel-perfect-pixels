@@ -28,6 +28,19 @@ describe("materialization cache of native media", () => {
     expect(native.readFile).toHaveBeenCalledTimes(1);
     expect(a.type).toBe("video/mp4");
   });
+  it("reads fresh bytes for a Safe move without replacing or retaining the preview cache", async () => {
+    const {materializeFile} = await import("./device-scan");
+    const media = item(4);
+    const cached = await materializeFile(media);
+    native.readFile.mockResolvedValueOnce({data:"BQYHCA=="});
+    const fresh = await materializeFile(media,{fresh:true});
+    expect([...new Uint8Array(await fresh.arrayBuffer())]).toEqual([5,6,7,8]);
+    expect(media.file).toBe(cached);
+    expect(native.readFile).toHaveBeenCalledTimes(2);
+    const uncached = item(4);
+    await materializeFile(uncached,{fresh:true});
+    expect(uncached.file).toBeNull();
+  });
   it("does not retain big or unknown-size videos on album state", async () => {
     const { materializeFile } = await import("./device-scan");
     for (const size of [9 * 1024 * 1024, 0]) {

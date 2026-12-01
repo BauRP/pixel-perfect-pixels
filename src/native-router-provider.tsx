@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
 import { getRouter } from "./router";
 import { shouldRetryNativeRoute } from "./lib/native-route-recovery";
+import { hasNativeRecoverySurface } from "./lib/native-startup-state";
 
 const router = getRouter();
 
@@ -19,7 +20,7 @@ export function NativeRouterProvider() {
         visible: document.visibilityState === "visible",
         hasRoute: !!document.querySelector("[data-nova-route-content]"),
         hasPrivacy: !!document.querySelector("[data-nova-privacy-screen]"),
-        hasRecovery: !!document.querySelector("[data-nova-react-recovery], [data-nova-error]"),
+        hasRecovery: hasNativeRecoverySurface(document),
       })) return;
       console.warn("[NovaBoot] initial-route-retry-once");
       void router.invalidate().catch(() => {

@@ -94,6 +94,26 @@ describe("thumbnail cache ownership and decoder lifetimes", () => {
     release[3]!(); release[4]!();
     await Promise.all([a,b,c,d]);
   });
+  it("does not open a queued video decoder after its source is removed", async () => {
+    const {withVideoDecoder,getThumb,dropThumbnails} = await import("./thumbnails");
+    const release: Array<()=>void> = [];
+    const a = withVideoDecoder(()=>new Promise<void>(resolve=>release.push(resolve)));
+    const b = withVideoDecoder(()=>new Promise<void>(resolve=>release.push(resolve)));
+    const spy = vi.spyOn(document,"createElement");
+    try {
+      const item = nativeItem("removed-queued-video","video");
+      const queued = getThumb(item);
+      await Promise.resolve();
+      dropThumbnails([item.id]);
+      release[0]!();
+      expect(await queued).toBe(item.url);
+      expect(spy.mock.calls.filter(([tag])=>tag==="video")).toHaveLength(0);
+    } finally {
+      release[0]!(); release[1]!();
+      await Promise.all([a,b]);
+      spy.mockRestore();
+    }
+  });
   it("reclaims generated poster blobs but never revokes original media URLs", async () => {
     const { touch } = await import("./thumbnails");
     touch("generated-poster", { url: "blob:generated-poster", owned: true });

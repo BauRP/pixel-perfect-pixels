@@ -158,6 +158,22 @@ describe("native scan permission receipt and cached file invalidation", () => {
     await deviceScan.scan();
     expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
   });
+  it("rejects a fresh Safe read of the original row after access is revoked", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan,materializeFile} = await import("./device-scan");
+    await deviceScan.scan();
+    const item = deviceScan.getAlbum("DCIM")!.items[0];
+    let finish!: (value:{data:string})=>void;
+    mock.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const failure = expect(materializeFile(item,{fresh:true})).rejects.toThrow("Media no longer available");
+    mock.check.mockResolvedValue({state:"denied"});
+    await deviceScan.scan();
+    finish({data:"AQID"});
+    await failure;
+    expect(item.file).toBeNull();
+    await expect(materializeFile(item,{fresh:true})).rejects.toThrow("Media no longer available");
+    expect(mock.read).toHaveBeenCalledTimes(1);
+  });
   it("releases materialized media and rejects late reads on access loss", async () => {
     mock.check.mockResolvedValue({state:"granted"});
     const second = {...row,uri:"content://media/external/file/2",name:"other.jpg"};

@@ -75,6 +75,19 @@ describe("UMP settings workflow", () => {
       expect(hook.result.current).toBe(true);
     } finally {hook.unmount();}
   });
+  it("updates the privacy entry after a form without waiting for an older pending read", async () => {
+    let finish!: (result:{required:boolean})=>void;
+    mock.privacyStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const {usePrivacyOptionsRequired,showPrivacyOptions} = await import("./native-ads");
+    const hook = renderHook(()=>usePrivacyOptionsRequired());
+    try {
+      expect(hook.result.current).toBe(false);
+      await act(async()=>{expect(await showPrivacyOptions()).toBe(true);});
+      expect(hook.result.current).toBe(true);
+      await act(async()=>{finish({required:false});});
+      expect(hook.result.current).toBe(true);
+    } finally {hook.unmount();}
+  });
   it("reports native form failures, prevents a duplicate request and permits retry", async () => {
     const {showPrivacyOptions} = await import("./native-ads");
     let fail!: (e: Error) => void;

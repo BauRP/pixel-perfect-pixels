@@ -52,3 +52,14 @@ describe("Android layout recovery avoids hiding an already rendered route", () =
       expect(shouldOfferLayoutRetry(state)).toBe(false);
   });
 });
+
+it("recognizes router, React and bootstrap recovery without certifying gallery readiness", async () => {
+  const {hasNativeRecoverySurface} = await import("./native-startup-state");
+  const root = document.createElement("div");
+  expect(hasNativeRecoverySurface(root)).toBe(false);
+  for (const attr of ["data-nova-route-recovery","data-nova-react-recovery","data-nova-error"]) {
+    root.innerHTML = "<div " + attr + "></div>";
+    expect(hasNativeRecoverySurface(root)).toBe(true);
+    expect(check({isErrorRecovery:hasNativeRecoverySurface(root),hasGalleryContent:false})).toBe("error-recovery");
+  }
+});

@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
@@ -79,7 +79,7 @@ function NativeRouterBootMonitor() {
     let routeReported = false;
     const inspect = () => nativeStartupState({
       isPrivacy: !!document.querySelector("[data-nova-privacy-screen]"),
-      isErrorRecovery: !!document.querySelector("[data-nova-react-recovery]"),
+      isErrorRecovery: hasNativeRecoverySurface(document),
       hasGalleryContent: !!document.querySelector("[data-nova-route-content]"),
       hasShell: !!document.querySelector("[data-app-shell]"),
       hasBottomTabs: !!document.querySelector("[data-bottom-nav]"),
@@ -111,7 +111,7 @@ function NativeRouterBootMonitor() {
       if (state !== "ready" && state !== "error-recovery") return;
       // Preserve AppShell's authoritative "gallery-layout-ready" marker:
       // overwriting it with "route-visible" made later health checks regress.
-      console.info("[NovaBoot] route-visible");
+      console.info("[NovaBoot] " + (state === "error-recovery" ? "recovery-visible" : "route-visible"));
       setStatus("ready");
       observer.disconnect();
       rootObserver.disconnect();

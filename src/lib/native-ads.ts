@@ -760,7 +760,11 @@ export async function showPrivacyOptions(): Promise<boolean> {
   if (!isNativeAdSupported() || privacyFormInFlight) return false;
   privacyFormInFlight = true;
   try {
-    await Consent.showPrivacyOptionsForm();
+    const privacyToken = privacyFreshness.capture();
+    const form = await Consent.showPrivacyOptionsForm();
+    // Apply the form result if no newer privacy update superseded it.
+    if (privacyFreshness.isCurrent(privacyToken) && typeof form?.required === "boolean")
+      setPrivacyRequired(form.required);
     // Native also emits consentUpdated; never overwrite a newer push with
     // a delayed response from the form or the subsequent consent read.
     const token = consentFreshness.capture();

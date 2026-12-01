@@ -153,9 +153,10 @@ function retainNativeFile(item: ScannedItem, file: File) {
   }
 }
 
-export async function materializeFile(item: ScannedItem): Promise<File> {
+export async function materializeFile(item: ScannedItem, options?: { fresh?: boolean }): Promise<File> {
   if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
-  if (item.file) {
+  const fresh = options?.fresh === true && !!item.nativeUri;
+  if (item.file && !fresh) {
     const bytes = cachedNativeFiles.get(item);
     if (bytes !== undefined) {
       cachedNativeFiles.delete(item);
@@ -164,12 +165,14 @@ export async function materializeFile(item: ScannedItem): Promise<File> {
     return item.file;
   }
   const pending = materializing.get(item);
-  if (pending) return pending;
+  if (pending && !fresh) return pending;
   if (!item.nativeUri) {
     throw new Error("Cannot read this file — no native URI available");
   }
   const task = (async (): Promise<File> => {
   const res = await Filesystem.readFile({ path: item.nativeUri });
+  // Reject an obsolete authorization before allocating a decoded copy.
+  if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
   // A single atob() of a large video creates a second, full-size binary
   // string and blocks the WebView JS thread until every byte is copied.
   // Decode in bounded chunks with event-loop turns between them instead.
@@ -188,12 +191,15 @@ export async function materializeFile(item: ScannedItem): Promise<File> {
   // This does not remove the current File from its caller; it just releases
   // the gallery's long-lived reference once the operation finishes.
   const MAX_CACHED_MEDIA_BYTES = 8 * 1024 * 1024;
-  if (item.size > 0 && item.size <= MAX_CACHED_MEDIA_BYTES &&
+  if (!fresh && item.size > 0 && item.size <= MAX_CACHED_MEDIA_BYTES &&
       file.size <= MAX_CACHED_MEDIA_BYTES) {
     retainNativeFile(item, file);
   }
   return file;
   })();
+  // A Safe move must read the original row without reusing a cached preview.
+  // A cloned row would evade permission invalidation and LRU cleanup.
+  if (fresh) return task;
   materializing.set(item, task);
   try {
     return await task;
