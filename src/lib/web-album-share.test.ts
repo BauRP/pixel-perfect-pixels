@@ -31,7 +31,7 @@ describe("browser album sharing without unnecessary media decoding", () => {
 
   it("never opens a second share sheet after the first is cancelled", async () => {
     const read = vi.fn(async (i: ScannedItem) => new File(["x"], i.name));
-    const share = vi.fn(async () => { throw new Error("cancelled"); });
+    const share = vi.fn(async () => { throw new DOMException("cancelled", "AbortError"); });
     expect(await shareWebAlbum(
       [item("one.jpg", null), item("two.jpg", null)],
       { share }, "Album", read,
@@ -115,4 +115,15 @@ it("supports a single-file browser chooser without optional canShare and catches
   expect(await shareWebAlbum([item(file.name,file)],{share,canShare:()=>{throw new Error("blocked");}},"Photo",read,{requireAll:true})).toBe("unsupported");
   expect(share).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
+});
+
+it("reports a real share failure without opening another chooser",async()=>{
+  const file=new File(["a"],"a.jpg");
+  const share=vi.fn(async()=>{throw new DOMException("permission denied","NotAllowedError");});
+  const read=vi.fn();
+  expect(await shareWebAlbum([item(file.name,file)],{share},"Photo",read,{requireAll:true})).toBe("failed");
+  expect(share).toHaveBeenCalledTimes(1);
+  expect(read).not.toHaveBeenCalled();
+  expect(await shareWebAlbum([item(file.name,file)],{share},"Photo",read)).toBe("failed");
+  expect(share).toHaveBeenCalledTimes(2);
 });

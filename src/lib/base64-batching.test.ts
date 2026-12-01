@@ -63,3 +63,19 @@ describe("responsive encrypted Safe base64 encoding", () => {
     expect(await task).toBe(btoa(String.fromCharCode(...new Uint8Array(72))));
   });
 });
+
+it("rejects padding between otherwise valid decoding chunks", async () => {
+  for (const value of ["AQ==Ag==","AQI=AwQ=","AQID====","AQIDB","AQ==AQID"])
+    await expect(decodeBase64InBatches(value,4)).rejects.toThrow();
+});
+it("stops decoding on permission invalidation at the next yield", async () => {
+  vi.useFakeTimers();
+  let valid=true;
+  const guard=vi.fn(()=>{if(!valid) throw new Error("Media no longer available");});
+  const work=decodeBase64InBatches("AQIDBAUGBwgJ",4,guard);
+  const failure=expect(work).rejects.toThrow("Media no longer available");
+  valid=false;
+  await vi.runAllTimersAsync();
+  await failure;
+  expect(guard).toHaveBeenCalledTimes(3);
+});

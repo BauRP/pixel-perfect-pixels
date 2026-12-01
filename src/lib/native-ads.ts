@@ -471,10 +471,19 @@ async function initializeNativeAds(): Promise<void> {
     // Network and UMP state are independent of popup/menu geometry.
     const build = await NativeAds.getBuildInfo();
     const networkToken = networkFreshness.capture();
-    const network = await NativeAds.getNetworkState();
-    if (networkFreshness.isCurrent(networkToken)) {
-      net = normalizeNetwork(network?.status);
-      networkFreshness.advance();
+    // A transient connectivity read failure is not a failed UMP startup.
+    // Keep the listeners and wait for a real validated network event.
+    try {
+      const network = await NativeAds.getNetworkState();
+      if (networkFreshness.isCurrent(networkToken)) {
+        net = normalizeNetwork(network?.status);
+        networkFreshness.advance();
+      }
+    } catch {
+      if (networkFreshness.isCurrent(networkToken)) {
+        net = "unvalidated";
+        networkFreshness.advance();
+      }
     }
     const consentToken = consentFreshness.capture();
     const consent = await NativeAds.getConsentStatus();

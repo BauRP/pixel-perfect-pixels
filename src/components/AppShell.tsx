@@ -108,7 +108,11 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     let pendingRetry: ReturnType<typeof setTimeout> | undefined;
     let insetRetryCount = 0;
     let lastReportedIssue = "";
-    const publishLayout = createLayoutSignalPublisher(signalGalleryUiReady);
+    let disposed = false;
+    const publishLayout = createLayoutSignalPublisher(signalGalleryUiReady, 10_000,
+      () => Date.now(), () => {
+        if (!disposed && document.visibilityState !== "hidden") schedule();
+      });
     // Independently timed geometry reports cannot be starved by resize,
     // mutation or inset events. On older WebViews those events can arrive
     // faster than requestAnimationFrame (and reset the debounced timer).
@@ -262,6 +266,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     window.addEventListener("orientationchange", schedule);
     window.addEventListener("focus", schedule);
     return () => {
+      disposed = true;
       if (watchdog !== undefined) clearInterval(watchdog);
       if (pendingRetry !== undefined) clearTimeout(pendingRetry);
       if (paintFallbackTimer !== undefined) clearTimeout(paintFallbackTimer);

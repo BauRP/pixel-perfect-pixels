@@ -362,6 +362,7 @@ function FolderView() {
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     const result = await shareWebAlbum(items, nav, title, materializeFile, { requireAll: true });
     if (result === "unsupported") toast.info(t("sharing_unsupported"));
+    else if (result === "failed") toast.error(t("share_failed"));
   };
   const shareAlbum = async () => shareMediaItems(folder.items, folder.name);
   const shareSelection = async () => shareMediaItems(
@@ -399,6 +400,7 @@ function FolderView() {
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     const result = await shareWebAlbum([item], nav, item.name, materializeFile, { requireAll: true });
     if (result === "unsupported") toast.info(t("share_failed"));
+    else if (result === "failed") toast.error(t("share_failed"));
   };
 
   return (

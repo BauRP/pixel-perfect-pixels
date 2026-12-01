@@ -5,7 +5,12 @@ type ShareHost = {
   share?: (data: ShareData) => Promise<void>;
 };
 
-export type WebAlbumShareResult = "shared" | "cancelled" | "unsupported";
+export type WebAlbumShareResult = "shared" | "cancelled" | "unsupported" | "failed";
+
+function shareError(error: unknown): WebAlbumShareResult {
+  return typeof error === "object" && error !== null &&
+    "name" in error && error.name === "AbortError" ? "cancelled" : "failed";
+}
 
 // canShare can itself throw on restricted or old WebView browser contexts.
 // An error here must not escape the share button or leave the gallery stuck.
@@ -36,8 +41,8 @@ export async function shareWebAlbum(
     try {
       await host.share({ files: files as File[], title });
       return "shared";
-    } catch {
-      return "cancelled";
+    } catch (error) {
+      return shareError(error);
     }
   }
   if (host.canShare && files.every((file): file is File => file !== null)) {
@@ -46,8 +51,8 @@ export async function shareWebAlbum(
       try {
         await host.share({ files: allFiles, title });
         return "shared";
-      } catch {
-        return "cancelled";
+      } catch (error) {
+        return shareError(error);
       }
     }
   }
@@ -64,8 +69,8 @@ export async function shareWebAlbum(
     try {
       await host.share({ files: [file], title: file.name });
       return "shared";
-    } catch {
-      return "cancelled";
+    } catch (error) {
+      return shareError(error);
     }
   }
   return "unsupported";

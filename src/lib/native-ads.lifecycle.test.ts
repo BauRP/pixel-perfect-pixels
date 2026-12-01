@@ -548,3 +548,20 @@ it("defers native ad startup until the gallery is actually visible", async () =>
     expect(mock.loadAd).not.toHaveBeenCalled();
   } finally {stop();}
 });
+
+it("keeps UMP initialized when the initial connectivity read fails",async()=>{
+  mock.getNetworkState.mockRejectedValueOnce(new Error("network bridge unavailable"));
+  mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("WAITING_FOR_NETWORK"));
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    expect(mock.addListener).toHaveBeenCalledTimes(5);
+    mock.events.get("networkChanged")!({status:"online"});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(mock.addListener).toHaveBeenCalledTimes(5);
+  }finally{stop();}
+});

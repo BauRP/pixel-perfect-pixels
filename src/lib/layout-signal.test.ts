@@ -93,3 +93,22 @@ describe("native layout bridge acknowledgement", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 });
+
+it("notifies the frame only after a real asynchronous acknowledgement", async () => {
+  let finish!:()=>void;
+  const notify=vi.fn();
+  const publish=createLayoutSignalPublisher(
+    ()=>new Promise<void>(resolve=>{finish=resolve;}),10000,()=>100,notify);
+  expect(publish(evidence)).toBe(true);
+  expect(notify).not.toHaveBeenCalled();
+  finish();
+  await vi.waitFor(()=>expect(notify).toHaveBeenCalledTimes(1));
+  expect(publish.isAcknowledged(evidence)).toBe(true);
+  const rejected=vi.fn();
+  const retry=createLayoutSignalPublisher(
+    ()=>Promise.reject(new Error("bridge unavailable")),10000,()=>100,rejected);
+  retry(evidence);
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  expect(rejected).not.toHaveBeenCalled();
+  expect(retry.isAcknowledged(evidence)).toBe(false);
+});

@@ -12,6 +12,7 @@ export function createLayoutSignalPublisher(
   publish: (signal: NativeLayoutSignal) => void | Promise<void>,
   repeatAfterMs = 10_000,
   clock: () => number = () => Date.now(),
+  onAcknowledged?: () => void,
 ): ((signal: NativeLayoutSignal) => boolean) & {
   isAcknowledged: (signal: NativeLayoutSignal) => boolean;
 } {
@@ -38,7 +39,14 @@ export function createLayoutSignalPublisher(
       }, () => {
         lastSignature = null;
         lastSentAt = Number.NEGATIVE_INFINITY;
-      }).finally(() => { inFlight = false; });
+      }).finally(() => {
+        inFlight = false;
+        // Re-measure the current frame promptly, not the old submitted
+        // geometry. Rejection must not create an immediate retry loop.
+        if (lastSignature === signature) {
+          try { onAcknowledged?.(); } catch { /* observer may be disposed */ }
+        }
+      });
     } else {
       lastSignature = signature;
       lastSentAt = now;

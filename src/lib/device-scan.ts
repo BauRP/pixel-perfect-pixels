@@ -183,7 +183,9 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   if (typeof payload !== "string" && !(payload instanceof Blob))
     throw new Error("Invalid Android media data");
   const bytes = typeof payload === "string"
-    ? await decodeBase64InBatches(payload) : payload;
+    ? await decodeBase64InBatches(payload, 256 * 1024, () => {
+        if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
+      }) : payload;
   if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
   const mime = mediaMime(item);
   const file = new File([bytes], item.name, { type: mime, lastModified: item.mtime });

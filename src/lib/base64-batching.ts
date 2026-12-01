@@ -8,7 +8,9 @@
 export async function decodeBase64InBatches(
   data: string,
   batchChars = 256 * 1024,
+  assertCurrent: () => void = () => {},
 ): Promise<Uint8Array> {
+  assertCurrent();
   // Browser atob() ignores HTML ASCII whitespace. Preserve that behavior
   // without allocating an additional copy for normal compact base64.
   const source = /[\t\n\f\r ]/.test(data)
@@ -18,15 +20,24 @@ export async function decodeBase64InBatches(
     ? Math.max(4, Math.floor(batchChars / 4) * 4)
     : 256 * 1024;
   const padding = source.endsWith("==") ? 2 : source.endsWith("=") ? 1 : 0;
+  // Independently valid padded chunks are NOT necessarily a valid whole
+  // base64 payload. Reject an interior terminator before allocating bytes.
+  const firstPadding = source.indexOf("=");
+  if (source.length % 4 === 1 ||
+      (firstPadding !== -1 && (source.length % 4 !== 0 ||
+       firstPadding !== source.length - padding)))
+    throw new Error("Invalid base64 padding");
   const output = new Uint8Array(Math.max(0, Math.floor(source.length * 3 / 4) - padding));
   let offset = 0;
   for (let start = 0; start < source.length; start += chars) {
     // Every complete batch has a base64 quadruplet boundary. The final
     // batch may end with one/two padding marks or omit padding entirely.
     if (start > 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+    assertCurrent();
     const piece = atob(source.slice(start, start + chars));
     for (let i = 0; i < piece.length; i++) output[offset++] = piece.charCodeAt(i);
   }
+  assertCurrent();
   return output.subarray(0, offset);
 }
 
