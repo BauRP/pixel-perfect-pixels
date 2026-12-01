@@ -6,6 +6,7 @@ export function classifyNativeRows(
   nativeSkippedRows = 0,
 ): "success" | "empty" | "unavailable" {
   if (acceptedRows > 0) return "success";
+  if (!Number.isSafeInteger(nativeSkippedRows) || nativeSkippedRows < 0) return "unavailable";
   // Native Java may drop invalid Cursor rows before serializing the JS
   // array. Never mistake that truncated result for a truly empty library.
   if (nativeSkippedRows > 0) return "unavailable";

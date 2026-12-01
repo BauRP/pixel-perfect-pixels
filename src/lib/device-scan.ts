@@ -659,9 +659,8 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     } });
   }, 256, assertCurrent);
   assertCurrent();
-  const nativeSkippedRows = typeof response.skippedRows === "number" &&
-    Number.isSafeInteger(response.skippedRows) && response.skippedRows >= 0
-      ? response.skippedRows : 0;
+  const nativeSkippedRows = response.skippedRows === undefined ? 0 :
+    typeof response.skippedRows === "number" ? response.skippedRows : NaN;
   const status = classifyNativeRows(
     response.items.length, invalidRows, entries.length, nativeSkippedRows,
   );

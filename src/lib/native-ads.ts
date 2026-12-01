@@ -523,7 +523,7 @@ function ensureAppLifecycleListener() {
     .catch(() => { appLifecycleState = "idle"; });
 }
 
-let pendingConsentRead = false;
+let pendingConsentRead: number | null = null;
 let pendingNetworkRead = false;
 let pendingNetworkToken: number | null = null;
 
@@ -560,9 +560,12 @@ async function refreshVisibleNetwork(): Promise<void> {
  * bridge. Re-read the authoritative status only on a visible lifecycle
  * event, without opening a form ourselves or starting an ad backoff loop. */
 async function refreshPendingConsent(initial = false): Promise<void> {
-  if (!started || (!initial && canRequestAds) || pendingConsentRead || !inForeground() || screenActive === 0) return;
-  pendingConsentRead = true;
+  if (!started || (!initial && canRequestAds) || !inForeground() || screenActive === 0) return;
   const token = consentFreshness.capture();
+  if (pendingConsentRead === token) return;
+  // A newer authoritative event retires a stalled read. Only one read per
+  // consent generation; an obsolete callback cannot clear the current one.
+  pendingConsentRead = token;
   try {
     const snapshot = await NativeAds.getConsentStatus();
     if (consentFreshness.isCurrent(token)) onConsent(snapshot);
@@ -572,7 +575,7 @@ async function refreshPendingConsent(initial = false): Promise<void> {
     if (initial && consentFreshness.isCurrent(token))
       onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
   }
-  finally { pendingConsentRead = false; }
+  finally { if (pendingConsentRead === token) pendingConsentRead = null; }
 }
 
 function resumeVisibleAds() {

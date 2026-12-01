@@ -23,3 +23,8 @@ describe("native MediaStore empty-library safety", () => {
     expect(classifyNativeRows(3, 1, 0)).toBe("empty");
   });
 });
+
+it("does not certify an empty library with a malformed native skipped-row count",()=>{
+  for(const count of [NaN,-1,Infinity,0.5])
+    expect(classifyNativeRows(0,0,0,count)).toBe("unavailable");
+});

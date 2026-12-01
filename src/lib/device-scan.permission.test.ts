@@ -262,3 +262,19 @@ it("keeps unaffected album and media references after confirmed removal",async()
   expect(deviceScan.getAlbum("DCIM")).toBe(reduced);
   expect(deviceScan.getAlbum("Pictures")).toBe(pictures);
 });
+
+it("keeps a previous full-access album when a malformed empty receipt is returned",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  await deviceScan.scan();
+  const old=deviceScan.getAlbum("DCIM");
+  mock.items.mockResolvedValueOnce({items:[],skippedRows:"unknown"});
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("unavailable");
+  expect(deviceScan.getAlbum("DCIM")).toBe(old);
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+  mock.items.mockResolvedValueOnce({items:[],skippedRows:0});
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("empty");
+  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+});

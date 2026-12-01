@@ -660,3 +660,21 @@ describe("independent initial native snapshots",()=>{
     }finally{stop();}
   });
 });
+
+it("recovers consent on resume even when an older superseded read never returned",async()=>{
+  let finish!: (value:{required:boolean;resolved:boolean;canRequestAds:boolean})=>void;
+  mock.getConsentStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(mock.getConsentStatus).toHaveBeenCalledTimes(1));
+    mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:false});
+    mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    finish({required:true,resolved:true,canRequestAds:false});
+    await Promise.resolve();
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+  }finally{stop();}
+});
