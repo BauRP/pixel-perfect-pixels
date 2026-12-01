@@ -486,7 +486,12 @@ async function initializeNativeAds(): Promise<void> {
       }
     }
     const consentToken = consentFreshness.capture();
-    const consent = await NativeAds.getConsentStatus();
+    let consent: ConsentStatus | undefined;
+    try { consent = await NativeAds.getConsentStatus(); }
+    catch {
+      // UMP read failure is a pending consent state, not an SDK failure.
+      // Keep the installed listeners; a newer event can still authorize ads.
+    }
     testAdsBuild = !!build.testAds;
     notifyStoreListeners(listeners);
 
@@ -499,7 +504,8 @@ async function initializeNativeAds(): Promise<void> {
     ensureAppLifecycleListener();
 
     // A push received during getConsentStatus is newer.
-    if (consentFreshness.isCurrent(consentToken)) onConsent(consent);
+    if (consentFreshness.isCurrent(consentToken))
+      onConsent(consent ?? {required: privacyRequired,resolved:false,canRequestAds:false});
     if (net !== "online") onNetwork(net);
     else if (state !== "LOADED" && !requestInFlight) void requestAd();
     adLog("info", "NativeAds bridge, listeners and UMP status ready");

@@ -50,3 +50,14 @@ describe("removal receipts preserve unrelated gallery media", () => {
     expect(removed({path:"DCIM/Camera/a.jpg"})).toBe(true);
   });
 });
+
+it("does not hide a distinct MediaStore row on another volume after a legacy deletion",()=>{
+  const internal={path:"DCIM/Camera/a.jpg",nativeUri:"content://media/external_primary/file/7"};
+  const card={path:"DCIM/Camera/a.jpg",nativeUri:"content://media/external_ABCD-1234/file/7"};
+  const legacy=createRemovalMatcher(["/storage/emulated/0/DCIM/Camera/a.jpg"]);
+  expect(legacy(internal)).toBe(false);
+  expect(legacy(card)).toBe(false);
+  const scoped=createRemovalMatcher([internal.nativeUri]);
+  expect(scoped(internal)).toBe(true);
+  expect(scoped(card)).toBe(false);
+});

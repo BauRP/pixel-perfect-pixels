@@ -565,3 +565,19 @@ it("keeps UMP initialized when the initial connectivity read fails",async()=>{
     expect(mock.addListener).toHaveBeenCalledTimes(5);
   }finally{stop();}
 });
+
+it("keeps ad listeners and waits for consent after a rejected initial UMP snapshot",async()=>{
+  mock.getConsentStatus.mockRejectedValueOnce(new Error("consent bridge unavailable"));
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_PENDING"));
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    expect(mock.addListener).toHaveBeenCalledTimes(5);
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(mock.addListener).toHaveBeenCalledTimes(5);
+  }finally{stop();}
+});

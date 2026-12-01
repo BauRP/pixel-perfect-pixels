@@ -29,8 +29,14 @@ export function createRemovalMatcher(paths: readonly string[]): (item: Removable
       if (suffix.includes("/")) relativeSuffixes.add(suffix);
     }
   }
-  return (item) =>
-    exact.has(normalizePath(item.nativeUri ?? "")) ||
-    exact.has(normalizePath(item.path)) ||
-    relativeSuffixes.has(item.path);
+  return (item) => {
+    const identity = normalizePath(item.nativeUri ?? "");
+    if (identity.startsWith("content://media/")) {
+      // MediaStore rows on two volumes can have identical relative paths.
+      // Only a receipt for this actual provider row may remove it.
+      return exact.has(identity);
+    }
+    return exact.has(identity) || exact.has(normalizePath(item.path)) ||
+      relativeSuffixes.has(item.path);
+  };
 }

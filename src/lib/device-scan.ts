@@ -22,7 +22,7 @@ import { groupMediaItems, groupMediaItemsInBatches } from "./media-grouping";
 import { createRemovalMatcher } from "./media-removal-match";
 import { normalizeNativeMedia, createNativeMediaDeduplicator } from "./native-media-normalize";
 import { classifyNativeRows } from "./native-scan-status";
-import { reconcileNativeAlbums } from "./native-media-reconcile";
+import { reconcileNativeAlbumsInBatches } from "./native-media-reconcile";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
 
 export type ScannedItem = {
@@ -255,7 +255,10 @@ function revokeAll() {
 
 /** Drop only the thumbnails no longer present in the NEXT album list. */
 function dropRemovedThumbnails(nextAlbums: readonly ScannedAlbum[]) {
-  const next = new Map(nextAlbums.flatMap(album => album.items.map(item => [item.id, item] as const)));
+  // Avoid allocating a flattened array and a temporary tuple per photo.
+  const next = new Map<string, ScannedItem>();
+  for (const album of nextAlbums)
+    for (const item of album.items) next.set(item.id, item);
   const removed: string[] = [];
   for (const album of state.albums) {
     for (const item of album.items) {
@@ -685,6 +688,12 @@ async function scanNative(): Promise<boolean> {
     let res: ScanResult;
     try {
       res = await runNativeScan(version, indexRevision);
+      if (res.status === "success" || res.status === "empty") {
+        res = {...res, albums: await reconcileNativeAlbumsInBatches(state.albums, res.albums, () => {
+          if (version !== mediaAccessVersion || mediaAccessChanging || indexRevision !== nativeIndexRevision)
+            throw new Error("MediaStore reconciliation superseded");
+        })};
+      }
     } catch (e) {
       res = { status: "unavailable", albums: [], errors: [errText(e)], roots: [] };
     }
@@ -709,7 +718,7 @@ async function scanNative(): Promise<boolean> {
 
     // SAFEGUARD: Never wipe existing albums on a subsequent empty or partial scan result
     if (res.status === "success" || res.status === "empty") {
-      const albums = reconcileNativeAlbums(state.albums, res.albums);
+      const albums = res.albums;
       if (albums !== state.albums) dropRemovedThumbnails(albums);
       set({ albums, scanning: false, scanned: true, nativeScanUnavailable: false });
     } else if (res.status === "permission_denied") {

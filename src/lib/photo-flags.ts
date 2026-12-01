@@ -109,7 +109,7 @@ export const photoFlags = {
       persistentPhotoFlagKey(id));
   },
   setProtected(id: string, v: boolean): void {
-    const m = { ...getPhotoFlagsSnapshot().prot };
+    const m: ProtectedSet = Object.assign(Object.create(null), getPhotoFlagsSnapshot().prot);
     const stable = clearOldPhotoFlagKeys(m, id);
     if (v) m[stable] = true;
     else delete m[stable];
@@ -121,7 +121,7 @@ export const photoFlags = {
   setProtectedMany(ids: readonly string[], enabled: boolean): void {
     const stableIds = new Set(ids.map(persistentPhotoFlagKey));
     if (stableIds.size === 0) return;
-    const next = { ...getPhotoFlagsSnapshot().prot };
+    const next: ProtectedSet = Object.assign(Object.create(null), getPhotoFlagsSnapshot().prot);
     for (const current of Object.keys(next)) {
       if (stableIds.has(persistentPhotoFlagKey(current))) delete next[current];
     }
@@ -136,7 +136,7 @@ export const photoFlags = {
     return Object.prototype.hasOwnProperty.call(m, stable) ? m[stable] : null;
   },
   setName(id: string, name: string): void {
-    const m = { ...getPhotoFlagsSnapshot().names };
+    const m: NameMap = Object.assign(Object.create(null), getPhotoFlagsSnapshot().names);
     const stable = clearOldPhotoFlagKeys(m, id);
     m[stable] = name;
     writeNames(m);

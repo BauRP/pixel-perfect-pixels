@@ -141,3 +141,19 @@ describe("photo flags: stable React snapshots and durable data", () => {
     expect(photoFlags.isProtected("0")).toBe(false);
   });
 });
+
+it("persists unusual browser file IDs without treating them as object prototypes",async()=>{
+  const {photoFlags}=await import("./photo-flags");
+  photoFlags.setProtectedMany(["__proto__","constructor"],true);
+  photoFlags.setName("__proto__","Saved.jpg");
+  expect(photoFlags.isProtected("__proto__")).toBe(true);
+  expect(photoFlags.getName("__proto__")).toBe("Saved.jpg");
+  vi.resetModules();
+  const restored=(await import("./photo-flags")).photoFlags;
+  expect(restored.isProtected("__proto__")).toBe(true);
+  expect(restored.isProtected("constructor")).toBe(true);
+  expect(restored.getName("__proto__")).toBe("Saved.jpg");
+  restored.setProtected("__proto__",false);
+  expect(restored.isProtected("__proto__")).toBe(false);
+  expect(restored.isProtected("constructor")).toBe(true);
+});
