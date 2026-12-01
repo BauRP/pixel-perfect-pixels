@@ -91,3 +91,11 @@ it("stops encoding at the next chunk after the Safe session is locked",async()=>
   await failure;
   expect(guard).toHaveBeenCalledTimes(3);
 });
+
+it("clears the partially decoded owned buffer when a later chunk is corrupt",async()=>{
+  const fill=vi.spyOn(Uint8Array.prototype,"fill");
+  try{
+    await expect(decodeBase64InBatches("AQIDBA!G",4)).rejects.toThrow();
+    expect(fill).toHaveBeenCalledWith(0,0,3);
+  }finally{fill.mockRestore();}
+});

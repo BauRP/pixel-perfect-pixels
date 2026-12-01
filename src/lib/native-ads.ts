@@ -433,9 +433,13 @@ async function requestAd(): Promise<void> {
     if (res?.started !== true && res?.reason !== "LOAD_IN_PROGRESS") {
       onAdFailed(false, res?.reason ?? "not started");
     }
-  } catch (e) {
-    if (requestFreshness.isCurrent(requestToken))
-      onAdFailed(false, e instanceof Error ? e.message : String(e));
+  } catch {
+    // A rejected bridge callback is not proof that Android never started
+    // the SDK request. Recover its actual state before allowing a retry.
+    if (requestFreshness.isCurrent(requestToken)) {
+      void reconcileAdStatus();
+      scheduleStatusCheck();
+    }
   }
 }
 

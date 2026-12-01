@@ -665,6 +665,9 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
       invalidRows++;
       return;
     }
+    // An already accepted alias needs no second bridge URL conversion.
+    // Do not reserve a row before its first successful conversion.
+    if (acceptUri.has(media.uri)) return;
     // A provider-specific URI conversion failure must not abort every
     // other photo in the scan. Do not reserve the ID until conversion works.
     let url: string;

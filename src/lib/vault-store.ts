@@ -79,6 +79,9 @@ let state: State = DEFAULT;
 let hydrated = false;
 // Preserve any unreadable encrypted Safe index instead of overwriting it.
 let hydrationError: Error | null = null;
+// Only an initial storage access exception may be retried in-session.
+// A malformed durable index is never treated as a transient first launch.
+let hydrationReadFailed = false;
 let listeners: (() => void)[] = [];
 
 // Unwrapped AES-GCM file key — RAM only, never persisted, wiped on lock().
@@ -103,18 +106,31 @@ function persist(next: State) {
   void _u;
   localStorage.setItem(KEY, JSON.stringify(rest));
 }
-function hydrate() {
-  if (hydrated || typeof window === "undefined") return;
+function hydrate(retryReadFailure = false) {
+  if (typeof window === "undefined" ||
+      (hydrated && !(retryReadFailure && hydrationReadFailed))) return;
+  const recovering = hydrated && hydrationReadFailed;
   hydrated = true;
+  const unreadable = () => new Error("Safe metadata could not be read; changes are blocked to protect your files");
+  let raw: string | null;
+  try { raw = localStorage.getItem(KEY); }
+  catch {
+    hydrationReadFailed = true;
+    hydrationError = unreadable();
+    return;
+  }
+  // Once an initial read failed, absence alone cannot establish that
+  // existing ciphertext has no index. Keep setup blocked for this session.
+  if (recovering && raw === null) return;
+  hydrationReadFailed = false;
   try {
-    const raw = localStorage.getItem(KEY);
-    // Only a genuinely absent key denotes a new Safe. An empty stored
-    // string can be a truncated index and must never permit key replacement.
     if (raw !== null) state = parseVaultMetadata(raw, DEFAULT);
+    hydrationError = null;
   } catch {
     // No raw metadata or private filenames in the diagnostic message.
-    hydrationError = new Error("Safe metadata could not be read; changes are blocked to protect your files");
+    hydrationError = unreadable();
   }
+  if (recovering && !hydrationError) emit();
 }
 function emit() { notifyStoreListeners(listeners); }
 /** The PIN screen is not the security boundary: operations against encrypted
@@ -458,7 +474,7 @@ export const vault = {
   hasPassword: (): boolean => { hydrate(); return state.crypto !== null; },
   /** Initial password setup — creates the vault crypto material. */
   setInitialPassword: async (password: string): Promise<void> => {
-    hydrate();
+    hydrate(true);
     if (hydrationError) throw hydrationError;
     if (state.crypto) throw new Error("Password already set — use changePassword");
     const startingEpoch = keyEpoch;
@@ -493,7 +509,7 @@ export const vault = {
   },
   /** Verify password + unlock the vault. Returns true on success. */
   verifyPassword: async (password: string): Promise<boolean> => {
-    hydrate();
+    hydrate(true);
     if (hydrationError) throw hydrationError;
     const originalCrypto = state.crypto;
     const epoch = keyEpoch;

@@ -871,3 +871,17 @@ it("keeps an active SDK request single-flight after an invalid load receipt",asy
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   }finally{stop();}
 });
+
+it("recovers an already loaded creative after a rejected load callback without retrying",async()=>{
+  mock.loadAd.mockRejectedValueOnce(new Error("bridge callback lost"));
+  mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("LOADED"));
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});

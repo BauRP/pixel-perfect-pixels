@@ -313,6 +313,7 @@ it("publishes a single gallery row for typed and untyped aliases without changin
   const {deviceScan}=await import("./device-scan");
   await deviceScan.scan();
   expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri).sort()).toEqual([row.uri,other.uri].sort());
+  expect(mock.convert.mock.calls.map(([uri])=>uri)).toEqual([row.uri,other.uri]);
 });
 
 it("rejects conflicting generic-MIME typed rows without hiding their valid aliases",async()=>{

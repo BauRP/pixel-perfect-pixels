@@ -333,3 +333,37 @@ it("returns an intact preview Blob while clearing the separate decrypted buffer"
   await expect(vault.decryptFile(entry)).rejects.toThrow("length does not match");
   expect([...wrong]).toEqual([0,0]);
 });
+
+it("recovers an existing Safe after an initial storage read failure without replacing its key",async()=>{
+  const saved=JSON.stringify({folders:[{id:"saved",name:"Private",createdAt:1,files:[]}],crypto:secrets});
+  localStorage.setItem("vault.store.v3",saved);
+  const original=Storage.prototype.getItem;
+  let blocked=true;
+  const read=vi.spyOn(Storage.prototype,"getItem").mockImplementation(function(this:Storage,key:string){
+    if(blocked&&key==="vault.store.v3")throw new Error("storage unavailable");
+    return original.call(this,key);
+  });
+  try{
+    const {vault}=await import("./vault-store");
+    await expect(vault.verifyPassword("correct")).rejects.toThrow("Safe metadata could not be read");
+    blocked=false;
+    await expect(vault.setInitialPassword("new")).rejects.toThrow("Password already set");
+    mockCrypto.unlock.mockResolvedValueOnce(fileKey);
+    expect(await vault.verifyPassword("correct")).toBe(true);
+    expect(vault.isUnlocked()).toBe(true);
+    expect(mockCrypto.init).not.toHaveBeenCalled();
+    expect(localStorage.getItem("vault.store.v3")).toBe(saved);
+  }finally{read.mockRestore();}
+});
+
+it("does not authorize a new Safe from a missing index after a failed initial read",async()=>{
+  const original=Storage.prototype.getItem;
+  const read=vi.spyOn(Storage.prototype,"getItem").mockImplementationOnce(()=>{throw new Error("storage unavailable");});
+  try{
+    const {vault}=await import("./vault-store");
+    await expect(vault.setInitialPassword("1234")).rejects.toThrow("Safe metadata could not be read");
+    await expect(vault.setInitialPassword("1234")).rejects.toThrow("Safe metadata could not be read");
+    expect(mockCrypto.init).not.toHaveBeenCalled();
+    expect(original.call(localStorage,"vault.store.v3")).toBeNull();
+  }finally{read.mockRestore();}
+});

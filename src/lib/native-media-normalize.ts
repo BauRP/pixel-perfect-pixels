@@ -54,15 +54,17 @@ export function publicMediaRowKey(uri: string): string | null {
 
 /** Native results are newest first. Keep one entry per actual provider row,
  * not per display name, so distinct files with the same name stay visible. */
-export function createNativeMediaDeduplicator(): (uri: string) => boolean {
+export function createNativeMediaDeduplicator(): ((uri: string) => boolean) & { has(uri: string): boolean } {
   const seen = new Set<string>();
-  return (uri) => {
+  const identity = (uri: string) => publicMediaRowKey(uri) ?? uri;
+  const accept = (uri: string) => {
     // MediaStore.Files and typed image/video collections use the same
     // row ID within a volume. Suppress aliases without rewriting the
     // retained row URI or conflating separate storage volumes.
-    const key = publicMediaRowKey(uri) ?? uri;
+    const key = identity(uri);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   };
+  return Object.assign(accept, { has: (uri: string) => seen.has(identity(uri)) });
 }
