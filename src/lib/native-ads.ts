@@ -148,6 +148,7 @@ let started = false;
 let starting: Promise<void> | null = null;
 let startRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let bridgeRetryCount = 0;
+let appLifecycleState: "idle" | "pending" | "ready" = "idle";
 let canRequestAds = false;
 let bootReadyCancel: (() => void) | null = null;
 const networkFreshness = createAsyncSnapshotGate();
@@ -434,13 +435,13 @@ async function requestAd(): Promise<void> {
  * Keep Nova's own UMP, NativeAdsPlugin, ad slot and layout behavior.
  */
 function scheduleBridgeRetry() {
-  if (started || screenActive === 0 || startRetryTimer !== null) return;
+  if (started || screenActive === 0 || !inForeground() || startRetryTimer !== null) return;
   const delay = Math.min(2_000 * (2 ** Math.min(bridgeRetryCount, 4)), 30_000);
   bridgeRetryCount += 1;
   adLog("warn", `NativeAds bridge not ready; retrying in ${delay} ms`);
   startRetryTimer = setTimeout(() => {
     startRetryTimer = null;
-    void start();
+    if (screenActive > 0 && inForeground() && hasMeasuredGalleryLayout()) void start();
   }, delay);
 }
 
@@ -455,6 +456,7 @@ async function initializeNativeAds(): Promise<void> {
     scheduleBridgeRetry();
     return;
   }
+  if (screenActive === 0 || !inForeground()) return;
 
   const handles: Array<{ remove: () => Promise<void> }> = [];
   try {
@@ -484,22 +486,8 @@ async function initializeNativeAds(): Promise<void> {
     if (startRetryTimer !== null) clearTimeout(startRetryTimer);
     startRetryTimer = null;
 
-    // The optional lifecycle bridge must not hold the authoritative UMP
-    // snapshot hostage if its registration callback never returns.
-    void import("@capacitor/app").then(({App}) =>
-      App.addListener("appStateChange", ({isActive}) => {
-        foreground = isActive;
-        if (!isActive) {
-          clearStatusTimer();
-          clearRetry();
-          hideNativeAd();
-          return;
-        }
-        resumeVisibleAds();
-      }),
-    ).catch(() => {
-      // The document visibility listener and native Activity remain active.
-    });
+    // Optional lifecycle registration cannot delay authoritative consent.
+    ensureAppLifecycleListener();
 
     // A push received during getConsentStatus is newer.
     if (consentFreshness.isCurrent(consentToken)) onConsent(consent);
@@ -517,6 +505,28 @@ async function initializeNativeAds(): Promise<void> {
     adLog("error", `NativeAds startup incomplete: ${error instanceof Error ? error.message : String(error)}`);
     scheduleBridgeRetry();
   }
+}
+
+/** Retry a rejected optional subscription on the next visible lifecycle
+ * event. Never duplicate a successful or still pending native listener. */
+function ensureAppLifecycleListener() {
+  if (!started || appLifecycleState !== "idle") return;
+  appLifecycleState = "pending";
+  void import("@capacitor/app").then(({App}) =>
+    App.addListener("appStateChange", ({isActive}) => {
+      foreground = isActive;
+      if (!isActive) {
+        clearStatusTimer();
+        clearRetry();
+        if (startRetryTimer !== null) clearTimeout(startRetryTimer);
+        startRetryTimer = null;
+        hideNativeAd();
+        return;
+      }
+      resumeVisibleAds();
+    }),
+  ).then(() => { appLifecycleState = "ready"; })
+    .catch(() => { appLifecycleState = "idle"; });
 }
 
 let pendingConsentRead = false;
@@ -571,6 +581,7 @@ async function refreshPendingConsent(): Promise<void> {
 function resumeVisibleAds() {
   if (!inForeground() || screenActive === 0) return;
   if (started) {
+    ensureAppLifecycleListener();
     void refreshVisibleNetwork();
     if (!canRequestAds) void refreshPendingConsent();
   }
@@ -588,12 +599,14 @@ function onAdVisibilityChange() {
   if (document.visibilityState === "hidden") {
     clearStatusTimer();
     clearRetry();
+    if (startRetryTimer !== null) clearTimeout(startRetryTimer);
+    startRetryTimer = null;
     hideNativeAd();
   } else resumeVisibleAds();
 }
 
 function start(): Promise<void> {
-  if (started || !isNativeAdSupported()) return Promise.resolve();
+  if (started || !isNativeAdSupported() || screenActive === 0 || !inForeground()) return Promise.resolve();
   if (starting) return starting;
   const run = initializeNativeAds();
   starting = run.finally(() => { starting = null; });

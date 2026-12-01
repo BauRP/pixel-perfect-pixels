@@ -46,11 +46,15 @@ const syncSystemStatusBar = createSingleFlightRefresh(async () => {
       getComputedStyle(document.documentElement).getPropertyValue("--color-background").trim(),
       light ? "#f9fafb" : "#000000",
     );
-    await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark });
-    if (/^#[0-9a-f]{6}$/i.test(bg)) await StatusBar.setBackgroundColor({ color: bg });
-    await StatusBar.show();
-    await updateSystemBarAppearance(light);
+    // Android edge-to-edge can reject the legacy background colour command.
+    // Failure of that optional command must not skip navigation icon contrast.
+    await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {});
+    if (/^#[0-9a-f]{6}$/i.test(bg)) await StatusBar.setBackgroundColor({ color: bg }).catch(() => {});
+    await StatusBar.show().catch(() => {});
   } catch { console.warn("[status-bar] unavailable"); }
+  try {
+    await updateSystemBarAppearance(document.documentElement.classList.contains("light"));
+  } catch { console.warn("[system-bars] appearance unavailable"); }
 });
 function useSystemStatusBar() {
   const theme = useVault((s) => s.theme);

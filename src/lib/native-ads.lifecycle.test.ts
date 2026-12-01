@@ -513,3 +513,38 @@ it("completes authoritative consent initialization despite a stalled optional Ap
     expect(getNativeAdState()).toBe("LOADED");
   } finally {stop();}
 });
+
+it("recovers a rejected optional lifecycle subscription without restarting the ad bridge", async () => {
+  mock.appListener.mockRejectedValueOnce(new Error("optional listener unavailable"));
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try {
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    await vi.waitFor(()=>expect(mock.appListener).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    await Promise.resolve();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(()=>expect(mock.appListener).toHaveBeenCalledTimes(2));
+    await vi.waitFor(()=>expect(mock.events.has("appStateChange")).toBe(true));
+    await Promise.resolve();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+    expect(mock.appListener).toHaveBeenCalledTimes(2);
+    expect(mock.addListener).toHaveBeenCalledTimes(5);
+  } finally {stop();}
+});
+
+it("defers native ad startup until the gallery is actually visible", async () => {
+  vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try {
+    await Promise.resolve();
+    expect(mock.addListener).not.toHaveBeenCalled();
+    vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    expect(mock.addListener).toHaveBeenCalledTimes(5);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+  } finally {stop();}
+});

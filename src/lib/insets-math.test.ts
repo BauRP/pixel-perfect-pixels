@@ -136,3 +136,10 @@ describe("real Android WindowInsets readiness", () => {
     expect(isTrustedNativeInsetsSnapshot({ measured: true, top: 0, bottom: 20, left: 40, right: 0 })).toBe(true);
   });
 });
+
+it("does not treat malformed keyboard state as a trusted native push", () => {
+  const measured = { measured: true, top: 24, bottom: 48, left: 0, right: 0 };
+  expect(isTrustedNativeInsetsSnapshot({...measured,keyboardVisible:true})).toBe(true);
+  expect(isTrustedNativeInsetsSnapshot({...measured,keyboardVisible:false})).toBe(true);
+  expect(isTrustedNativeInsetsSnapshot({...measured,keyboardVisible:"true" as unknown as boolean})).toBe(false);
+});

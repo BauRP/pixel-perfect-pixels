@@ -71,6 +71,7 @@ export function isMeasuredViewport(width: number, height: number): boolean {
  */
 export function isTrustedNativeInsetsSnapshot(input: RawSystemInsets & { measured?: boolean }): boolean {
   return input?.measured === true &&
+    (input.keyboardVisible === undefined || typeof input.keyboardVisible === "boolean") &&
     [input.top, input.bottom, input.left, input.right].every(
       value => typeof value === "number" && Number.isFinite(value) && value >= 0,
     );

@@ -24,7 +24,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  */
 @CapacitorPlugin(name = "SystemInsets")
 public class SystemInsetsPlugin extends Plugin {
-    private volatile JSObject latest = new JSObject();
+    // Only delivered OS events participate in event deduplication. Snapshot
+    // reads are independent and must not suppress the next real push.
+    private String lastPublishedInsets = null;
 
     /** One consistent snapshot for changes and for the first JS request. */
     private JSObject snapshot(View view, WindowInsetsCompat windowInsets) {
@@ -58,9 +60,8 @@ public class SystemInsetsPlugin extends Plugin {
     }
 
     private void publish(JSObject next) {
-        String before = latest.toString();
-        latest = next;
-        if (before.equals(next.toString())) return;
+        String signature = next.toString();
+        if (signature.equals(lastPublishedInsets)) return;
         // Activity recreation can deliver one final WindowInsets callback
         // after the old Capacitor JavaScript bridge has been detached.
         // The old listener then throws "triggerEvent of undefined" and
@@ -70,6 +71,7 @@ public class SystemInsetsPlugin extends Plugin {
                 || getBridge() == null || getBridge().getWebView() == null
                 || !getBridge().getWebView().isAttachedToWindow()) return;
         notifyListeners("insetsChanged", next, true);
+        lastPublishedInsets = signature;
     }
 
     @Override
@@ -170,7 +172,6 @@ public class SystemInsetsPlugin extends Plugin {
                 // Real OS WindowInsets events continue through publish() in
                 // onApplyWindowInsets, so gesture/3-button/IME updates remain.
                 JSObject measured = snapshot(source, current);
-                latest = measured;
                 call.resolve(measured);
                 return;
             }
