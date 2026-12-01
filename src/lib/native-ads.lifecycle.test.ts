@@ -726,3 +726,25 @@ it("refreshes current privacy settings after a newer form even if an older read 
     expect(mock.loadAd).not.toHaveBeenCalled();
   }finally{hook.unmount();}
 });
+
+it("suspends old ad consent while a legacy privacy form status read is pending",async()=>{
+  const {activateNativeAdSlot,getNativeAdState,showPrivacyOptions}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    let finish!: (r:{required:boolean;resolved:boolean;canRequestAds:boolean})=>void;
+    mock.getConsentStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const form=showPrivacyOptions();
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_PENDING"));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("CONSENT_PENDING");
+    mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:false});
+    finish({required:false,resolved:true,canRequestAds:true});
+    expect(await form).toBe(true);
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});

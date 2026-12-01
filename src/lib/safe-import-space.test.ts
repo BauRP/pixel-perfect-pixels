@@ -15,3 +15,11 @@ describe("encrypted Safe disk capacity preflight", () => {
     expect(safeImportHasSpace(NaN, [123])).toBe(true);
   });
 });
+
+it("rejects invalid sizes regardless of available capacity, but allows an empty batch",()=>{
+  for(const size of [NaN,-1,Infinity,0.5,Number.MAX_SAFE_INTEGER+1]){
+    expect(safeImportHasSpace(null,[size])).toBe(false);
+    expect(safeImportHasSpace(20*1024*1024,[size])).toBe(false);
+  }
+  expect(safeImportHasSpace(0,[])).toBe(true);
+});

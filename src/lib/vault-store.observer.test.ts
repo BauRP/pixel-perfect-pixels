@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   subscribers: [] as Array<() => void>,
   writeFile: vi.fn(), readFile: vi.fn(), deleteFile: vi.fn(), mkdir: vi.fn(),
-  encrypt: vi.fn(), init: vi.fn(),
+  encrypt: vi.fn(), init: vi.fn(), free: vi.fn(),
 }));
 vi.mock("./store-selector", () => ({
   useStableStoreSelector: (subscribe: (cb: () => void) => unknown, get: () => unknown, _server: unknown, select: (s: unknown) => unknown) => {
@@ -18,7 +18,7 @@ vi.mock("@capacitor/filesystem", () => ({
 }));
 vi.mock("./native-vault", () => ({
   isNative: () => true, ensurePrivateVaultDir: async () => {},
-  getNativeStorageFreeBytes: async () => null,
+  getNativeStorageFreeBytes: mocks.free,
 }));
 vi.mock("./crypto", () => ({
   initVaultSecrets: mocks.init, encryptBytes: mocks.encrypt,
@@ -34,6 +34,7 @@ beforeEach(() => {
   mocks.encrypt.mockResolvedValue({iv: "iv", cipher: "encrypted"});
   mocks.writeFile.mockResolvedValue({uri: "file:///private"});
   mocks.readFile.mockResolvedValue({data: "encrypted"});
+  mocks.free.mockResolvedValue(null);
 });
 describe("Safe storage commit independent of UI observers", () => {
   it("retains committed native ciphertext when an observer throws and notifies the next observer", async () => {
@@ -89,4 +90,40 @@ it("does not commit a native readback completed after a Safe lock",async()=>{
   await rejected;
   expect(JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files).toEqual([]);
   expect(mocks.deleteFile).toHaveBeenCalledTimes(1);
+});
+
+it("stops a batch before reading more plaintext if free disk space disappears",async()=>{
+  const {vault}=await import("./vault-store");
+  await vault.setInitialPassword("correct");
+  const id=vault.createFolder("Private");
+  const before=localStorage.getItem("vault.store.v3");
+  const read=vi.fn(async()=>new Uint8Array([1,2,3]).buffer);
+  const second=vi.fn(async()=>new Uint8Array([4,5,6]).buffer);
+  mocks.free.mockResolvedValueOnce(10*1024*1024).mockResolvedValueOnce(0);
+  await expect(vault.addFiles(id,[
+    {name:"one.jpg",type:"image/jpeg",size:3,arrayBuffer:read} as unknown as File,
+    {name:"two.jpg",type:"image/jpeg",size:3,arrayBuffer:second} as unknown as File,
+  ])).rejects.toThrow("Not enough device storage");
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(second).not.toHaveBeenCalled();
+  expect(mocks.encrypt).toHaveBeenCalledTimes(1);
+  expect(mocks.deleteFile).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem("vault.store.v3")).toBe(before);
+});
+
+it("provisions an import directory once and rejects invalid batch metadata before any plaintext read",async()=>{
+  const {vault}=await import("./vault-store");
+  await vault.setInitialPassword("correct");
+  const id=vault.createFolder("Private");
+  await vi.waitFor(()=>expect(mocks.writeFile).toHaveBeenCalledWith(expect.objectContaining({path:"nova_vault/.nomedia"})));
+  mocks.mkdir.mockClear(); mocks.writeFile.mockClear();
+  const read=vi.fn(async()=>new Uint8Array([1,2,3]).buffer);
+  const source={name:"one.jpg",type:"image/jpeg",size:3,arrayBuffer:read} as unknown as File;
+  await expect(vault.addFiles(id,[source,{...source,size:NaN}])).rejects.toThrow("read completely");
+  expect(read).not.toHaveBeenCalled();
+  await vault.addFiles(id,[source,source]);
+  expect(mocks.mkdir).toHaveBeenCalledTimes(1);
+  expect(mocks.writeFile.mock.calls.filter(([opts])=>opts.path==="nova_vault/.nomedia")).toHaveLength(1);
+  expect(mocks.readFile).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files).toHaveLength(2);
 });

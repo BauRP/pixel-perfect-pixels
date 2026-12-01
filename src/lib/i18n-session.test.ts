@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
@@ -30,4 +31,42 @@ describe("language choice when Android WebView storage is unavailable", () => {
     expect(ensureLangResolved()).toBe("kk");
     expect(getLang()).toBe("kk");
   });
+});
+
+it("does not replace a saved language when startup storage is temporarily unreadable",async()=>{
+  vi.resetModules();
+  let blocked=true;
+  const save=vi.fn();
+  vi.stubGlobal("localStorage",{
+    getItem:()=>{if(blocked)throw new Error("unavailable");return "kk";},
+    setItem:save,
+  });
+  const {ensureLangResolved,getLang}=await import("./i18n");
+  ensureLangResolved();
+  expect(save).not.toHaveBeenCalled();
+  blocked=false;
+  expect(ensureLangResolved()).toBe("kk");
+  expect(getLang()).toBe("kk");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("preserves the current language on failed external reads and applies a later valid choice",async()=>{
+  vi.resetModules();
+  let blocked=false, stored="ar";
+  vi.stubGlobal("localStorage",{
+    getItem:()=>{if(blocked)throw new Error("unavailable");return stored;},
+    setItem:(_key:string,value:string)=>{stored=value;},
+  });
+  const {ensureLangResolved,useLang}=await import("./i18n");
+  expect(ensureLangResolved()).toBe("ar");
+  const hook=renderHook(()=>useLang());
+  try{
+    blocked=true;
+    act(()=>window.dispatchEvent(new StorageEvent("storage",{key:"vault.lang"})));
+    expect(hook.result.current[0]).toBe("ar");
+    blocked=false;stored="kk";
+    act(()=>window.dispatchEvent(new StorageEvent("storage",{key:"vault.lang"})));
+    expect(hook.result.current[0]).toBe("kk");
+    expect(document.documentElement.getAttribute("dir")).toBe("ltr");
+  }finally{hook.unmount();}
 });

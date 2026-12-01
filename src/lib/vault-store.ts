@@ -178,7 +178,8 @@ async function ensureNativeVaultDir(folderId: string): Promise<void> {
 }
 
 async function writeBlob(folderId: string, id: string, cipherB64: string): Promise<string> {
-  await ensureNativeVaultDir(folderId);
+  // The import provisions the directory once, before reading any media.
+  // Recursive write still handles a missing child directory.
   const path = `${VAULT_DIR}/${folderId}/${id}.enc`;
   await Filesystem.writeFile({
     path,
@@ -233,7 +234,11 @@ export const vault = {
     // Provision the private, .nomedia-guarded directory for this folder
     // right away so ANY user-created folder is vault-backed, not just a
     // hardcoded one.
-    if (isNative()) void ensureNativeVaultDir(id);
+    if (isNative()) void ensureNativeVaultDir(id).catch(() => {
+      // Empty folder metadata is durable; a subsequent import retries the
+      // directory creation and verifies its encrypted write.
+      console.warn("[Vault] private folder provisioning unavailable");
+    });
     return id;
   },
   deleteFolder: (id: string) => {
@@ -269,6 +274,10 @@ export const vault = {
     if (!importKey || !state.unlocked) throw new Error("Vault is locked");
     if (!state.folders.some((f) => f.id === folderId))
       throw new Error("Vault folder no longer exists");
+    if (files.length === 0) return;
+    // Validate the entire input before allocating even the first plaintext.
+    if (files.some(f => !Number.isSafeInteger(f.size) || f.size < 0))
+      throw new Error("Selected file could not be read completely");
     pendingImports.set(folderId, (pendingImports.get(folderId) ?? 0) + 1);
     const encrypted: EncryptedFile[] = [];
     const writtenBlobs: string[] = [];
@@ -297,6 +306,14 @@ export const vault = {
       for (let i = 0; i < files.length; i++) {
         assertCurrent();
         const f = files[i];
+        if (i > 0 && isNative()) {
+          // Free space can change during a long import. Check the next file
+          // before allocating plaintext, not after another large encryption.
+          const free = await getNativeStorageFreeBytes();
+          assertCurrent();
+          if (!safeImportHasSpace(free, [f.size]))
+            throw new Error("Not enough device storage to safely import into Safe");
+        }
         const buf = await readFileBytes(f);
         assertCurrent();
         if (!Number.isSafeInteger(f.size) || f.size < 0 || buf.byteLength !== f.size)

@@ -12,6 +12,7 @@
 //  - Arabic text flows RTL while document layout stays LTR.
 
 import { useCallback, useSyncExternalStore } from "react";
+import { notifyStoreListeners } from "./store-notify";
 
 import { en, type Translation, type TranslationKey } from "./locales/en";
 import { ru } from "./locales/ru";
@@ -72,7 +73,7 @@ const SUPPORTED = new Set<string>(LANGS.map((l) => l.code));
 const KEY = "vault.lang";
 
 let listeners: (() => void)[] = [];
-const emit = () => listeners.forEach((l) => l());
+const emit = () => notifyStoreListeners(listeners);
 // In-app language selection must remain usable even if a WebView temporarily
 // rejects localStorage writes. No sensitive data is kept in this cache.
 let sessionLang: Lang | null = null;
@@ -154,8 +155,21 @@ export function applyDocumentDirection(l: Lang = getLang()) {
  */
 export function ensureLangResolved(): Lang {
   if (typeof window === "undefined") return DEFAULT_LANG;
-  if (hasLang()) {
-    const stored = getLang();
+  if (sessionLang !== null) {
+    applyDocumentDirection(sessionLang);
+    return sessionLang;
+  }
+  let stored: string | null;
+  try { stored = localStorage.getItem(KEY); }
+  catch {
+    // A temporarily unreadable preference is not first launch. Do not
+    // overwrite a previously selected language with automatic detection.
+    const detected = detectDeviceLang();
+    applyDocumentDirection(detected);
+    return detected;
+  }
+  if (isLang(stored)) {
+    sessionLang = stored;
     applyDocumentDirection(stored);
     return stored;
   }
@@ -169,8 +183,11 @@ function onLangStorage(event: StorageEvent) {
   const previous = getLang();
   // A true cross-tab storage event invalidates the session cache. This
   // avoids an old language selection fighting a newer choice in another tab.
-  sessionLang = null;
-  const next = getLang();
+  let stored: string | null;
+  try { stored = localStorage.getItem(KEY); }
+  catch { return; }
+  sessionLang = isLang(stored) ? stored : null;
+  const next = sessionLang ?? DEFAULT_LANG;
   applyDocumentDirection(next);
   if (next !== previous) emit();
 }

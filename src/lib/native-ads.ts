@@ -803,13 +803,16 @@ export async function showPrivacyOptions(): Promise<boolean> {
     } else {
       // Older bridge responses require a fresh read. If that fails, do not
       // keep an old grant that may have been withdrawn in the privacy form.
-      const token = consentFreshness.capture();
-      try {
-        const consent = await NativeAds.getConsentStatus();
-        if (consentFreshness.isCurrent(token)) onConsent(consent);
-      } catch {
-        if (consentFreshness.isCurrent(token) && consentFreshness.isCurrent(formConsentToken))
-          onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
+      // A newer authoritative push already settled the form; do not
+      // supersede it with a legacy snapshot. Otherwise suspend admission
+      // immediately, not only after a potentially stalled callback fails.
+      if (consentFreshness.isCurrent(formConsentToken)) {
+        onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
+        const token = consentFreshness.capture();
+        try {
+          const consent = await NativeAds.getConsentStatus();
+          if (consentFreshness.isCurrent(token)) onConsent(consent);
+        } catch { /* remain consent-pending until an authoritative update */ }
       }
     }
     watchPrivacy();
