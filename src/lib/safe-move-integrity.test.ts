@@ -29,3 +29,13 @@ describe("Safe move original revalidation", () => {
     expect(currentSecuredNativePaths([{id:"browser"}],[{id:"browser"}],()=>false)).toEqual([]);
   });
 });
+
+it("retains originals with conflicting path or ID records while allowing an unambiguous secured row",()=>{
+  const a={id:"a",nativeUri:"content://media/external/file/1"};
+  const b={id:"b",nativeUri:"content://media/external/file/2"};
+  const conflict={...a,id:"other"};
+  expect(currentSecuredNativePaths([a,b],[a,b,conflict],()=>false)).toEqual([b.nativeUri]);
+  expect(currentSecuredNativePaths([a,b],[a,b,{...a,nativeUri:"content://media/external/file/3"}],()=>false)).toEqual([b.nativeUri]);
+  expect(currentSecuredNativePaths([a,conflict,b],[a,b],()=>false)).toEqual([b.nativeUri]);
+  expect(currentSecuredNativePaths([a,a,b],[a,a,b],()=>false)).toEqual([a.nativeUri,b.nativeUri]);
+});

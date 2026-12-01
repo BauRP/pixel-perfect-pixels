@@ -172,10 +172,19 @@ function SafeFolderView() {
       if (protectedItems.length > 0) toast.warning(t("protected_toast"));
       if (movable.length === 0) return;
 
+      // Resolve the picker against the live authorized index before any
+      // private read. Retain only exact, unambiguous native source rows.
+      const nativePaths = isNative() ? new Set(currentSecuredNativePaths(
+        movable, deviceScan.authorizedNativeRows(), photoFlags.isProtected,
+      )) : null;
+      const uniqueMovable = [...new Set(movable)].filter(item =>
+        nativePaths === null || (!!item.nativeUri && nativePaths.has(item.nativeUri)));
+      if (uniqueMovable.length === 0) throw new Error(t("no_readable_files"));
+
       // 1. Read + encrypt each permitted item into the app's private,
       //    .nomedia-guarded internal directory (one at a time).
       const secured: ScannedItem[] = [];
-      for (const it of movable) {
+      for (const it of uniqueMovable) {
         requireSafeSession(accessToken);
         try {
           // Re-read native media rather than moving a cached preview of an older file.

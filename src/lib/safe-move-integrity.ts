@@ -16,10 +16,30 @@ export function currentSecuredNativePaths<T extends {id:string; nativeUri?:strin
 ): string[] {
   const candidates = new Set(secured);
   const present = new Set<T>();
-  for (const item of current) if (candidates.has(item)) present.add(item);
+  const byPath = new Map<string,T>();
+  const byId = new Map<string,T>();
+  const ambiguousPaths = new Set<string>();
+  const ambiguousIds = new Set<string>();
+  // A repeated reference is harmless; distinct records claiming the same
+  // source path or selection ID cannot authorize deleting that source.
+  const index = (item:T) => {
+    const previousId = byId.get(item.id);
+    if (previousId && previousId !== item) ambiguousIds.add(item.id);
+    else byId.set(item.id,item);
+    if (!item.nativeUri) return;
+    const previousPath = byPath.get(item.nativeUri);
+    if (previousPath && previousPath !== item) ambiguousPaths.add(item.nativeUri);
+    else byPath.set(item.nativeUri,item);
+  };
+  for (const item of secured) index(item);
+  for (const item of current) {
+    index(item);
+    if (candidates.has(item)) present.add(item);
+  }
   const paths = new Set<string>();
   for (const item of secured) {
-    if (present.has(item) && item.nativeUri && !isProtected(item.id)) paths.add(item.nativeUri);
+    if (present.has(item) && item.nativeUri && !ambiguousPaths.has(item.nativeUri) &&
+        !ambiguousIds.has(item.id) && !isProtected(item.id)) paths.add(item.nativeUri);
   }
   return [...paths];
 }

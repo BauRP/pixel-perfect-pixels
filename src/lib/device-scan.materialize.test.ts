@@ -204,3 +204,13 @@ it("does not start native source reading for a cancelled Safe session",async()=>
   await expect(materializeFile(item(4),{fresh:true,assertCurrent:()=>{throw new Error("Vault locked");}})).rejects.toThrow("Vault locked");
   expect(native.readFile).not.toHaveBeenCalled();
 });
+
+it("keeps the materialized file intact while retiring the separate decoded byte buffer",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const fill=vi.spyOn(Uint8Array.prototype,"fill");
+  try{
+    const file=await materializeFile(item(4),{fresh:true});
+    expect(fill).toHaveBeenCalledWith(0);
+    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([1,2,3,4]);
+  }finally{fill.mockRestore();}
+});

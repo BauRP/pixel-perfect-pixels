@@ -716,7 +716,8 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
     }
     // Retry placement, not AdLoader; hidden/outside slots are valid outcomes.
     if (typeof result?.shown !== "boolean" ||
-        result.reason === "VIEW_NOT_READY" || result.reason === "WEBVIEW_NOT_READY") {
+        (result.reason !== undefined && typeof result.reason !== "string") ||
+        (!result.shown && result.reason !== "HIDDEN" && result.reason !== "OUTSIDE_VISIBLE_AD_SLOT")) {
       throw new Error("Native ad placement temporarily unavailable");
     }
   },

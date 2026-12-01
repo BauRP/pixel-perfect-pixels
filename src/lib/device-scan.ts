@@ -189,9 +189,17 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
     throw new Error("Invalid Android media data");
   const bytes = typeof payload === "string"
     ? await decodeBase64InBatches(payload, 256 * 1024, assertCurrent) : payload;
-  assertCurrent();
-  const mime = mediaMime(item);
-  const file = new File([bytes], item.name, { type: mime, lastModified: item.mtime });
+  const file = (() => {
+    try {
+      assertCurrent();
+      const mime = mediaMime(item);
+      return new File([bytes], item.name, { type: mime, lastModified: item.mtime });
+    } finally {
+      // File snapshots BufferSource inputs. Retire our separate decoded
+      // allocation even when authorization or File construction fails.
+      if (bytes instanceof Uint8Array) bytes.fill(0);
+    }
+  })();
   // A destructive Safe move requires a fresh, complete source read. If
   // MediaStore reports a known size and the provider returns different
   // bytes, refuse the move rather than encrypting a truncated replacement.

@@ -921,3 +921,20 @@ it("does not revoke a newer authoritative consent event on rejection of an obsol
     expect(mock.getConsentStatus).toHaveBeenCalledTimes(1);
   }finally{stop();}
 });
+
+it("retries an unexplained placement rejection without loading a second creative",async()=>{
+  mock.bounds.mockResolvedValueOnce({shown:false});
+  const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    setNativeAdBounds({x:0,y:0,width:120,height:120,clipTop:0,clipBottom:400,visible:true,label:"Ad",
+      colors:{surface:"#000",border:"#000",foreground:"#fff",muted:"#000",accent:"#000",accentForeground:"#fff"}});
+    await vi.waitFor(()=>expect(mock.bounds).toHaveBeenCalledTimes(2));
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    expect(getNativeAdState()).toBe("LOADED");
+  }finally{stop();}
+});
