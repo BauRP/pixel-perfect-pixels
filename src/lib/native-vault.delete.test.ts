@@ -180,3 +180,17 @@ describe("live authorization of successive delete batches", () => {
     expect(await deleteOriginals(paths.slice(0,1),()=>true)).toEqual({deleted:paths.slice(0,1),failed:[]});
   });
 });
+
+it("rejects aliases of the same public row before any destructive confirmation, even across batches",async()=>{
+  const {deleteOriginals}=await import("./native-vault");
+  const file="content://media/external_primary/file/17";
+  const photo="content://media/external_primary/images/media/17";
+  const others=Array.from({length:500},(_,i)=>"content://media/external/file/"+(i+1));
+  const paths=[file,...others,photo];
+  expect(await deleteOriginals(paths)).toEqual({deleted:[],failed:paths});
+  expect(mock.nativeDelete).not.toHaveBeenCalled();
+  const card="content://media/external_ABCD-1234/images/media/17";
+  mock.nativeDelete.mockResolvedValueOnce({deleted:[file,card],failed:[]});
+  expect(await deleteOriginals([file,file,card])).toEqual({deleted:[file,card],failed:[]});
+  expect(mock.nativeDelete).toHaveBeenCalledTimes(1);
+});

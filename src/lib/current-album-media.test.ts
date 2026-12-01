@@ -26,3 +26,11 @@ it("rejects same-ID native replacements rather than sharing or deleting an unsee
   expect(currentAlbumSelection([replacement,other],[original,other],true)).toBeNull();
   expect(currentAlbumSelection([replacement],[original],false)).toEqual([replacement]);
 });
+
+it("rejects ambiguous selected IDs without blocking unrelated items or identical references",()=>{
+  const a={id:"a",name:"old.jpg"}, replacement={id:"a",name:"new.jpg"}, b={id:"b",name:"other.jpg"};
+  expect(currentAlbumMedia([a,replacement,b],["a","b"])).toBeNull();
+  expect(currentAlbumMedia([a,replacement,b],["b"])).toEqual([b]);
+  expect(currentAlbumMedia([a,a,b],["a","a"])).toEqual([a]);
+  expect(currentAlbumSelection([replacement],[a,replacement],true)).toBeNull();
+});

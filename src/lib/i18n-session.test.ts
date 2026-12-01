@@ -70,3 +70,41 @@ it("preserves the current language on failed external reads and applies a later 
     expect(document.documentElement.getAttribute("dir")).toBe("ltr");
   }finally{hook.unmount();}
 });
+
+it("recovers a missed language update on focus without replacing the durable choice",async()=>{
+  vi.resetModules();
+  let blocked=false,stored="ar";
+  const save=vi.fn();
+  vi.stubGlobal("localStorage",{getItem:()=>{if(blocked)throw new Error("unavailable");return stored;},setItem:save});
+  const {ensureLangResolved,useLang}=await import("./i18n");
+  expect(ensureLangResolved()).toBe("ar");
+  const hook=renderHook(()=>useLang());
+  try{
+    blocked=true;stored="kk";
+    act(()=>window.dispatchEvent(new StorageEvent("storage",{key:"vault.lang"})));
+    expect(hook.result.current[0]).toBe("ar");
+    blocked=false;
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(hook.result.current[0]).toBe("kk");
+    expect(document.documentElement.getAttribute("lang")).toBe("kk");
+    expect(save).not.toHaveBeenCalled();
+  }finally{hook.unmount();}
+});
+
+it("uses a consistent detected language during startup failure and recovers on focus",async()=>{
+  vi.resetModules();
+  let blocked=true;
+  const save=vi.fn();
+  vi.stubGlobal("localStorage",{getItem:()=>{if(blocked)throw new Error("unavailable");return "kk";},setItem:save});
+  const {ensureLangResolved,getLang,useLang}=await import("./i18n");
+  const fallback=ensureLangResolved();
+  expect(getLang()).toBe(fallback);
+  const hook=renderHook(()=>useLang());
+  try{
+    expect(hook.result.current[0]).toBe(fallback);
+    blocked=false;
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(hook.result.current[0]).toBe("kk");
+    expect(save).not.toHaveBeenCalled();
+  }finally{hook.unmount();}
+});

@@ -5,11 +5,17 @@ export function currentAlbumMedia<T extends { id: string }>(
   items: readonly T[] | undefined, ids: readonly string[],
 ): T[] | null {
   if (!items || ids.length === 0) return null;
-  const byId = new Map(items.map(item => [item.id, item]));
+  const byId = new Map<string, T>();
+  const ambiguous = new Set<string>();
+  for (const item of items) {
+    const prior = byId.get(item.id);
+    if (prior && prior !== item) ambiguous.add(item.id);
+    else byId.set(item.id,item);
+  }
   const selected: T[] = [];
   for (const id of new Set(ids)) {
     const item = byId.get(id);
-    if (!item) return null;
+    if (!item || ambiguous.has(id)) return null;
     selected.push(item);
   }
   return selected;
@@ -22,6 +28,11 @@ export function currentAlbumSelection<T extends {id:string}>(
 ): T[] | null {
   const selected = currentAlbumMedia(items, requested.map(item=>item.id));
   if (!selected || !requireSameObject) return selected;
-  const expected = new Map(requested.map(item=>[item.id,item]));
+  const expected = new Map<string,T>();
+  for (const item of requested) {
+    const prior = expected.get(item.id);
+    if (prior && prior !== item) return null;
+    expected.set(item.id,item);
+  }
   return selected.every(item=>expected.get(item.id)===item) ? selected : null;
 }

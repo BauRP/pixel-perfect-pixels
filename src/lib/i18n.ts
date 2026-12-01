@@ -77,6 +77,10 @@ const emit = () => notifyStoreListeners(listeners);
 // In-app language selection must remain usable even if a WebView temporarily
 // rejects localStorage writes. No sensitive data is kept in this cache.
 let sessionLang: Lang | null = null;
+// Keep a stable provisional language during a failed storage read. A later
+// focus can recover the actual preference without overwriting it.
+let provisionalLang: Lang | null = null;
+let languageReadPending = false;
 
 function isLang(v: unknown): v is Lang {
   return typeof v === "string" && SUPPORTED.has(v);
@@ -124,6 +128,7 @@ export function hasLang(): boolean {
 
 export function getLang(): Lang {
   if (sessionLang !== null) return sessionLang;
+  if (provisionalLang !== null) return provisionalLang;
   if (typeof window === "undefined") return DEFAULT_LANG;
   try {
     const stored = localStorage.getItem(KEY);
@@ -136,6 +141,8 @@ export function getLang(): Lang {
 export function setLang(l: Lang) {
   const next: Lang = isLang(l) ? l : DEFAULT_LANG;
   sessionLang = next;
+  provisionalLang = null;
+  languageReadPending = false;
   try { localStorage.setItem(KEY, next); } catch { /* private mode */ }
   applyDocumentDirection(next);
   emit();
@@ -165,12 +172,18 @@ export function ensureLangResolved(): Lang {
     // A temporarily unreadable preference is not first launch. Do not
     // overwrite a previously selected language with automatic detection.
     const detected = detectDeviceLang();
+    provisionalLang = detected;
+    languageReadPending = true;
     applyDocumentDirection(detected);
     return detected;
   }
   if (isLang(stored)) {
+    const previous = provisionalLang;
     sessionLang = stored;
+    provisionalLang = null;
+    languageReadPending = false;
     applyDocumentDirection(stored);
+    if (previous !== null && previous !== stored) emit();
     return stored;
   }
   const detected = detectDeviceLang();
@@ -178,28 +191,38 @@ export function ensureLangResolved(): Lang {
   return detected;
 }
 
-function onLangStorage(event: StorageEvent) {
-  if (event.key !== null && event.key !== KEY) return;
-  const previous = getLang();
+function onLangStorage(event?: StorageEvent) {
+  if (event && event.key !== null && event.key !== KEY) return;
+  const previous = sessionLang ?? provisionalLang ?? DEFAULT_LANG;
   // A true cross-tab storage event invalidates the session cache. This
   // avoids an old language selection fighting a newer choice in another tab.
   let stored: string | null;
   try { stored = localStorage.getItem(KEY); }
-  catch { return; }
+  catch { languageReadPending = true; return; }
+  languageReadPending = false;
+  provisionalLang = null;
   sessionLang = isLang(stored) ? stored : null;
   const next = sessionLang ?? DEFAULT_LANG;
   applyDocumentDirection(next);
   if (next !== previous) emit();
 }
 
+function recoverLanguageRead() {
+  if (languageReadPending) onLangStorage();
+}
+
 function subscribe(cb: () => void) {
-  if (listeners.length === 0 && typeof window !== "undefined")
+  if (listeners.length === 0 && typeof window !== "undefined") {
     window.addEventListener("storage", onLangStorage);
+    window.addEventListener("focus", recoverLanguageRead);
+  }
   listeners.push(cb);
   return () => {
     listeners = listeners.filter((x) => x !== cb);
-    if (listeners.length === 0 && typeof window !== "undefined")
+    if (listeners.length === 0 && typeof window !== "undefined") {
       window.removeEventListener("storage", onLangStorage);
+      window.removeEventListener("focus", recoverLanguageRead);
+    }
   };
 }
 

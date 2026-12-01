@@ -119,9 +119,19 @@ export async function deleteOriginals(
 ): Promise<DeleteResult> {
   if (!isNative() || paths.length === 0 || deleteInFlight)
     return { deleted: [], failed: paths };
+  const all = [...new Set(paths)];
+  // A single MediaStore row may be represented by a typed URI and a Files
+  // alias. Never send contradictory aliases across separate confirmation
+  // batches or guess which exact receipt authorizes a destructive action.
+  const seenRows = new Set<string>();
+  for (const path of all) {
+    const key = publicMediaRowKey(path);
+    if (key === null) continue;
+    if (seenRows.has(key)) return { deleted: [], failed: all };
+    seenRows.add(key);
+  }
   deleteInFlight = true;
   const confirmed = new Set<string>();
-  const all = [...new Set(paths)];
   try {
     const requested = all.filter(Boolean);
     for (let offset = 0; offset < requested.length; offset += DELETE_BATCH_SIZE) {
