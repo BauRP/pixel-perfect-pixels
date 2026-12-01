@@ -116,3 +116,15 @@ it("shares each selected public URI once in the original selection order",async(
   expect(await shareNativeAlbum([b,a,b],"Album")).toBe(true);
   expect(mock.shareMediaUris).toHaveBeenCalledWith({uris:[b,a],title:"Album",mime:"*/*"});
 });
+
+it("rejects empty or malformed explicit share bytes before opening Android chooser",async()=>{
+  const {shareNative}=await import("./native-vault");
+  const path="content://media/external/images/media/1";
+  for(const base64 of ["","A","AQ==AQ==","AQ!D"])
+    expect(await shareNative({path,base64})).toBe(false);
+  expect(await shareNative({})).toBe(false);
+  expect(mock.shareFile).not.toHaveBeenCalled();
+  mock.shareFile.mockResolvedValueOnce({success:true});
+  expect(await shareNative({base64:"AQID",name:"photo.jpg",mime:"image/jpeg"})).toBe(true);
+  expect(mock.shareFile).toHaveBeenCalledTimes(1);
+});

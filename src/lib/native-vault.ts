@@ -240,6 +240,9 @@ export async function shareNative(opts: {
   path?: string; base64?: string; name?: string; mime?: string; title?: string;
 }): Promise<boolean> {
   if (!isNative() || nativeShareInFlight) return false;
+  // Explicit decoded exports cannot silently fall back to another source.
+  if (opts.base64 !== undefined && compactBase64Length(opts.base64) === null) return false;
+  if (opts.base64 === undefined && !opts.path) return false;
   nativeShareInFlight = true;
   try {
     const res = await SecureVault.shareFile(opts);

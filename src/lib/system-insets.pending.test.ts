@@ -46,7 +46,7 @@ describe("Android system insets during WebView startup", () => {
     // First native registration rejects, but a subsequent lifecycle event
     // must reattach the listener rather than relying only on polling.
     fakeNative.registration.mockImplementationOnce(() => { throw new Error("not ready"); });
-    const { initSystemInsets } = await import("./system-insets");
+    const { initSystemInsets, refreshSystemInsetsForViewport } = await import("./system-insets");
     initSystemInsets();
     await vi.advanceTimersByTimeAsync(500);
     expect(fakeNative.getInsets.mock.calls.length).toBeGreaterThanOrEqual(3);
@@ -55,7 +55,7 @@ describe("Android system insets during WebView startup", () => {
 
     // A stale/unmeasured getInsets response must not cancel the genuine
     // navigation and status bar geometry already delivered by Android.
-    window.dispatchEvent(new Event("focus"));
+    refreshSystemInsetsForViewport();
     await vi.advanceTimersByTimeAsync(200);
     expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
     expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("48px");

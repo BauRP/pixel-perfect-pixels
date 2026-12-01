@@ -118,7 +118,7 @@ export function initSystemInsets(): void {
     }
   });
   nativeRefresh = refresh;
-  nativeResubscribe = () => {
+  const reapplyMeasuredInsets = () => {
     if (lastAppliedNativeInsets) apply(lastAppliedNativeInsets);
   };
   // Read immediately rather than waiting for native listener registration;
@@ -141,13 +141,16 @@ export function initSystemInsets(): void {
       refresh();
     });
   };
+  nativeResubscribe = () => {
+    subscribeInsets();
+    reapplyMeasuredInsets();
+  };
   subscribeInsets();
   // Android resize/visualViewport.scroll may fire dozens of times before
   // a compositor frame. Keep prompt CSS padding from cached real insets,
   // but coalesce the bridge reads into a single bounded timer per burst.
   let queuedWindowRefresh = false;
   const refreshForWindow = () => {
-    subscribeInsets();
     nativeResubscribe?.();
     if (queuedWindowRefresh) return;
     queuedWindowRefresh = true;

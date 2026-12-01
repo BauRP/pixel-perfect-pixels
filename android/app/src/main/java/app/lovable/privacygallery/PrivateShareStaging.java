@@ -5,6 +5,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
 import java.util.UUID;
 
 /**
@@ -21,17 +23,19 @@ final class PrivateShareStaging {
 
     static File stageBase64(File cacheRoot, String name, String encoded) throws IOException {
         try (InputStream media = PublicMediaStreams.fromBase64(encoded)) {
-            return stage(cacheRoot, name, media);
+            return stage(cacheRoot, name, media, -1L);
         }
     }
 
     static File stageFile(File cacheRoot, String name, File source) throws IOException {
+        long length = source.length();
+        if (length <= 0) throw new IOException("Empty media");
         try (InputStream media = new FileInputStream(source)) {
-            return stage(cacheRoot, name, media);
+            return stage(cacheRoot, name, media, length);
         }
     }
 
-    private static File stage(File cacheRoot, String name, InputStream media)
+    static File stage(File cacheRoot, String name, InputStream media, long expectedBytes)
             throws IOException {
         File parent = new File(cacheRoot, "shared");
         if (!parent.isDirectory() && !parent.mkdirs())
@@ -48,9 +52,14 @@ final class PrivateShareStaging {
         File output = new File(folder, PublicMediaWritePolicy.fileName(name));
         boolean complete = false;
         try {
+            MessageDigest digest = MediaContentVerification.sha256();
+            long count;
             try (FileOutputStream out = new FileOutputStream(output)) {
-                PublicMediaStreams.copy(media, out);
+                count = PublicMediaStreams.copyVerified(new DigestInputStream(media, digest), out, expectedBytes);
                 out.getFD().sync();
+            }
+            try (InputStream stored = new FileInputStream(output)) {
+                MediaContentVerification.requireMatch(stored, count, digest.digest());
             }
             complete = true;
             return output;

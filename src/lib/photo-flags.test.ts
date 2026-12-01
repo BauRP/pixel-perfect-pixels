@@ -132,11 +132,17 @@ describe("photo flags: stable React snapshots and durable data", () => {
     unmount();
   });
 
-  it("ignores corrupt storage values and inherited property names", async () => {
+  it("fails closed on corrupt protection without mistaking inherited properties for flags", async () => {
     localStorage.setItem("vault.photo.names.v1", "null");
     localStorage.setItem("vault.photo.protected.v1", '["bad"]');
     const { photoFlags } = await import("./photo-flags");
     expect(photoFlags.getName("anything")).toBeNull();
+    expect(photoFlags.refreshProtection()).toBe(false);
+    expect(photoFlags.isProtected("0")).toBe(true);
+    expect(()=>photoFlags.setProtected("0",false)).toThrow("storage unavailable");
+    expect(localStorage.getItem("vault.photo.protected.v1")).toBe('["bad"]');
+    localStorage.setItem("vault.photo.protected.v1","{}");
+    expect(photoFlags.refreshProtection()).toBe(true);
     expect(photoFlags.isProtected("toString")).toBe(false);
     expect(photoFlags.isProtected("0")).toBe(false);
   });
@@ -218,4 +224,36 @@ it("revalidates protection without a mounted gallery and preserves unchanged sna
   expect(photoFlags.refreshProtection()).toBe(true);
   expect(photoFlags.isProtected("anything")).toBe(false);
   expect(photoFlags.isProtected("newlyProtected")).toBe(true);
+});
+
+it("merges flag and rename changes with the latest durable maps without mounted listeners",async()=>{
+  const {photoFlags}=await import("./photo-flags");
+  photoFlags.setProtected("first",true);
+  photoFlags.setName("first","First.jpg");
+  localStorage.setItem("vault.photo.protected.v1",'{"first":true,"second":true}');
+  localStorage.setItem("vault.photo.names.v1",'{"first":"First.jpg","second":"Second.jpg"}');
+  photoFlags.setProtected("third",true);
+  photoFlags.setName("third","Third.jpg");
+  expect(photoFlags.isProtected("second")).toBe(true);
+  expect(photoFlags.getName("second")).toBe("Second.jpg");
+  photoFlags.setProtectedMany(["first"],false);
+  expect(photoFlags.isProtected("second")).toBe(true);
+  expect(photoFlags.isProtected("third")).toBe(true);
+});
+
+it("preserves malformed protection data and last known flags until storage recovers",async()=>{
+  const {photoFlags,getPhotoFlagsSnapshot}=await import("./photo-flags");
+  photoFlags.setProtected("saved",true);
+  const before=getPhotoFlagsSnapshot();
+  for(const bad of ["","{","null","[]"]){
+    localStorage.setItem("vault.photo.protected.v1",bad);
+    expect(photoFlags.refreshProtection()).toBe(false);
+    expect(getPhotoFlagsSnapshot()).toBe(before);
+    expect(photoFlags.isProtected("unseen")).toBe(true);
+    expect(()=>photoFlags.setProtectedMany(["saved"],false)).toThrow("storage unavailable");
+    expect(localStorage.getItem("vault.photo.protected.v1")).toBe(bad);
+  }
+  localStorage.setItem("vault.photo.protected.v1",'{"saved":true}');
+  expect(photoFlags.refreshProtection()).toBe(true);
+  expect(photoFlags.isProtected("unseen")).toBe(false);
 });

@@ -26,8 +26,9 @@ function readEntries<T extends true | string>(
   try { stored = localStorage.getItem(key); }
   catch { return null; }
   try {
-    const raw: unknown = JSON.parse(stored || "{}");
-    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const raw: unknown = JSON.parse(stored ?? "{}");
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+      return key === PROT_KEY ? null : {};
     // Do not trust prototype properties or malformed legacy data.
     const result: Record<string, T> = Object.create(null);
     for (const [id, value] of Object.entries(raw)) {
@@ -43,7 +44,7 @@ function readEntries<T extends true | string>(
     }
     return result;
   } catch {
-    return {};
+    return key === PROT_KEY ? null : {};
   }
 }
 
@@ -160,8 +161,7 @@ export const photoFlags = {
       persistentPhotoFlagKey(id));
   },
   setProtected(id: string, v: boolean): void {
-    getPhotoFlagsSnapshot();
-    if (!protectionReadable) refreshFlags(PROT_KEY);
+    refreshFlags(PROT_KEY);
     if (!protectionReadable) throw new Error("Photo protection storage unavailable");
     const m: ProtectedSet = Object.assign(Object.create(null), getPhotoFlagsSnapshot().prot);
     const stable = clearOldPhotoFlagKeys(m, id);
@@ -175,8 +175,7 @@ export const photoFlags = {
   setProtectedMany(ids: readonly string[], enabled: boolean): void {
     const stableIds = new Set(ids.map(persistentPhotoFlagKey));
     if (stableIds.size === 0) return;
-    getPhotoFlagsSnapshot();
-    if (!protectionReadable) refreshFlags(PROT_KEY);
+    refreshFlags(PROT_KEY);
     if (!protectionReadable) throw new Error("Photo protection storage unavailable");
     const next: ProtectedSet = Object.assign(Object.create(null), getPhotoFlagsSnapshot().prot);
     for (const current of Object.keys(next)) {
@@ -193,8 +192,7 @@ export const photoFlags = {
     return Object.prototype.hasOwnProperty.call(m, stable) ? m[stable] : null;
   },
   setName(id: string, name: string): void {
-    getPhotoFlagsSnapshot();
-    if (!namesReadable) refreshFlags(NAME_KEY);
+    refreshFlags(NAME_KEY);
     if (!namesReadable) throw new Error("Photo name storage unavailable");
     const m: NameMap = Object.assign(Object.create(null), getPhotoFlagsSnapshot().names);
     const stable = clearOldPhotoFlagKeys(m, id);
