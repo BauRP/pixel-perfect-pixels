@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useT, useLang } from "@/lib/i18n";
 import { mediaAccessCopy, mediaScanRecoveryCopy, mediaDeleteUnconfirmedCopy } from "@/lib/media-access-copy";
-import { currentAlbumMedia } from "@/lib/current-album-media";
+import { currentAlbumSelection } from "@/lib/current-album-media";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -130,7 +130,8 @@ function FolderView() {
   const [viewer, setViewer] = useState<ScannedItem | null>(null);
   // A removed or no-longer-authorized item cannot keep a fullscreen viewer
   // alive through a stale React reference, even when other album rows remain.
-  const liveViewer = viewer && availableIds.has(viewer.id) ? viewer : null;
+  const liveViewer = viewer && availableIds.has(viewer.id) &&
+    (!isNative() || folder?.items.includes(viewer)) ? viewer : null;
   useEffect(() => {
     if (viewer && !liveViewer) setViewer(null);
   }, [viewer, liveViewer]);
@@ -230,8 +231,8 @@ function FolderView() {
     if (liveSelected.size === 0) { cancelSelect(); setConfirmDelete(false); return; }
     deletePending.current = true;
     try {
-      const targets = currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items,
-        folder.items.filter(i => liveSelected.has(i.id)).map(i => i.id));
+      const targets = currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items,
+        folder.items.filter(i => liveSelected.has(i.id)), isNative());
       if (!targets) {
         toast.error(mediaScanRecoveryCopy[lang].message);
         setConfirmDelete(false);
@@ -284,7 +285,13 @@ function FolderView() {
     const paths = allowed.map((i) => i.nativeUri ?? i.path).filter(Boolean);
     if (!isNative()) return new Set(paths);
     try {
-      const result = await deleteOriginals(paths);
+      const result = await deleteOriginals(paths, batch => {
+        const current = currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items,
+          allowed.filter(item => batch.includes(item.nativeUri ?? item.path)), true);
+        return current !== null &&
+          current.every(item => !photoFlags.isProtected(item.id)) &&
+          batch.every(path => current.some(item => (item.nativeUri ?? item.path) === path));
+      });
       return new Set(result.deleted);
     } catch { return new Set(); }
   };
@@ -298,7 +305,7 @@ function FolderView() {
    */
   const deleteFromViewer = async (item: ScannedItem) => {
     if (deletePending.current) return;
-    if (!currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items, [item.id])) {
+    if (!currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items, [item], isNative())) {
       setViewer(null);
       if (isNative()) deviceScan.requestRescan();
       return;
@@ -336,7 +343,7 @@ function FolderView() {
   /** Share an entire album or exactly the chosen files: no partial chooser. */
   const shareMediaItems = async (items: ScannedItem[], title: string) => {
     if (items.length === 0) return;
-    const current = currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items, items.map(i => i.id));
+    const current = currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items, items, isNative());
     if (!current) {
       toast.error(t("share_failed"));
       if (isNative()) deviceScan.requestRescan();
@@ -362,7 +369,7 @@ function FolderView() {
   );
 
   const shareItem = async (item: ScannedItem) => {
-    const current = currentAlbumMedia(deviceScan.getAlbum(folder.id)?.items, [item.id]);
+    const current = currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items, [item], isNative());
     if (!current) {
       toast.error(t("share_failed"));
       if (isNative()) deviceScan.requestRescan();

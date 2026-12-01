@@ -112,7 +112,9 @@ let deleteInFlight = false;
 const DELETE_BATCH_SIZE = 500;
 
 /** Permanently delete public media only after native confirmation. */
-export async function deleteOriginals(paths: string[]): Promise<DeleteResult> {
+export async function deleteOriginals(
+  paths: string[], canDeleteBatch?: (batch: readonly string[]) => boolean,
+): Promise<DeleteResult> {
   if (!isNative() || paths.length === 0 || deleteInFlight)
     return { deleted: [], failed: paths };
   deleteInFlight = true;
@@ -122,6 +124,9 @@ export async function deleteOriginals(paths: string[]): Promise<DeleteResult> {
     const requested = all.filter(Boolean);
     for (let offset = 0; offset < requested.length; offset += DELETE_BATCH_SIZE) {
       const batch = requested.slice(offset, offset + DELETE_BATCH_SIZE);
+      // Authorization may change while Android's preceding confirmation is
+      // open. Stop before sending any further destructive request.
+      if (canDeleteBatch && !canDeleteBatch(batch)) break;
       const result = await SecureVault.deleteOriginals({ paths: batch });
       // A malformed, late or partial reply cannot authorize further batches.
       if (!Array.isArray(result?.deleted) || !Array.isArray(result?.failed) ||

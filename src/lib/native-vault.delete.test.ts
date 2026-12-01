@@ -157,3 +157,26 @@ describe("large public deletion selections", () => {
     expect(mock.nativeDelete).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("live authorization of successive delete batches", () => {
+  const paths = Array.from({length:501},(_,i)=>"content://media/external/file/"+(i+1));
+  it("stops the next batch if the Safe locks or media access changes", async () => {
+    let allowed = true;
+    mock.nativeDelete.mockImplementationOnce(async ({paths})=>{
+      allowed = false;
+      return {deleted:paths,failed:[]};
+    });
+    const {deleteOriginals} = await import("./native-vault");
+    const guard = vi.fn(()=>allowed);
+    expect(await deleteOriginals(paths,guard)).toEqual({deleted:paths.slice(0,500),failed:paths.slice(500)});
+    expect(guard).toHaveBeenCalledTimes(2);
+    expect(mock.nativeDelete).toHaveBeenCalledTimes(1);
+  });
+  it("never opens the initial confirmation after authorization is lost and permits retry", async () => {
+    const {deleteOriginals} = await import("./native-vault");
+    expect(await deleteOriginals(paths.slice(0,1),()=>false)).toEqual({deleted:[],failed:paths.slice(0,1)});
+    expect(mock.nativeDelete).not.toHaveBeenCalled();
+    mock.nativeDelete.mockResolvedValueOnce({deleted:paths.slice(0,1),failed:[]});
+    expect(await deleteOriginals(paths.slice(0,1),()=>true)).toEqual({deleted:paths.slice(0,1),failed:[]});
+  });
+});

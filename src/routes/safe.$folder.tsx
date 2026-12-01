@@ -211,7 +211,13 @@ function SafeFolderView() {
           secured, deviceScan.authorizedNativeRows(), photoFlags.isProtected,
         );
         if (paths.length > 0) {
-          const res = await deleteOriginals(paths);
+          const res = await deleteOriginals(paths, batch => {
+            requireSafeSession(accessToken);
+            const current = new Set(currentSecuredNativePaths(
+              secured, deviceScan.authorizedNativeRows(), photoFlags.isProtected,
+            ));
+            return batch.every(path => current.has(path));
+          });
           removed = res.deleted.length;
           deviceScan.removeByPaths(res.deleted);
         }

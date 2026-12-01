@@ -14,3 +14,14 @@ export function currentAlbumMedia<T extends { id: string }>(
   }
   return selected;
 }
+
+/** Resolve the requested objects, optionally refusing an identity replacement
+ * even when a provider reused the same ID, size and timestamp. */
+export function currentAlbumSelection<T extends {id:string}>(
+  items: readonly T[] | undefined, requested: readonly T[], requireSameObject: boolean,
+): T[] | null {
+  const selected = currentAlbumMedia(items, requested.map(item=>item.id));
+  if (!selected || !requireSameObject) return selected;
+  const expected = new Map(requested.map(item=>[item.id,item]));
+  return selected.every(item=>expected.get(item.id)===item) ? selected : null;
+}

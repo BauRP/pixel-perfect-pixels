@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentAlbumMedia } from "./current-album-media";
+import { currentAlbumMedia, currentAlbumSelection } from "./current-album-media";
 
 describe("current authorized album media", () => {
   const first = { id: "uri:10:1", name: "first.jpg" };
@@ -16,4 +16,13 @@ describe("current authorized album media", () => {
   it("does not substitute a changed file version for the selected original", () => {
     expect(currentAlbumMedia([{ ...first, id: "uri:10:2" }], [first.id])).toBeNull();
   });
+});
+
+it("rejects same-ID native replacements rather than sharing or deleting an unseen row", () => {
+  const original = {id:"same",name:"old.jpg"};
+  const replacement = {...original,name:"new.jpg"};
+  const other = {id:"other",name:"other.jpg"};
+  expect(currentAlbumSelection([original,other],[other,original],true)).toEqual([other,original]);
+  expect(currentAlbumSelection([replacement,other],[original,other],true)).toBeNull();
+  expect(currentAlbumSelection([replacement],[original],false)).toEqual([replacement]);
 });

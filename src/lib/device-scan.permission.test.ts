@@ -214,3 +214,30 @@ it("clears the previous selected set during a reselect even if the bridge fails"
   await deviceScan.scan();
   expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
 });
+
+describe("live authorization for sharing and deletion", () => {
+  it("retains visible full-access albums during a failed scan without authorizing actions", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan} = await import("./device-scan");
+    await deviceScan.scan();
+    const original = deviceScan.getAlbum("DCIM")!.items[0];
+    expect(deviceScan.getAuthorizedAlbum("DCIM")?.items[0]).toBe(original);
+    expect([...deviceScan.authorizedNativeRows()]).toEqual([original]);
+    let finish!: (value:{items: typeof row[]})=>void;
+    mock.items.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const scan = deviceScan.scan();
+    await vi.waitFor(()=>expect(mock.items).toHaveBeenCalledTimes(2));
+    expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+    expect([...deviceScan.authorizedNativeRows()]).toEqual([]);
+    finish({items:[row]});
+    await scan;
+    expect(deviceScan.getAuthorizedAlbum("DCIM")?.items[0]).toBe(original);
+    mock.items.mockRejectedValueOnce(new Error("query unavailable"));
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")?.items[0]).toBe(original);
+    expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+    expect([...deviceScan.authorizedNativeRows()]).toEqual([]);
+    await deviceScan.scan();
+    expect(deviceScan.getAuthorizedAlbum("DCIM")?.items[0]).toBe(original);
+  });
+});
