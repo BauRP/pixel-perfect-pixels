@@ -736,7 +736,7 @@ export function readThemeColors(): NativeAdColors {
 // ── Google UMP privacy options (EEA / UK consent) ───────────────────────────
 interface ConsentPlugin {
   getPrivacyOptionsStatus(): Promise<{ required: boolean }>;
-  showPrivacyOptionsForm(): Promise<{ required: boolean }>;
+  showPrivacyOptionsForm(): Promise<{ required: boolean; resolved?: boolean; canRequestAds?: boolean; debugFallback?: boolean }>;
 }
 const Consent = NativeAds as unknown as ConsentPlugin;
 
@@ -793,17 +793,30 @@ export async function showPrivacyOptions(): Promise<boolean> {
   privacyFormInFlight = true;
   try {
     const privacyToken = privacyFreshness.capture();
+    const formConsentToken = consentFreshness.capture();
     const form = await Consent.showPrivacyOptionsForm();
     // Apply the form result if no newer privacy update superseded it.
     if (privacyFreshness.isCurrent(privacyToken) && typeof form?.required === "boolean")
       setPrivacyRequired(form.required);
-    // Native also emits consentUpdated; never overwrite a newer push with
-    // a delayed response from the form or the subsequent consent read.
-    const token = consentFreshness.capture();
-    try {
-      const consent = await NativeAds.getConsentStatus();
-      if (consentFreshness.isCurrent(token)) onConsent(consent);
-    } catch { /* form completed; refresh the status on the next focus */ }
+    // The current Android plugin returns its authoritative consent receipt
+    // with the form itself. A newer push already applied that decision.
+    if (typeof form?.required === "boolean" && typeof form.resolved === "boolean" &&
+        typeof form.canRequestAds === "boolean") {
+      if (consentFreshness.isCurrent(formConsentToken))
+        onConsent({required:form.required,resolved:form.resolved,canRequestAds:form.canRequestAds,
+          debugFallback:form.debugFallback});
+    } else {
+      // Older bridge responses require a fresh read. If that fails, do not
+      // keep an old grant that may have been withdrawn in the privacy form.
+      const token = consentFreshness.capture();
+      try {
+        const consent = await NativeAds.getConsentStatus();
+        if (consentFreshness.isCurrent(token)) onConsent(consent);
+      } catch {
+        if (consentFreshness.isCurrent(token) && consentFreshness.isCurrent(formConsentToken))
+          onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
+      }
+    }
     watchPrivacy();
     return true;
   } catch {

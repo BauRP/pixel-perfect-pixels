@@ -12,11 +12,18 @@ export function normalizeNativeMedia(raw: unknown): ValidNativeMedia | null {
   const row = raw as Record<string, unknown>;
   if (typeof row.uri !== "string" || !PUBLIC_MEDIA_URI.test(row.uri) || /[\x00-\x20\x7f]/.test(row.uri) ||
       typeof row.name !== "string" || !row.name.trim()) return null;
+  const mime = typeof row.mime === "string" ? row.mime.trim() : "";
+  const type = mime.toLowerCase();
+  // Typed MediaStore collections must agree with explicitly reported media
+  // kinds. Generic or omitted MIME is handled by the existing extension
+  // fallback, but a contradictory typed receipt is corrupt metadata.
+  if ((row.uri.includes("/images/media/") && type.startsWith("video/")) ||
+      (row.uri.includes("/video/media/") && type.startsWith("image/"))) return null;
   const finite = (n: unknown) =>
     typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : 0;
   return {
     uri: row.uri, name: row.name,
-    mime: typeof row.mime === "string" ? row.mime.trim() : "",
+    mime,
     relativePath: typeof row.relativePath === "string" ? row.relativePath : "",
     size: finite(row.size), mtime: finite(row.mtime),
   };

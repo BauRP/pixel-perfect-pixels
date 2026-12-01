@@ -308,9 +308,9 @@ public class NativeAdsPlugin extends Plugin {
                         return;
                     }
                     onConsentResolved();
-                    JSObject r = new JSObject();
-                    r.put("required", privacyOptionsRequired());
-                    call.resolve(r);
+                    // Resolve with the same complete UMP state as the event.
+                    // JS need not issue another bridge call after form close.
+                    call.resolve(consentStatus());
                 });
             } catch (RuntimeException ignored) {
                 call.reject("PRIVACY_FORM_UNAVAILABLE");

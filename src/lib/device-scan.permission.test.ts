@@ -241,3 +241,24 @@ describe("live authorization for sharing and deletion", () => {
     expect(deviceScan.getAuthorizedAlbum("DCIM")?.items[0]).toBe(original);
   });
 });
+
+it("keeps unaffected album and media references after confirmed removal",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const other={...row,uri:"content://media/external/file/2",relativePath:"Pictures"};
+  const remaining={...row,uri:"content://media/external/file/3",name:"remaining.jpg"};
+  mock.items.mockResolvedValue({items:[row,other,remaining]});
+  const {deviceScan}=await import("./device-scan");
+  await deviceScan.scan();
+  const pictures=deviceScan.getAlbum("Pictures");
+  const dcim=deviceScan.getAlbum("DCIM")!;
+  const kept=dcim.items.find(i=>i.nativeUri===remaining.uri);
+  deviceScan.removeByPaths(["content://media/external/file/999"]);
+  expect(deviceScan.getAlbum("DCIM")).toBe(dcim);
+  deviceScan.removeByPaths([row.uri]);
+  expect(deviceScan.getAlbum("Pictures")).toBe(pictures);
+  expect(deviceScan.getAlbum("DCIM")?.items[0]).toBe(kept);
+  const reduced=deviceScan.getAlbum("DCIM");
+  deviceScan.removeItems("DCIM",new Set([pictures!.items[0].id]));
+  expect(deviceScan.getAlbum("DCIM")).toBe(reduced);
+  expect(deviceScan.getAlbum("Pictures")).toBe(pictures);
+});

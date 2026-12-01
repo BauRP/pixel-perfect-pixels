@@ -581,3 +581,44 @@ it("keeps ad listeners and waits for consent after a rejected initial UMP snapsh
     expect(mock.addListener).toHaveBeenCalledTimes(5);
   }finally{stop();}
 });
+
+describe("authoritative privacy form consent",()=>{
+  it("uses the complete form receipt without a follow-up bridge read",async()=>{
+    const {showPrivacyOptions,getNativeAdState}=await import("./native-ads");
+    mock.privacyForm.mockResolvedValue({required:true,resolved:true,canRequestAds:false});
+    expect(await showPrivacyOptions()).toBe(true);
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    expect(mock.getConsentStatus).not.toHaveBeenCalled();
+    expect(mock.loadAd).not.toHaveBeenCalled();
+  });
+  it("does not allow a stale form receipt to supersede a newer native consent event",async()=>{
+    const {activateNativeAdSlot,getNativeAdState,showPrivacyOptions}=await import("./native-ads");
+    const stop=activateNativeAdSlot();
+    try{
+      await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      let finish!: (value:{required:boolean;resolved:boolean;canRequestAds:boolean})=>void;
+      mock.privacyForm.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+      const form=showPrivacyOptions();
+      mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:false});
+      finish({required:false,resolved:true,canRequestAds:true});
+      expect(await form).toBe(true);
+      expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+      expect(mock.loadAd).not.toHaveBeenCalled();
+      expect(mock.getConsentStatus).toHaveBeenCalledTimes(1);
+    }finally{stop();}
+  });
+  it("fails closed if an older form bridge cannot confirm the current grant",async()=>{
+    const {activateNativeAdSlot,getNativeAdState,showPrivacyOptions}=await import("./native-ads");
+    const stop=activateNativeAdSlot();
+    try{
+      await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:true});
+      await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("adLoaded")!({});
+      mock.getConsentStatus.mockRejectedValueOnce(new Error("unavailable"));
+      expect(await showPrivacyOptions()).toBe(true);
+      expect(getNativeAdState()).toBe("CONSENT_PENDING");
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    }finally{stop();}
+  });
+});

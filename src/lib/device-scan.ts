@@ -863,37 +863,41 @@ export const deviceScan = {
     const hit = createRemovalMatcher(paths);
     const removedIds: string[] = [];
     const albums = state.albums
-      .map((a) => ({
-        ...a,
-        items: a.items.filter((i) => {
+      .map((a) => {
+        const items = a.items.filter((i) => {
           if (!hit(i)) return true;
           removedIds.push(i.id);
           invalidateNativeFile(i);
           if (i.url.startsWith("blob:")) URL.revokeObjectURL(i.url);
           return false;
-        }),
-      }))
+        });
+        return items.length === a.items.length ? a : {...a,items};
+      })
       .filter((a) => a.items.length > 0);
+    if (removedIds.length === 0) return;
     dropThumbnails(removedIds);
     set({ albums });
   },
   removeItems(albumId: string, itemIds: Set<string>) {
     if (itemIds.size === 0) return;
     if (Capacitor.isNativePlatform()) nativeIndexRevision++;
+    const removedIds: string[] = [];
     const albums = state.albums
-      .map((a) => a.id === albumId
-        ? { ...a, items: a.items.filter((i) => {
-            if (itemIds.has(i.id)) {
-              invalidateNativeFile(i);
-              // Only object URLs need revocation; native capacitor:// URLs don't.
-              if (i.url.startsWith("blob:")) URL.revokeObjectURL(i.url);
-              return false;
-            }
-            return true;
-          }) }
-        : a)
+      .map((a) => {
+        if (a.id !== albumId) return a;
+        const items = a.items.filter((i) => {
+          if (!itemIds.has(i.id)) return true;
+          removedIds.push(i.id);
+          invalidateNativeFile(i);
+          // Only object URLs need revocation; native capacitor:// URLs don't.
+          if (i.url.startsWith("blob:")) URL.revokeObjectURL(i.url);
+          return false;
+        });
+        return items.length === a.items.length ? a : {...a,items};
+      })
       .filter((a) => a.items.length > 0);
-    dropThumbnails(itemIds);
+    if (removedIds.length === 0) return;
+    dropThumbnails(removedIds);
     set({ albums });
   },
 };

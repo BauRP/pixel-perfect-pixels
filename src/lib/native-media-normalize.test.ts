@@ -43,3 +43,10 @@ describe("public MediaStore row identity", () => {
     expect(createNativeMediaDeduplicator()("content://media/external/file/1")).toBe(true);
   });
 });
+
+it("rejects contradictory typed collection and MIME while preserving generic and untyped rows",()=>{
+  expect(normalizeNativeMedia({uri:"content://media/external/images/media/1",name:"clip.mp4",mime:" VIDEO/MP4 "})).toBeNull();
+  expect(normalizeNativeMedia({uri:"content://media/external/video/media/2",name:"photo.jpg",mime:"image/jpeg"})).toBeNull();
+  expect(normalizeNativeMedia({uri:"content://media/external/video/media/2",name:"clip.mp4",mime:"application/octet-stream"})).not.toBeNull();
+  expect(normalizeNativeMedia({uri:"content://media/external/file/2",name:"photo.jpg",mime:"image/jpeg"})).not.toBeNull();
+});
