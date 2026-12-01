@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   subscribers: [] as Array<() => void>,
-  writeFile: vi.fn(), deleteFile: vi.fn(), mkdir: vi.fn(),
+  writeFile: vi.fn(), readFile: vi.fn(), deleteFile: vi.fn(), mkdir: vi.fn(),
   encrypt: vi.fn(), init: vi.fn(),
 }));
 vi.mock("./store-selector", () => ({
@@ -14,7 +14,7 @@ vi.mock("./store-selector", () => ({
 }));
 vi.mock("@capacitor/filesystem", () => ({
   Directory: { Data: "DATA" }, Encoding: { UTF8: "utf8" },
-  Filesystem: { writeFile: mocks.writeFile, deleteFile: mocks.deleteFile, mkdir: mocks.mkdir },
+  Filesystem: { writeFile: mocks.writeFile, readFile: mocks.readFile, deleteFile: mocks.deleteFile, mkdir: mocks.mkdir },
 }));
 vi.mock("./native-vault", () => ({
   isNative: () => true, ensurePrivateVaultDir: async () => {},
@@ -33,6 +33,7 @@ beforeEach(() => {
   }});
   mocks.encrypt.mockResolvedValue({iv: "iv", cipher: "encrypted"});
   mocks.writeFile.mockResolvedValue({uri: "file:///private"});
+  mocks.readFile.mockResolvedValue({data: "encrypted"});
 });
 describe("Safe storage commit independent of UI observers", () => {
   it("retains committed native ciphertext when an observer throws and notifies the next observer", async () => {
@@ -56,4 +57,36 @@ describe("Safe storage commit independent of UI observers", () => {
     expect(vault.isUnlocked()).toBe(false);
     expect(good).toHaveBeenCalledTimes(2);
   });
+});
+
+it("rolls back a silently truncated private write and retains the previous Safe index", async()=>{
+  const {vault}=await import("./vault-store");
+  await vault.setInitialPassword("correct");
+  const id=vault.createFolder("Private");
+  const before=localStorage.getItem("vault.store.v3");
+  const file={name:"photo.jpg",size:3,type:"image/jpeg",arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer} as File;
+  mocks.readFile.mockResolvedValueOnce({data:"partial"});
+  await expect(vault.addFiles(id,[file])).rejects.toThrow("could not be verified");
+  expect(localStorage.getItem("vault.store.v3")).toBe(before);
+  const attempted=mocks.writeFile.mock.calls.find(([options])=>options.path.endsWith(".enc"))![0].path;
+  expect(mocks.deleteFile).toHaveBeenCalledWith(expect.objectContaining({path:attempted}));
+  await expect(vault.addFiles(id,[file])).resolves.toBeUndefined();
+  expect(JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files).toHaveLength(1);
+});
+
+it("does not commit a native readback completed after a Safe lock",async()=>{
+  const {vault}=await import("./vault-store");
+  await vault.setInitialPassword("correct");
+  const id=vault.createFolder("Private");
+  let finish!: (r:{data:string})=>void;
+  mocks.readFile.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const file={name:"photo.jpg",size:3,type:"image/jpeg",arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer} as File;
+  const pending=vault.addFiles(id,[file]);
+  const rejected=expect(pending).rejects.toThrow("locked");
+  await vi.waitFor(()=>expect(mocks.readFile).toHaveBeenCalledTimes(1));
+  vault.lock();
+  finish({data:"encrypted"});
+  await rejected;
+  expect(JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files).toEqual([]);
+  expect(mocks.deleteFile).toHaveBeenCalledTimes(1);
 });

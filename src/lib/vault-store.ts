@@ -192,7 +192,18 @@ async function writeBlob(folderId: string, id: string, cipherB64: string): Promi
 async function readBlob(path: string): Promise<string> {
   if (!isSafeVaultBlobPath(path)) throw new Error("Unsafe Safe encrypted file path");
   const res = await Filesystem.readFile({ path, directory: Directory.Data });
-  return typeof res.data === "string" ? res.data : await (res.data as Blob).text();
+  if (typeof res?.data === "string") return res.data;
+  if (res?.data instanceof Blob) {
+    // Blob.text() is absent on some supported Android WebViews.
+    const reader = new FileReader();
+    return new Promise<string>((resolve,reject) => {
+      reader.onload = () => typeof reader.result === "string"
+        ? resolve(reader.result) : reject(new Error("Encrypted data missing"));
+      reader.onerror = reader.onabort = () => reject(new Error("Encrypted data missing"));
+      try { reader.readAsText(res.data as Blob); } catch (error) { reject(error); }
+    });
+  }
+  throw new Error("Encrypted data missing");
 }
 
 async function removeBlob(path?: string): Promise<void> {
@@ -303,6 +314,13 @@ export const vault = {
           writtenBlobs.push(blobPath);
           await writeBlob(folderId, id, cipher);
           assertCurrent();
+          // A successful write callback alone cannot authorize deleting the
+          // public original. Read the actual private ciphertext back before
+          // committing the index. Android may wrap Base64 with whitespace.
+          const storedCipher = await readBlob(blobPath);
+          assertCurrent();
+          if (storedCipher !== cipher && storedCipher.replace(/[\t\n\f\r ]/g, "") !== cipher)
+            throw new Error("Encrypted Safe copy could not be verified");
           inlineCipher = undefined;
         }
         encrypted.push({
@@ -379,7 +397,7 @@ export const vault = {
     const stillIndexed = () => state.folders.some(folder =>
       folder.files.some(entry => entry.id === file.id && entry.iv === file.iv &&
         entry.cipher === file.cipher && entry.blobPath === file.blobPath &&
-        entry.type === file.type));
+        entry.type === file.type && entry.size === file.size));
     if (!stillIndexed()) throw new Error("Safe file no longer exists");
     const cipher = file.blobPath ? await readBlob(file.blobPath) : file.cipher;
     if (!cipher) throw new Error("Encrypted data missing");
@@ -391,6 +409,8 @@ export const vault = {
     if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||
         !state.unlocked) throw new Error("Vault was locked during preview");
     if (!stillIndexed()) throw new Error("Safe file no longer exists");
+    if (!Number.isSafeInteger(file.size) || file.size < 0 || plain.byteLength !== file.size)
+      throw new Error("Decrypted Safe file length does not match its index");
     return new Blob([plain], { type: file.type });
   },
 

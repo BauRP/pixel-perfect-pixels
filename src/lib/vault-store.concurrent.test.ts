@@ -273,3 +273,16 @@ describe("real Safe operations reject stale crypto results", () => {
   });
 
 });
+
+it("refuses a forged size or a decrypted payload inconsistent with the indexed length",async()=>{
+  const vault=await unlockedVault();
+  const folder=vault.createFolder("Private");
+  mockCrypto.encrypt.mockResolvedValue({iv:"iv",cipher:"ciphertext"});
+  await vault.addFiles(folder,[{name:"private.jpg",size:3,type:"image/jpeg",arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer} as File]);
+  const entry=JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files[0];
+  await expect(vault.decryptFile({...entry,size:2})).rejects.toThrow("no longer exists");
+  expect(mockCrypto.decrypt).not.toHaveBeenCalled();
+  mockCrypto.decrypt.mockResolvedValueOnce(new Uint8Array([1,2]).buffer);
+  await expect(vault.decryptFile(entry)).rejects.toThrow("length does not match");
+  expect(JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files).toHaveLength(1);
+});
