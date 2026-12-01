@@ -198,13 +198,15 @@ function valueOf(row: Sortable, field: SortField): number | string {
 /** Real Array.prototype.sort() over a copy — never mutates the input. */
 export function sortRows<T extends Sortable>(rows: T[], field: SortField, dir: SortDir): T[] {
   const mult = dir === "asc" ? 1 : -1;
-  return rows.slice().sort((a, b) => {
-    const av = valueOf(a, field);
-    const bv = valueOf(b, field);
+  // Evaluate each sort key once rather than repeatedly allocating lower-
+  // case strings or inspecting metadata in every comparison. Keep the
+  // existing comparison, tie-break and input-order semantics.
+  return rows.map((row,index) => ({row,index,key:valueOf(row,field)})).sort((a,b) => {
+    const av = a.key, bv = b.key;
     if (typeof av === "string" || typeof bv === "string") {
-      return String(av).localeCompare(String(bv)) * mult;
+      return String(av).localeCompare(String(bv)) * mult || a.index-b.index;
     }
-    if (av === bv) return a.name.localeCompare(b.name);
+    if (av === bv) return a.row.name.localeCompare(b.row.name) || a.index-b.index;
     return (av < bv ? -1 : 1) * mult;
-  });
+  }).map(entry=>entry.row);
 }

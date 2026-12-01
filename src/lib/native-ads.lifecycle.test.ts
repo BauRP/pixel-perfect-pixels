@@ -842,3 +842,32 @@ it("recovers authoritative creative status after a malformed ad failure event wi
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   }finally{stop();}
 });
+
+it("reconciles a malformed load receipt with an actual loaded creative",async()=>{
+  mock.loadAd.mockResolvedValueOnce(null);
+  mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("LOADED"));
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});
+
+it("keeps an active SDK request single-flight after an invalid load receipt",async()=>{
+  mock.loadAd.mockResolvedValueOnce({started:"false"});
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.getAdStatus).toHaveBeenCalledTimes(1));
+    expect(getNativeAdState()).toBe("LOADING");
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});

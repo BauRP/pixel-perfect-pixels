@@ -658,6 +658,13 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     if (!media) { invalidRows++; return; }
     const kind = inferNativeMediaKind(media.mime, media.name);
     if (!kind) return;
+    // Extension-based fallback for a generic MIME must also agree with
+    // the typed provider collection. Do not reserve a corrupt alias.
+    if ((media.uri.includes("/images/media/") && kind !== "image") ||
+        (media.uri.includes("/video/media/") && kind !== "video")) {
+      invalidRows++;
+      return;
+    }
     // A provider-specific URI conversion failure must not abort every
     // other photo in the scan. Do not reserve the ID until conversion works.
     let url: string;

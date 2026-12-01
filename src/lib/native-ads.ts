@@ -399,6 +399,15 @@ async function requestAd(): Promise<void> {
     const consentToken = consentFreshness.capture();
     const res = await NativeAds.loadAd({ adId: NATIVE_AD_UNIT_ID });
     if (!requestFreshness.isCurrent(requestToken)) return;
+    // An invalid acknowledgement does not establish that the SDK did not
+    // start. Retain the request and reconcile actual native state rather
+    // than scheduling a competing load. The existing status budget applies.
+    if (typeof res?.started !== "boolean" ||
+        (res.reason !== undefined && typeof res.reason !== "string")) {
+      void reconcileAdStatus();
+      scheduleStatusCheck();
+      return;
+    }
     if (res.reason === "CONSENT_PENDING" || res.reason === "CONSENT_REQUIRED") {
       // Consent state, not an ad failure: no backoff loop.
       requestInFlight = false;

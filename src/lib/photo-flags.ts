@@ -33,6 +33,12 @@ function readEntries<T extends true | string>(
     const result: Record<string, T> = Object.create(null);
     for (const [id, value] of Object.entries(raw)) {
       if (valid(value)) result[id] = value;
+      else if (key === PROT_KEY && value !== false) {
+        // A damaged individual flag is no more proof of permission to
+        // delete than a damaged map. Explicit legacy false remains valid
+        // absence of protection; other values cannot authorize deletion.
+        return null;
+      }
     }
     // Old versions keyed flags by the full scanned ID (URI:size:mtime).
     // Construct stable aliases in memory without silently rewriting storage

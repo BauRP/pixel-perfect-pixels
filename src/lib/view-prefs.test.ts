@@ -95,3 +95,15 @@ describe("gallery/media view preference resilience", () => {
   });
 
 });
+
+it("evaluates each large-album sort key once and retains original row identity and stable ties",async()=>{
+  const {sortRows}=await import("./view-prefs");
+  let reads=0;
+  const rows=Array.from({length:1000},(_,i)=>({name:String(i),get size(){reads++;return 1000-i;}}));
+  const sorted=sortRows(rows,"size","asc");
+  expect(reads).toBe(rows.length);
+  expect(sorted[0]).toBe(rows[999]);
+  expect(rows[0].name).toBe("0");
+  const a={name:"A"},b={name:"a"};
+  expect(sortRows([b,a],"name","desc")).toEqual([b,a]);
+});

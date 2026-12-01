@@ -314,3 +314,19 @@ it("publishes a single gallery row for typed and untyped aliases without changin
   await deviceScan.scan();
   expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri).sort()).toEqual([row.uri,other.uri].sort());
 });
+
+it("rejects conflicting generic-MIME typed rows without hiding their valid aliases",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const bad={...row,uri:"content://media/external/video/media/1",mime:"application/octet-stream"};
+  mock.items.mockResolvedValue({items:[bad,row]});
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  await deviceScan.scan();
+  const old=deviceScan.getAlbum("DCIM");
+  expect(getLastScanResult()?.status).toBe("success");
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri)).toEqual([row.uri]);
+  mock.items.mockResolvedValue({items:[bad]});
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("unavailable");
+  expect(deviceScan.getAlbum("DCIM")).toBe(old);
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+});

@@ -277,3 +277,19 @@ it("retains legacy typed protection and rename across scan alias changes without
   expect(restored.getName(typed)).toBe("Updated.jpg");
   expect(restored.getName(card)).toBeNull();
 });
+
+it("fails closed on an individually corrupt protection flag and preserves the stored map",async()=>{
+  const {photoFlags}=await import("./photo-flags");
+  photoFlags.setProtected("saved",true);
+  const bad=JSON.stringify({saved:true,damaged:"true"});
+  localStorage.setItem("vault.photo.protected.v1",bad);
+  expect(photoFlags.refreshProtection()).toBe(false);
+  expect(photoFlags.isProtected("damaged")).toBe(true);
+  expect(photoFlags.isProtected("unseen")).toBe(true);
+  expect(()=>photoFlags.setProtected("saved",false)).toThrow("storage unavailable");
+  expect(localStorage.getItem("vault.photo.protected.v1")).toBe(bad);
+  localStorage.setItem("vault.photo.protected.v1",JSON.stringify({saved:true,legacy:false}));
+  expect(photoFlags.refreshProtection()).toBe(true);
+  expect(photoFlags.isProtected("saved")).toBe(true);
+  expect(photoFlags.isProtected("legacy")).toBe(false);
+});
