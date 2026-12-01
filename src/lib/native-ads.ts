@@ -466,7 +466,10 @@ async function initializeNativeAds(): Promise<void> {
   let active = true;
   try {
     handles.push(await NativeAds.addListener("networkChanged", (d) => { if (active) onNetwork(d?.status); }));
-    handles.push(await NativeAds.addListener("adLoaded", () => { if (active) onAdLoaded(); }));
+    // A creative event received before the bridge verifies its build
+    // identity cannot authorize display. The subsequent load call can
+    // recover an existing native creative via ALREADY_LOADED.
+    handles.push(await NativeAds.addListener("adLoaded", () => { if (active && started) onAdLoaded(); }));
     handles.push(await NativeAds.addListener("adFailed", (d) => {
       if (active) onAdFailed(!!d.noFill, `code ${d.code}: ${d.message}`);
     }));
@@ -670,7 +673,7 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
       await NativeAds.hide();
       return;
     }
-    if (!inForeground() || screenActive === 0 || !canRequestAds || state !== "LOADED") {
+    if (!started || !inForeground() || screenActive === 0 || !canRequestAds || state !== "LOADED") {
       await NativeAds.hide();
       return;
     }
@@ -702,7 +705,7 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
 /** Show/reposition a loaded native ad regardless of menu-open state. */
 export function setNativeAdBounds(bounds: NativeAdBounds) {
   if (!isNativeAdSupported()) return;
-  if (!inForeground() || screenActive === 0 || !canRequestAds || state !== "LOADED") return;
+  if (!started || !inForeground() || screenActive === 0 || !canRequestAds || state !== "LOADED") return;
   publishPlacement({ type: "bounds", bounds });
 }
 

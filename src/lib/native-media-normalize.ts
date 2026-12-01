@@ -50,8 +50,12 @@ export function normalizeNativeMedia(raw: unknown): ValidNativeMedia | null {
 export function createNativeMediaDeduplicator(): (uri: string) => boolean {
   const seen = new Set<string>();
   return (uri) => {
-    if (seen.has(uri)) return false;
-    seen.add(uri);
+    // MediaStore.Files and typed image/video collections use the same
+    // row ID within a volume. Suppress aliases without rewriting the
+    // retained row URI or conflating separate storage volumes.
+    const key = uri.replace(/\/(?:images|video)\/media\//, "/file/");
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   };
 }

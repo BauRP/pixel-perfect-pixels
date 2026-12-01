@@ -166,6 +166,8 @@ export async function setWallpaper(opts: {
   path?: string; base64?: string; target?: "home" | "lock" | "both";
 }): Promise<boolean> {
   if (!isNative()) return false;
+  if (opts.base64 !== undefined && compactBase64Length(opts.base64) === null) return false;
+  if (opts.base64 === undefined && !opts.path) return false;
   try {
     const res = await SecureVault.setWallpaper(opts);
     return res?.success === true;
@@ -197,6 +199,7 @@ export async function setWallpaperSafely(opts: {
   if (opts.getBase64) {
     try {
       const base64 = await opts.getBase64();
+      if (compactBase64Length(base64) === null) return false;
       const res = await SecureVault.setWallpaper({ base64, target });
       return res?.success === true;
     } catch { return false; }

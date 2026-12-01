@@ -317,10 +317,17 @@ export const vault = {
             throw new Error("Not enough device storage to safely import into Safe");
         }
         const buf = await readFileBytes(f);
-        assertCurrent();
-        if (!Number.isSafeInteger(f.size) || f.size < 0 || buf.byteLength !== f.size)
-          throw new Error("Selected file could not be read completely");
-        const { iv, cipher } = await encryptBytes(buf, importKey, assertCurrent);
+        // The read owns a fresh plaintext buffer, not the caller's File.
+        // Clear it on every exit, including lock, size mismatch and crypto
+        // failure, before waiting on any native ciphertext write/readback.
+        const { iv, cipher } = await (async () => {
+          try {
+            assertCurrent();
+            if (!Number.isSafeInteger(f.size) || f.size < 0 || buf.byteLength !== f.size)
+              throw new Error("Selected file could not be read completely");
+            return await encryptBytes(buf, importKey, assertCurrent);
+          } finally { new Uint8Array(buf).fill(0); }
+        })();
         assertCurrent();
         const id = createSecureId();
         let blobPath: string | undefined;
@@ -413,10 +420,20 @@ export const vault = {
     const epoch = keyEpoch;
     if (!key || !state.unlocked) throw new Error("Vault is locked");
     // Reject stale viewers and fake descriptors before touching ciphertext.
-    const stillIndexed = () => state.folders.some(folder =>
-      folder.files.some(entry => entry.id === file.id && entry.iv === file.iv &&
-        entry.cipher === file.cipher && entry.blobPath === file.blobPath &&
-        entry.type === file.type && entry.size === file.size));
+    // Folder/file index updates are immutable. Avoid traversing every Safe
+    // entry for each 256 KiB decode chunk of a large video, but revalidate
+    // immediately whenever the index array is replaced.
+    let checkedFolders: typeof state.folders | undefined;
+    let indexed = false;
+    const stillIndexed = () => {
+      if (checkedFolders !== state.folders) {
+        checkedFolders = state.folders;
+        indexed = checkedFolders.some(folder => folder.files.some(entry =>
+          entry.id === file.id && entry.iv === file.iv && entry.cipher === file.cipher &&
+          entry.blobPath === file.blobPath && entry.type === file.type && entry.size === file.size));
+      }
+      return indexed;
+    };
     const assertCurrent = () => {
       if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||
           !state.unlocked) throw new Error("Vault was locked during preview");
@@ -427,14 +444,14 @@ export const vault = {
     assertCurrent();
     if (!cipher) throw new Error("Encrypted data missing");
     const plain = await decryptBytes(file.iv, cipher, key, assertCurrent);
-    // A PIN lock while a slow video decrypt is in progress must not deliver
-    // decrypted media to a screen that is no longer authorized to show it.
-    if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||
-        !state.unlocked) throw new Error("Vault was locked during preview");
-    if (!stillIndexed()) throw new Error("Safe file no longer exists");
-    if (!Number.isSafeInteger(file.size) || file.size < 0 || plain.byteLength !== file.size)
-      throw new Error("Decrypted Safe file length does not match its index");
-    return new Blob([plain], { type: file.type });
+    try {
+      assertCurrent();
+      if (!Number.isSafeInteger(file.size) || file.size < 0 || plain.byteLength !== file.size)
+        throw new Error("Decrypted Safe file length does not match its index");
+      // Blob snapshots its input. Retire the extra plaintext buffer once the
+      // authorized viewer owns its Blob, or immediately if admission failed.
+      return new Blob([plain], { type: file.type });
+    } finally { new Uint8Array(plain).fill(0); }
   },
 
   // ── password / lock ────────────────────────────────────────

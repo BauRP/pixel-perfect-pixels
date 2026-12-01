@@ -296,3 +296,40 @@ it("refuses to initialize a new encryption key over an empty stored Safe index",
   expect(()=>vault.setTheme("light")).toThrow("Safe metadata could not be read");
   expect(localStorage.getItem("vault.store.v3")).toBe("");
 });
+
+it("clears the import plaintext buffer on success and encryption failure without changing original metadata",async()=>{
+  const vault=await unlockedVault();
+  const folder=vault.createFolder("Private");
+  const bytes=new Uint8Array([1,2,3]);
+  const source={name:"photo.jpg",type:"image/jpeg",size:3,arrayBuffer:async()=>bytes.buffer} as File;
+  mockCrypto.encrypt.mockImplementationOnce(async(buf:ArrayBuffer)=>{
+    expect([...new Uint8Array(buf)]).toEqual([1,2,3]);
+    return {iv:"iv",cipher:"ciphertext"};
+  });
+  await vault.addFiles(folder,[source]);
+  expect([...bytes]).toEqual([0,0,0]);
+  const before=localStorage.getItem("vault.store.v3");
+  bytes.set([4,5,6]);
+  mockCrypto.encrypt.mockRejectedValueOnce(new Error("encryption failed"));
+  await expect(vault.addFiles(folder,[source])).rejects.toThrow("encryption failed");
+  expect([...bytes]).toEqual([0,0,0]);
+  expect(localStorage.getItem("vault.store.v3")).toBe(before);
+});
+
+it("returns an intact preview Blob while clearing the separate decrypted buffer",async()=>{
+  const vault=await unlockedVault();
+  const folder=vault.createFolder("Private");
+  mockCrypto.encrypt.mockResolvedValue({iv:"iv",cipher:"ciphertext"});
+  await vault.addFiles(folder,[{name:"photo.jpg",size:3,type:"image/jpeg",arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer} as File]);
+  const entry=JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files[0];
+  const plain=new Uint8Array([7,8,9]);
+  mockCrypto.decrypt.mockResolvedValueOnce(plain.buffer);
+  const blob=await vault.decryptFile(entry);
+  const {readFileBytes}=await import("./file-bytes");
+  expect([...new Uint8Array(await readFileBytes(blob))]).toEqual([7,8,9]);
+  expect([...plain]).toEqual([0,0,0]);
+  const wrong=new Uint8Array([4,5]);
+  mockCrypto.decrypt.mockResolvedValueOnce(wrong.buffer);
+  await expect(vault.decryptFile(entry)).rejects.toThrow("length does not match");
+  expect([...wrong]).toEqual([0,0]);
+});

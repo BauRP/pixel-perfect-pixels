@@ -802,3 +802,28 @@ it("recovers after malformed build identity even when old listener removal stall
     await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
   }finally{stop();}
 });
+
+it("never places a creative before native ad build identity is confirmed",async()=>{
+  let finish!: (v:{testAds:boolean})=>void;
+  mock.getBuildInfo.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+  mock.loadAd.mockResolvedValueOnce({started:false,reason:"ALREADY_LOADED"});
+  const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  const bounds={x:0,y:0,width:120,height:120,clipTop:0,clipBottom:400,visible:true,label:"Ad",
+    colors:{surface:"#000",border:"#000",foreground:"#fff",muted:"#000",accent:"#fff",accentForeground:"#000"}};
+  try{
+    await vi.waitFor(()=>expect(mock.getBuildInfo).toHaveBeenCalledTimes(1));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).not.toBe("LOADED");
+    setNativeAdBounds(bounds);
+    expect(mock.bounds).not.toHaveBeenCalled();
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    finish({testAds:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("LOADED"));
+    setNativeAdBounds(bounds);
+    await vi.waitFor(()=>expect(mock.bounds).toHaveBeenCalledTimes(1));
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});

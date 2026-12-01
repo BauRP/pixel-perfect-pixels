@@ -90,3 +90,16 @@ it("requires an actual wallpaper success receipt and retries only with supplied 
   mock.wallpaper.mockResolvedValueOnce({success:"true"});
   expect(await setWallpaperSafely({getBase64})).toBe(false);
 });
+
+it("does not transfer malformed wallpaper data or invoke the native decoder for an empty source",async()=>{
+  const {setWallpaper,setWallpaperSafely}=await import("./native-vault");
+  for(const base64 of ["","A","AQ==AQ==","AQ!D"]){
+    expect(await setWallpaper({base64})).toBe(false);
+    expect(await setWallpaperSafely({getBase64:async()=>base64})).toBe(false);
+  }
+  expect(await setWallpaper({})).toBe(false);
+  expect(mock.wallpaper).not.toHaveBeenCalled();
+  mock.wallpaper.mockResolvedValueOnce({success:false}).mockResolvedValueOnce({success:true});
+  expect(await setWallpaperSafely({path,getBase64:async()=>"AQID"})).toBe(true);
+  expect(mock.wallpaper).toHaveBeenCalledTimes(2);
+});

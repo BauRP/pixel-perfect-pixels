@@ -304,3 +304,13 @@ it("isolates failed media URL conversion and preserves a healthy duplicate",asyn
   expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(2);
   expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
 });
+
+it("publishes a single gallery row for typed and untyped aliases without changing the retained URI",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const alias={...row,uri:"content://media/external/images/media/1"};
+  const other={...row,uri:"content://media/external_primary/images/media/1",name:"other.jpg"};
+  mock.items.mockResolvedValue({items:[row,alias,other]});
+  const {deviceScan}=await import("./device-scan");
+  await deviceScan.scan();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri).sort()).toEqual([row.uri,other.uri].sort());
+});

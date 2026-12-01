@@ -57,3 +57,12 @@ it("preserves valid emoji names and skips malformed Unicode or a filename posing
   for(const bad of [{name:"bad\uD800.jpg"},{relativePath:"DCIM/\uDC00"},{name:"nested/photo.jpg"}])
     expect(normalizeNativeMedia({...row,...bad})).toBeNull();
 });
+
+it("deduplicates typed aliases of one MediaStore row but preserves different volumes and IDs",()=>{
+  const accept=createNativeMediaDeduplicator();
+  expect(accept("content://media/external_primary/file/7")).toBe(true);
+  expect(accept("content://media/external_primary/images/media/7")).toBe(false);
+  expect(accept("content://media/external_primary/video/media/8")).toBe(true);
+  expect(accept("content://media/external_primary/file/8")).toBe(false);
+  expect(accept("content://media/external_1234-5678/images/media/7")).toBe(true);
+});
