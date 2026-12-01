@@ -462,13 +462,16 @@ async function initializeNativeAds(): Promise<void> {
   if (screenActive === 0 || !inForeground()) return;
 
   const handles: Array<{ remove: () => Promise<void> }> = [];
+  // Retire queued callbacks from a partially registered listener generation.
+  let active = true;
   try {
-    handles.push(await NativeAds.addListener("networkChanged", (d) => onNetwork(d?.status)));
-    handles.push(await NativeAds.addListener("adLoaded", onAdLoaded));
-    handles.push(await NativeAds.addListener("adFailed", (d) =>
-      onAdFailed(!!d.noFill, `code ${d.code}: ${d.message}`)));
-    handles.push(await NativeAds.addListener("adGone", onAdGone));
-    handles.push(await NativeAds.addListener("consentUpdated", onConsent));
+    handles.push(await NativeAds.addListener("networkChanged", (d) => { if (active) onNetwork(d?.status); }));
+    handles.push(await NativeAds.addListener("adLoaded", () => { if (active) onAdLoaded(); }));
+    handles.push(await NativeAds.addListener("adFailed", (d) => {
+      if (active) onAdFailed(!!d.noFill, `code ${d.code}: ${d.message}`);
+    }));
+    handles.push(await NativeAds.addListener("adGone", () => { if (active) onAdGone(); }));
+    handles.push(await NativeAds.addListener("consentUpdated", (c) => { if (active) onConsent(c); }));
 
     // Ensure actual plugin calls work BEFORE treating initialization as done.
     // Network and UMP state are independent of popup/menu geometry.
@@ -494,11 +497,14 @@ async function initializeNativeAds(): Promise<void> {
   } catch (error) {
     // NEVER keep a half-installed listener set and mark start() successful.
     // That used to strand the loaded ad without any JS event subscriber.
+    active = false;
+    started = false;
+    networkFreshness.advance();
+    net = "unvalidated";
+    onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
     for (const handle of handles) {
       try { await handle.remove(); } catch { /* listener already detached */ }
     }
-    started = false;
-    canRequestAds = false;
     adLog("error", `NativeAds startup incomplete: ${error instanceof Error ? error.message : String(error)}`);
     scheduleBridgeRetry();
   }

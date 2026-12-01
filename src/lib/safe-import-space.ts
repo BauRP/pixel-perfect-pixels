@@ -10,7 +10,12 @@ export function safeImportHasSpace(freeBytes: number | null, fileSizes: readonly
   const PER_FILE_OVERHEAD_BYTES = 4096;
   let required = RESERVE_BYTES;
   for (const size of fileSizes) {
-    required += size + PER_FILE_OVERHEAD_BYTES;
+    // The native private file stores UTF-8 Base64 ciphertext. AES-GCM
+    // adds a 16-byte authentication tag before the 4:3 expansion.
+    const cipherBytes = size + 16;
+    const encodedBytes = Math.ceil(cipherBytes / 3) * 4;
+    if (!Number.isSafeInteger(cipherBytes) || !Number.isSafeInteger(encodedBytes)) return false;
+    required += encodedBytes + PER_FILE_OVERHEAD_BYTES;
     if (!Number.isSafeInteger(required)) return false;
     if (required > freeBytes) return false;
   }

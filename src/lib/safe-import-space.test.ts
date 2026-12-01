@@ -23,3 +23,12 @@ it("rejects invalid sizes regardless of available capacity, but allows an empty 
   }
   expect(safeImportHasSpace(0,[])).toBe(true);
 });
+
+it("reserves the actual Base64 ciphertext size including the AES-GCM tag",()=>{
+  const bytes=3*1024*1024;
+  const needed=1024*1024+4096+4*Math.ceil((bytes+16)/3);
+  expect(safeImportHasSpace(4*1024*1024,[bytes])).toBe(false);
+  expect(safeImportHasSpace(needed-1,[bytes])).toBe(false);
+  expect(safeImportHasSpace(needed,[bytes])).toBe(true);
+  expect(safeImportHasSpace(Number.MAX_SAFE_INTEGER,[Number.MAX_SAFE_INTEGER])).toBe(false);
+});

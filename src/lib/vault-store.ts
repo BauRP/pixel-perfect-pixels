@@ -108,7 +108,9 @@ function hydrate() {
   hydrated = true;
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) state = parseVaultMetadata(raw, DEFAULT);
+    // Only a genuinely absent key denotes a new Safe. An empty stored
+    // string can be a truncated index and must never permit key replacement.
+    if (raw !== null) state = parseVaultMetadata(raw, DEFAULT);
   } catch {
     // No raw metadata or private filenames in the diagnostic message.
     hydrationError = new Error("Safe metadata could not be read; changes are blocked to protect your files");

@@ -292,7 +292,7 @@ function SafeFolderView() {
       requireSafeSession(accessToken);
       if (blob.size !== f.size || blob.size <= 0) throw new Error(t("restore_failed"));
       if (isNative()) {
-        const base64 = await encodeSafeRestoreBlob(blob);
+        const base64 = await encodeSafeRestoreBlob(blob, () => requireSafeSession(accessToken));
         requireSafeSession(accessToken);
         const publishedPath = await restoreToPublic({
           base64,

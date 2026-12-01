@@ -11,3 +11,11 @@ describe("Safe restore encoding", () => {
     expect(await encodeSafeRestoreBlob(new Blob([], { type: "image/jpeg" }))).toBe("");
   });
 });
+
+it("rejects before starting or returning restore bytes when the Safe session is no longer current",async()=>{
+  await expect(encodeSafeRestoreBlob(new Blob(["private"]),()=>{throw new Error("Vault locked");})).rejects.toThrow("Vault locked");
+  let current=true;
+  const task=encodeSafeRestoreBlob(new Blob(["private"]),()=>{if(!current)throw new Error("Vault locked");});
+  current=false;
+  await expect(task).rejects.toThrow("Vault locked");
+});

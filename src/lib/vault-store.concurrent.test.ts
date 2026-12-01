@@ -286,3 +286,13 @@ it("refuses a forged size or a decrypted payload inconsistent with the indexed l
   await expect(vault.decryptFile(entry)).rejects.toThrow("length does not match");
   expect(JSON.parse(localStorage.getItem("vault.store.v3")!).folders[0].files).toHaveLength(1);
 });
+
+it("refuses to initialize a new encryption key over an empty stored Safe index",async()=>{
+  localStorage.setItem("vault.store.v3","");
+  const {vault}=await import("./vault-store");
+  await expect(vault.setInitialPassword("1234")).rejects.toThrow("Safe metadata could not be read");
+  expect(mockCrypto.init).not.toHaveBeenCalled();
+  expect(vault.isUnlocked()).toBe(false);
+  expect(()=>vault.setTheme("light")).toThrow("Safe metadata could not be read");
+  expect(localStorage.getItem("vault.store.v3")).toBe("");
+});
