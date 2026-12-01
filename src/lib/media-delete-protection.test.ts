@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { partitionDeletableMedia } from "./media-delete-protection";
+import { partitionDeletableMedia, createMediaDeleteBatchGuard } from "./media-delete-protection";
 
 describe("protected public media deletion policy", () => {
   const rows = [
@@ -34,4 +34,24 @@ describe("protected public media deletion policy", () => {
     expect(result.allowed).toEqual(rows);
     expect(result.protectedItems).toEqual([]);
   });
+});
+
+it("revalidates each deletion batch against current objects and protection without ambiguous paths",()=>{
+  const a={id:"a",path:"DCIM/a.jpg",nativeUri:"content://media/external/file/1"};
+  const b={id:"b",path:"DCIM/b.jpg",nativeUri:"content://media/external/file/2"};
+  let current=[a,b], readable=true, protectedId="";
+  const guard=createMediaDeleteBatchGuard([a,b],()=>current,()=>readable,id=>id===protectedId);
+  expect(guard([a.nativeUri])).toBe(true);
+  protectedId="b";
+  expect(guard([b.nativeUri])).toBe(false);
+  protectedId="";
+  current=[a,{...b}];
+  expect(guard([b.nativeUri])).toBe(false);
+  expect(guard([a.nativeUri])).toBe(true);
+  readable=false;
+  expect(guard([a.nativeUri])).toBe(false);
+  const conflict={...a,id:"other"};
+  const ambiguous=createMediaDeleteBatchGuard([a,conflict],()=>[a,conflict],()=>true,()=>false);
+  expect(ambiguous([a.nativeUri])).toBe(false);
+  expect(ambiguous([b.nativeUri])).toBe(false);
 });

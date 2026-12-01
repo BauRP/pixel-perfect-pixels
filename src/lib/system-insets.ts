@@ -159,14 +159,22 @@ export function initSystemInsets(): void {
       refresh();
     }, 100);
   };
-  window.addEventListener("focus", refreshForWindow);
-  window.addEventListener("pageshow", refreshForWindow);
-  window.addEventListener("orientationchange", refreshForWindow);
+  const refreshForLifecycle = () => {
+    // A real foreground/window transition can make a previously unavailable
+    // Android view measurable. Renew an exhausted startup budget once,
+    // without allowing resize/scroll bursts to restart the retry loop.
+    if (!lastAppliedNativeInsets && pendingRetry === undefined &&
+        pendingRetryCount >= MAX_PENDING_RETRIES) pendingRetryCount = 0;
+    refreshForWindow();
+  };
+  window.addEventListener("focus", refreshForLifecycle);
+  window.addEventListener("pageshow", refreshForLifecycle);
+  window.addEventListener("orientationchange", refreshForLifecycle);
   window.visualViewport?.addEventListener("resize", refreshForWindow);
   window.visualViewport?.addEventListener("scroll", refreshForWindow);
   window.addEventListener("resize", refreshForWindow);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refreshForWindow();
+    if (document.visibilityState === "visible") refreshForLifecycle();
   });
 }
 

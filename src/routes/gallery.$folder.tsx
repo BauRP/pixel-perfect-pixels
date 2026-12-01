@@ -34,7 +34,7 @@ import {
 import { mediaMime } from "@/lib/device-scan";
 import { photoFlags, usePhotoFlags } from "@/lib/photo-flags";
 import { persistentPhotoFlagKey } from "@/lib/photo-flag-key";
-import { partitionDeletableMedia } from "@/lib/media-delete-protection";
+import { partitionDeletableMedia, createMediaDeleteBatchGuard } from "@/lib/media-delete-protection";
 import { createRemovalMatcher } from "@/lib/media-removal-match";
 import { albumShareMime, nativeShareUrisForItems } from "@/lib/media-share-uri";
 import { localDisplayName, validLocalDisplayName } from "@/lib/local-display-name";
@@ -287,14 +287,10 @@ function FolderView() {
     const paths = allowed.map((i) => i.nativeUri ?? i.path).filter(Boolean);
     if (!isNative()) return new Set(paths);
     try {
-      const result = await deleteOriginals(paths, batch => {
-        if (!photoFlags.refreshProtection()) return false;
-        const current = currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items,
-          allowed.filter(item => batch.includes(item.nativeUri ?? item.path)), true);
-        return current !== null &&
-          current.every(item => !photoFlags.isProtected(item.id)) &&
-          batch.every(path => current.some(item => (item.nativeUri ?? item.path) === path));
-      });
+      const result = await deleteOriginals(paths, createMediaDeleteBatchGuard(
+        allowed, () => deviceScan.getAuthorizedAlbum(folder.id)?.items,
+        () => photoFlags.refreshProtection(), photoFlags.isProtected,
+      ));
       return new Set(result.deleted);
     } catch { return new Set(); }
   };

@@ -885,3 +885,39 @@ it("recovers an already loaded creative after a rejected load callback without r
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   }finally{stop();}
 });
+
+it("suspends an old ad grant after a lost privacy form result",async()=>{
+  const {activateNativeAdSlot,getNativeAdState,showPrivacyOptions}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    mock.privacyForm.mockRejectedValueOnce(new Error("lost form callback"));
+    mock.getConsentStatus.mockRejectedValueOnce(new Error("status unavailable"));
+    expect(await showPrivacyOptions()).toBe(false);
+    expect(getNativeAdState()).toBe("CONSENT_PENDING");
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:false});
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+  }finally{stop();}
+});
+
+it("does not revoke a newer authoritative consent event on rejection of an obsolete form",async()=>{
+  const {activateNativeAdSlot,getNativeAdState,showPrivacyOptions}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    let reject!: (e:Error)=>void;
+    mock.privacyForm.mockImplementationOnce(()=>new Promise((_resolve,r)=>{reject=r;}));
+    const pending=showPrivacyOptions();
+    mock.events.get("consentUpdated")!({required:true,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    reject(new Error("obsolete callback"));
+    expect(await pending).toBe(false);
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(mock.getConsentStatus).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});

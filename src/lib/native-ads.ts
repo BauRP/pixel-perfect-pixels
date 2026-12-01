@@ -821,9 +821,9 @@ export function usePrivacyOptionsRequired(): boolean {
 export async function showPrivacyOptions(): Promise<boolean> {
   if (!isNativeAdSupported() || privacyFormInFlight) return false;
   privacyFormInFlight = true;
+  const formConsentToken = consentFreshness.capture();
   try {
     const privacyToken = privacyFreshness.capture();
-    const formConsentToken = consentFreshness.capture();
     const form = await Consent.showPrivacyOptionsForm();
     // Apply the form result if no newer privacy update superseded it.
     if (privacyFreshness.isCurrent(privacyToken) && typeof form?.required === "boolean")
@@ -853,6 +853,12 @@ export async function showPrivacyOptions(): Promise<boolean> {
     watchPrivacy();
     return true;
   } catch {
+    // A rejected callback may have lost the result of a completed form.
+    // Never keep an obsolete grant; a newer authoritative push still wins.
+    if (canRequestAds && consentFreshness.isCurrent(formConsentToken)) {
+      onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
+      void refreshPendingConsent();
+    }
     watchPrivacy();
     return false;
   } finally {
