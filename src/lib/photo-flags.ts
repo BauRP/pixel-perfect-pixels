@@ -28,15 +28,15 @@ function readEntries<T extends true | string>(
   try {
     const raw: unknown = JSON.parse(stored ?? "{}");
     if (raw === null || typeof raw !== "object" || Array.isArray(raw))
-      return key === PROT_KEY ? null : {};
+      return null;
     // Do not trust prototype properties or malformed legacy data.
     const result: Record<string, T> = Object.create(null);
     for (const [id, value] of Object.entries(raw)) {
       if (valid(value)) result[id] = value;
-      else if (key === PROT_KEY && value !== false) {
-        // A damaged individual flag is no more proof of permission to
-        // delete than a damaged map. Explicit legacy false remains valid
-        // absence of protection; other values cannot authorize deletion.
+      else if (key !== PROT_KEY || value !== false) {
+        // A damaged entry is not a valid base for replacing the entire map.
+        // Explicit legacy false remains valid absence of protection;
+        // malformed names must not erase existing overrides on write.
         return null;
       }
     }
@@ -50,7 +50,7 @@ function readEntries<T extends true | string>(
     }
     return result;
   } catch {
-    return key === PROT_KEY ? null : {};
+    return null;
   }
 }
 

@@ -64,17 +64,23 @@ function load(force = false): Record<Scope, ViewPrefs> {
   loaded = true;
   const previous = cache;
   try {
-    if (raw) {
+    if (raw !== null) {
       const parsed: unknown = JSON.parse(raw);
-      const obj = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-        ? parsed as Partial<Record<Scope, unknown>> : {};
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        loaded = false;
+        return cache;
+      }
+      const obj = parsed as Partial<Record<Scope, unknown>>;
       cache = {
         folders: sanitizeViewPrefs("folders", obj.folders),
         media: sanitizeViewPrefs("media", obj.media),
       };
     } else cache = { ...DEFAULTS };
   } catch {
-    cache = { ...DEFAULTS };
+    // A corrupt persisted document is not first launch. Keep both last
+    // known scopes and block writes until a valid base becomes readable.
+    loaded = false;
+    return cache;
   }
   cache = {
     folders: samePrefs(previous.folders, cache.folders) ? previous.folders : cache.folders,

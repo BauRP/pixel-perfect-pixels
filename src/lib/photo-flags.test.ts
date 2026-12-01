@@ -293,3 +293,21 @@ it("fails closed on an individually corrupt protection flag and preserves the st
   expect(photoFlags.isProtected("saved")).toBe(true);
   expect(photoFlags.isProtected("legacy")).toBe(false);
 });
+
+
+it("preserves cached names and damaged durable name records until storage recovers",async()=>{
+  const {photoFlags,getPhotoFlagsSnapshot}=await import("./photo-flags");
+  photoFlags.setName("saved","Saved.jpg");
+  const before=getPhotoFlagsSnapshot();
+  for(const bad of ["","{","null","[]",JSON.stringify({saved:"Saved.jpg",damaged:7})]){
+    localStorage.setItem("vault.photo.names.v1",bad);
+    expect(()=>photoFlags.setName("new","New.jpg")).toThrow("storage unavailable");
+    expect(getPhotoFlagsSnapshot()).toBe(before);
+    expect(photoFlags.getName("saved")).toBe("Saved.jpg");
+    expect(localStorage.getItem("vault.photo.names.v1")).toBe(bad);
+  }
+  localStorage.setItem("vault.photo.names.v1",JSON.stringify({saved:"Saved.jpg",other:"Other.jpg"}));
+  photoFlags.setName("new","New.jpg");
+  expect(photoFlags.getName("other")).toBe("Other.jpg");
+  expect(photoFlags.getName("new")).toBe("New.jpg");
+});

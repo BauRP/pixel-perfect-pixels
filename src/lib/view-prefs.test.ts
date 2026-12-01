@@ -107,3 +107,23 @@ it("evaluates each large-album sort key once and retains original row identity a
   const a={name:"A"},b={name:"a"};
   expect(sortRows([b,a],"name","desc")).toEqual([b,a]);
 });
+
+
+it("keeps both last known layouts and refuses writes over a damaged preference document",async()=>{
+  const {getPrefs,setPrefs}=await import("./view-prefs");
+  setPrefs("folders",{columns:4,field:"size"});
+  setPrefs("media",{columns:2,field:"name"});
+  const folders=getPrefs("folders"),media=getPrefs("media"),priorWrites=writes;
+  for(const bad of ["","{","null","[]","42"]){
+    store.set("vault.viewprefs.v1",bad);
+    setPrefs("folders",{columns:2});
+    expect(getPrefs("folders")).toBe(folders);
+    expect(getPrefs("media")).toBe(media);
+    expect(writes).toBe(priorWrites);
+    expect(store.get("vault.viewprefs.v1")).toBe(bad);
+  }
+  store.set("vault.viewprefs.v1",JSON.stringify({folders,media}));
+  setPrefs("folders",{columns:3});
+  expect(getPrefs("folders").columns).toBe(3);
+  expect(getPrefs("media")).toBe(media);
+});
