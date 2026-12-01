@@ -25,6 +25,17 @@ final class MediaSharePolicy {
         return "images".equals(collection) ? "image/*" : "video/*";
     }
 
+    /** Derive a single public share's MIME from the actual provider, using
+     * the validated collection as the fallback for missing/generic metadata. */
+    static String chooserMimeForSingle(Uri uri, String reported) {
+        String family = chooserMimeForUris(java.util.Collections.singletonList(uri));
+        String mime = reported == null ? "" : reported.trim().toLowerCase(java.util.Locale.ROOT);
+        String prefix = family.substring(0, family.length() - 1);
+        if (mime.startsWith(prefix) && mime.matches("[a-z]+/[a-z0-9][a-z0-9.+_-]*"))
+            return mime;
+        return family;
+    }
+
     /** Android intent filters need a specific media family when possible. */
     static String chooserMime(String requested) {
         if ("image/*".equals(requested) || "video/*".equals(requested))

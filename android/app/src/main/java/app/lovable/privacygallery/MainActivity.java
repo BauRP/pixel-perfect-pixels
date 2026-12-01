@@ -93,7 +93,7 @@ public class MainActivity extends BridgeActivity {
                     }
                     Log.e("NovaGalleryBoot", "Confirmed uniform compositor despite React mount");
                     WebView web = getBridge() == null ? null : getBridge().getWebView();
-                    if (web != null && !softwarePaintRetryAttempted) {
+                    if (web != null && isEmulatorRuntime() && !softwarePaintRetryAttempted) {
                         softwarePaintRetryAttempted = true;
                         galleryUiReady = false;
                         // Switch rendering only after a verified blank frame,
@@ -334,7 +334,7 @@ public class MainActivity extends BridgeActivity {
                 progress, latestUiLayout != null
                         && "OK".equals(latestUiLayout.optString("layoutIssue", ""))
                         && latestUiLayout.optBoolean("nativeInsetsReady", false),
-                softwarePaintRetryAttempted)) {
+                softwarePaintRetryAttempted, isEmulatorRuntime())) {
             softwarePaintRetryAttempted = true;
             web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             Log.w("NovaGalleryBoot", "Startup software compositor fallback (no React geometry)");

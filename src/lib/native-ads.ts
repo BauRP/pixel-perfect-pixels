@@ -132,7 +132,7 @@ export const getNativeAdState = (): AdState => state;
 export const getServerNativeAdState = (): AdState => "IDLE";
 
 // ── Scheduler ───────────────────────────────────────────────────────────────
-let net: NetStatus = "online";
+let net: NetStatus = "unvalidated";
 let requestInFlight = false;
 const requestFreshness = createAsyncSnapshotGate();
 let attempt = 0;
@@ -171,8 +171,7 @@ function startAdsAfterLayout() {
     if (screenActive === 0) return;
     if (alreadyStarted && !canRequestAds) void refreshPendingConsent();
     if (state === "LOADED" || !canRequestAds) return;
-    if (net !== "online") onNetwork(net);
-    else if (!requestInFlight && retryTimer === null) void requestAd();
+    if (!requestInFlight && retryTimer === null) void requestAd();
   });
 }
 function watchGalleryLayout() {
@@ -361,7 +360,7 @@ function onAdFailed(noFill: boolean, detail = "") {
 }
 
 async function requestAd(): Promise<void> {
-  if (!isNativeAdSupported() || !started || requestInFlight || waitingForCurrentNetwork() || !eligible()) return;
+  if (!isNativeAdSupported() || !started || requestInFlight || !eligible()) return;
   if (!hasMeasuredGalleryLayout()) {
     watchGalleryLayout();
     return;
@@ -375,6 +374,7 @@ async function requestAd(): Promise<void> {
     setState(net === "none" ? "NO_INTERNET" : "WAITING_FOR_NETWORK");
     return;
   }
+  if (waitingForCurrentNetwork()) return;
   requestInFlight = true;
   clearStatusTimer();
   statusChecksRemaining = 4;
@@ -470,28 +470,6 @@ async function initializeNativeAds(): Promise<void> {
     // Ensure actual plugin calls work BEFORE treating initialization as done.
     // Network and UMP state are independent of popup/menu geometry.
     const build = await NativeAds.getBuildInfo();
-    const networkToken = networkFreshness.capture();
-    // A transient connectivity read failure is not a failed UMP startup.
-    // Keep the listeners and wait for a real validated network event.
-    try {
-      const network = await NativeAds.getNetworkState();
-      if (networkFreshness.isCurrent(networkToken)) {
-        net = normalizeNetwork(network?.status);
-        networkFreshness.advance();
-      }
-    } catch {
-      if (networkFreshness.isCurrent(networkToken)) {
-        net = "unvalidated";
-        networkFreshness.advance();
-      }
-    }
-    const consentToken = consentFreshness.capture();
-    let consent: ConsentStatus | undefined;
-    try { consent = await NativeAds.getConsentStatus(); }
-    catch {
-      // UMP read failure is a pending consent state, not an SDK failure.
-      // Keep the installed listeners; a newer event can still authorize ads.
-    }
     testAdsBuild = !!build.testAds;
     notifyStoreListeners(listeners);
 
@@ -500,15 +478,16 @@ async function initializeNativeAds(): Promise<void> {
     if (startRetryTimer !== null) clearTimeout(startRetryTimer);
     startRetryTimer = null;
 
-    // Optional lifecycle registration cannot delay authoritative consent.
+    // The required listeners and build identity are installed. Neither
+    // snapshot may hold the other hostage indefinitely. Each uses its own
+    // single-flight/freshness guard; loading still needs BOTH validated
+    // connectivity and affirmative native UMP consent.
     ensureAppLifecycleListener();
-
-    // A push received during getConsentStatus is newer.
-    if (consentFreshness.isCurrent(consentToken))
-      onConsent(consent ?? {required: privacyRequired,resolved:false,canRequestAds:false});
-    if (net !== "online") onNetwork(net);
-    else if (state !== "LOADED" && !requestInFlight) void requestAd();
-    adLog("info", "NativeAds bridge, listeners and UMP status ready");
+    if (!canRequestAds && state === "IDLE") setState("CONSENT_PENDING");
+    void refreshVisibleNetwork();
+    void refreshPendingConsent(true);
+    if (canRequestAds && state !== "LOADED") void requestAd();
+    adLog("info", "NativeAds bridge ready; awaiting authoritative network and UMP state");
   } catch (error) {
     // NEVER keep a half-installed listener set and mark start() successful.
     // That used to strand the loaded ad without any JS event subscriber.
@@ -580,16 +559,19 @@ async function refreshVisibleNetwork(): Promise<void> {
 /** UMP events can be missed during activity recreation or a suspended JS
  * bridge. Re-read the authoritative status only on a visible lifecycle
  * event, without opening a form ourselves or starting an ad backoff loop. */
-async function refreshPendingConsent(): Promise<void> {
-  if (!started || canRequestAds || pendingConsentRead || !inForeground() || screenActive === 0) return;
+async function refreshPendingConsent(initial = false): Promise<void> {
+  if (!started || (!initial && canRequestAds) || pendingConsentRead || !inForeground() || screenActive === 0) return;
   pendingConsentRead = true;
   const token = consentFreshness.capture();
   try {
     const snapshot = await NativeAds.getConsentStatus();
-    if (consentFreshness.isCurrent(token) && typeof snapshot?.canRequestAds === "boolean" &&
-        typeof snapshot?.resolved === "boolean" && typeof snapshot?.required === "boolean")
-      onConsent(snapshot);
-  } catch { /* next lifecycle event may recover the native bridge */ }
+    if (consentFreshness.isCurrent(token)) onConsent(snapshot);
+  } catch {
+    // Never infer a grant from a failed initial read. If a newer event
+    // arrived during the call its decision remains authoritative.
+    if (initial && consentFreshness.isCurrent(token))
+      onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
+  }
   finally { pendingConsentRead = false; }
 }
 

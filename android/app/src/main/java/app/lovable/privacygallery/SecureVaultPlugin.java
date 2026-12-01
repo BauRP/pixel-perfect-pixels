@@ -815,6 +815,7 @@ public class SecureVaultPlugin extends Plugin {
             File staged = null;
             try {
                 final Uri uri;
+                String effectiveMime = mime;
                 if (base64 != null && !base64.isEmpty()) {
                     staged = PrivateShareStaging.stageBase64(cacheRoot, name, base64);
                     uri = providerUri(staged);
@@ -832,6 +833,7 @@ public class SecureVaultPlugin extends Plugin {
                         throw new IOException("Invalid photo or video URI");
                     requireReadableShareUri(resolver, source);
                     uri = source;
+                    effectiveMime = MediaSharePolicy.chooserMimeForSingle(uri, resolver.getType(uri));
                 } else {
                     String abs = normalize(path);
                     File src = abs == null ? null : new File(abs);
@@ -846,14 +848,23 @@ public class SecureVaultPlugin extends Plugin {
                     File canonical = src.getCanonicalFile();
                     Uri indexed = findMediaUri(canonical.getPath());
                     if (indexed != null) {
-                        if (resolveTypedMediaUri(getContext().getContentResolver(), indexed) == null)
+                        ContentResolver resolver = getContext().getContentResolver();
+                        Uri typed = resolveTypedMediaUri(resolver, indexed);
+                        if (!MediaSharePolicy.isPublicMediaUri(typed))
                             throw new IOException("Not a photo or video");
-                    } else if (!PublicMediaDeletionPolicy.isUnindexedMediaFile(canonical.getPath())) {
-                        throw new IOException("Not a public media file");
+                        requireReadableShareUri(resolver, typed);
+                        // Share the indexed original directly; no duplicate
+                        // plaintext file or full-video copy in the app cache.
+                        uri = typed;
+                        effectiveMime = MediaSharePolicy.chooserMimeForSingle(uri, resolver.getType(uri));
+                    } else {
+                        if (!PublicMediaDeletionPolicy.isUnindexedMediaFile(canonical.getPath()))
+                            throw new IOException("Not a public media file");
+                        staged = PrivateShareStaging.stageFile(cacheRoot, canonical.getName(), canonical);
+                        uri = providerUri(staged);
                     }
-                    staged = PrivateShareStaging.stageFile(cacheRoot, canonical.getName(), canonical);
-                    uri = providerUri(staged);
                 }
+                final String chooserMime = effectiveMime;
                 final File sharedCopy = staged;
                 final Activity activity = getActivity();
                 if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
@@ -869,7 +880,7 @@ public class SecureVaultPlugin extends Plugin {
                     }
                     try {
                         Intent send = new Intent(Intent.ACTION_SEND);
-                        send.setType(mime);
+                        send.setType(chooserMime);
                         send.putExtra(Intent.EXTRA_STREAM, uri);
                         // The chooser must receive the same URI grant on
                         // older Android versions as on current scoped storage.

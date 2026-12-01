@@ -41,6 +41,16 @@ public class MediaSharePolicyTest {
         assertEquals("video/*", MediaSharePolicy.chooserMimeForUris(java.util.Arrays.asList(video)));
         assertEquals("*/*", MediaSharePolicy.chooserMimeForUris(java.util.Arrays.asList(image, video)));
     }
+    @Test public void singlePublicShareUsesProviderMimeWithoutTrustingCallerHint() {
+        Uri image = Uri.parse("content://media/external/images/media/1");
+        Uri video = Uri.parse("content://media/external/video/media/2");
+        assertEquals("image/jpeg", MediaSharePolicy.chooserMimeForSingle(image, " IMAGE/JPEG "));
+        assertEquals("video/mp4", MediaSharePolicy.chooserMimeForSingle(video, "video/mp4"));
+        assertEquals("image/*", MediaSharePolicy.chooserMimeForSingle(image, "video/mp4"));
+        assertEquals("video/*", MediaSharePolicy.chooserMimeForSingle(video, null));
+        assertEquals("image/*", MediaSharePolicy.chooserMimeForSingle(image, "image/jpeg\ntext/plain"));
+    }
+
     @Test public void choosesSpecificAndroidMimeForHomogeneousAlbums() {
         assertEquals("image/*", MediaSharePolicy.chooserMime("image/*"));
         assertEquals("video/*", MediaSharePolicy.chooserMime("video/*"));

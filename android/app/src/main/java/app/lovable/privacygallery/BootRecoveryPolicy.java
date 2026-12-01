@@ -16,7 +16,9 @@ public final class BootRecoveryPolicy {
     }
 
     public static boolean trySoftwareFallback(
-            int webProgress, boolean hasValidatedReactGeometry, boolean alreadyAttempted) {
-        return webProgress >= 90 && !hasValidatedReactGeometry && !alreadyAttempted;
+            int webProgress, boolean hasValidatedReactGeometry, boolean alreadyAttempted,
+            boolean emulator) {
+        // Keep the experimental software compositor off real phones.
+        return emulator && webProgress >= 90 && !hasValidatedReactGeometry && !alreadyAttempted;
     }
 }
