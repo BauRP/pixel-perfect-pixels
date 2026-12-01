@@ -129,7 +129,11 @@ export async function deleteOriginals(paths: string[]): Promise<DeleteResult> {
           !result.failed.every(path => typeof path === "string")) break;
       const reported = new Set(result.deleted);
       const rejected = new Set(result.failed);
-      let complete = true;
+      const requestedPaths = new Set(batch);
+      // A foreign receipt cannot authorize another destructive batch. Keep
+      // explicit confirmations of requested paths, but stop the sequence.
+      let complete = result.deleted.every(path => requestedPaths.has(path)) &&
+        result.failed.every(path => requestedPaths.has(path));
       for (const path of batch) {
         if (reported.has(path) && !rejected.has(path)) confirmed.add(path);
         else complete = false;

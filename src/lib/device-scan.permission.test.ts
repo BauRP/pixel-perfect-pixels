@@ -141,6 +141,23 @@ describe("native scan permission receipt and cached file invalidation", () => {
     await deviceScan.scan();
     expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
   });
+  it.each([{permissionChanged:true},{permissionChanged:"true",permissionState:"granted"},
+    {permissionState:"invalid"}])("discards stale media on an invalid permission receipt %j", async (receipt) => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan,getLastScanResult,materializeFile} = await import("./device-scan");
+    await deviceScan.scan();
+    const item = deviceScan.getAlbum("DCIM")!.items[0];
+    mock.read.mockResolvedValueOnce({data:"AQID"});
+    await materializeFile(item);
+    mock.items.mockResolvedValueOnce({items:[row],...receipt});
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    expect(item.file).toBeNull();
+    expect(getLastScanResult()?.status).toBe("unavailable");
+    await expect(materializeFile(item)).rejects.toThrow("Media no longer available");
+    await deviceScan.scan();
+    expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+  });
   it("releases materialized media and rejects late reads on access loss", async () => {
     mock.check.mockResolvedValue({state:"granted"});
     const second = {...row,uri:"content://media/external/file/2",name:"other.jpg"};

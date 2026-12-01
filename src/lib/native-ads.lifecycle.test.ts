@@ -453,3 +453,21 @@ describe("authoritative network event during a stalled snapshot", () => {
     } finally {stop();}
   });
 });
+
+describe("malformed native consent receipts", () => {
+  it("does not admit an ad from an incomplete grant and recovers on a valid event", async () => {
+    const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+    mock.getConsentStatus.mockResolvedValue({canRequestAds:true});
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_PENDING"));
+      expect(mock.loadAd).not.toHaveBeenCalled();
+      mock.events.get("consentUpdated")!({required:true,canRequestAds:true});
+      expect(mock.loadAd).not.toHaveBeenCalled();
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("adLoaded")!({});
+      expect(getNativeAdState()).toBe("LOADED");
+    } finally {stop();}
+  });
+});

@@ -599,10 +599,17 @@ async function runNativeScan(version: number): Promise<ScanResult> {
   // explicit access change can also invalidate this entire JS operation.
   if (version !== mediaAccessVersion || mediaAccessChanging)
     return { status: "unavailable", albums: [], errors: [], roots: [] };
+  // A reported access change without a valid grant is not an authoritative
+  // media snapshot. Invalidate cached files as well as the displayed rows.
+  if ((response?.permissionChanged !== undefined && typeof response.permissionChanged !== "boolean") ||
+      (response?.permissionChanged === true && !isMediaPermissionState(response.permissionState)) ||
+      (response?.permissionState !== undefined && !isMediaPermissionState(response.permissionState))) {
+    dropRemovedThumbnails([]);
+    set({ albums: [], mediaPermission: "unknown" });
+    throw new Error("Invalid MediaStore permission receipt");
+  }
   if (response?.permissionState !== undefined) {
     const reported = response.permissionState;
-    if (!isMediaPermissionState(reported))
-      throw new Error("Invalid MediaStore permission receipt");
     if (response.permissionChanged === true || reported !== state.mediaPermission) {
       const narrowed = reported !== "granted";
       if (narrowed) {

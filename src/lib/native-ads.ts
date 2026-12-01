@@ -305,6 +305,13 @@ function onAdLoaded() {
 }
 
 function onConsent(c: ConsentStatus) {
+  // Every entry point (initial snapshot, native event and privacy form)
+  // must validate the entire consent receipt before admitting an ad.
+  // Preserve the last known privacy entry on malformed bridge responses.
+  if (typeof c?.required !== "boolean" || typeof c?.resolved !== "boolean" ||
+      typeof c?.canRequestAds !== "boolean") {
+    c = { required: privacyRequired, resolved: false, canRequestAds: false };
+  }
   consentFreshness.advance();
   setPrivacyRequired(c?.required === true);
   const was = canRequestAds;

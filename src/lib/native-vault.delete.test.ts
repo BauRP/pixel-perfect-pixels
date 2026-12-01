@@ -95,7 +95,14 @@ describe("native restore acknowledgement", () => {
     mock.nativeRestore.mockResolvedValueOnce({path:"/storage/emulated/0/DCIM/photo.jpg", bytesWritten:3});
     await expect(restoreToPublic(request)).resolves.toBe("/storage/emulated/0/DCIM/photo.jpg");
     mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external_primary/video/media/321", bytesWritten:3});
-    await expect(restoreToPublic(request)).resolves.toBe("content://media/external_primary/video/media/321");
+    await expect(restoreToPublic({...request, name:"video.mp4", mime:"video/mp4"})).resolves.toBe("content://media/external_primary/video/media/321");
+  });
+  it("rejects a published URI from the wrong media collection in either direction", async () => {
+    const { restoreToPublic } = await import("./native-vault");
+    mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external/video/media/321",bytesWritten:3});
+    await expect(restoreToPublic(request)).rejects.toThrow("did not confirm");
+    mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external/images/media/321",bytesWritten:3});
+    await expect(restoreToPublic({...request,name:"video.mp4",mime:"video/mp4"})).rejects.toThrow("did not confirm");
   });
   it("rejects fake and missing receipts so the Safe original is retained", async () => {
     const { restoreToPublic } = await import("./native-vault");
@@ -133,6 +140,14 @@ describe("large public deletion selections", () => {
     expect(result.deleted).toEqual(paths.slice(0,501));
     expect(result.failed).toEqual(paths.slice(501));
     expect(mock.nativeDelete).toHaveBeenCalledTimes(2);
+  });
+  it("stops before a second batch when the first receipt includes a foreign path", async () => {
+    mock.nativeDelete.mockImplementationOnce(async ({paths})=>({
+      deleted:[...paths,"content://media/external/file/99999"],failed:[],
+    }));
+    const {deleteOriginals} = await import("./native-vault");
+    expect(await deleteOriginals(paths)).toEqual({deleted:paths.slice(0,500),failed:paths.slice(500)});
+    expect(mock.nativeDelete).toHaveBeenCalledTimes(1);
   });
   it("retains completed receipts if a later bridge call fails", async () => {
     mock.nativeDelete.mockImplementationOnce(async ({paths})=>({deleted:paths,failed:[]}))
