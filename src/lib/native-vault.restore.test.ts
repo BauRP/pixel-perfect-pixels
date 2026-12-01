@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({restore: vi.fn()}));
+const mock = vi.hoisted(() => ({restore: vi.fn(),save:vi.fn()}));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {isNativePlatform: () => true},
-  registerPlugin: () => ({restoreFile: mock.restore}),
+  registerPlugin: () => ({restoreFile: mock.restore,saveImage:mock.save}),
 }));
 beforeEach(() => {vi.resetModules(); vi.resetAllMocks();});
 const input = {base64:"bmV3", name:"photo.jpg", mime:"image/jpeg", expectedBytes:3};
@@ -37,5 +37,32 @@ describe("complete native Safe restore acknowledgement", () => {
       await expect(restoreToPublic({...input, expectedBytes})).rejects.toThrow("Invalid restored");
     }
     expect(mock.restore).not.toHaveBeenCalled();
+  });
+});
+
+describe("verified edited image export",()=>{
+  it("passes the exact decoded length and accepts only a complete public image receipt",async()=>{
+    const {saveEditedImage}=await import("./native-vault");
+    mock.save.mockResolvedValueOnce({path,bytesWritten:2});
+    expect(await saveEditedImage("AQI=","edited.jpg")).toBe(path);
+    expect(mock.save).toHaveBeenLastCalledWith({base64:"AQI=",name:"edited.jpg",mime:"image/jpeg",expectedBytes:2});
+    mock.save.mockResolvedValueOnce({path:"/storage/emulated/0/Pictures/NovaGallery/edited.jpg",bytesWritten:1});
+    expect(await saveEditedImage("AQ==","edited.jpg")).toContain("/Pictures/NovaGallery/");
+  });
+  it("rejects incomplete and wrong-collection export confirmations",async()=>{
+    const {saveEditedImage}=await import("./native-vault");
+    for(const receipt of [null,{path},{path,bytesWritten:1},{path,bytesWritten:3},
+      {path:"content://media/external/video/media/1",bytesWritten:2},
+      {path:"/storage/emulated/0/Android/data/private/edited.jpg",bytesWritten:2}]){
+      mock.save.mockResolvedValueOnce(receipt);
+      await expect(saveEditedImage("AQI=","edited.jpg")).rejects.toThrow("complete published");
+    }
+  });
+  it("does not call the native writer with malformed or empty encoded images",async()=>{
+    const {saveEditedImage}=await import("./native-vault");
+    for(const encoded of ["","A","====","AQ==AQ==","AQ!D","AQI"])
+      await expect(saveEditedImage(encoded,"edited.jpg")).rejects.toThrow("Invalid edited");
+    await expect(saveEditedImage("AQID","edited.jpg","video/mp4")).rejects.toThrow("Invalid edited");
+    expect(mock.save).not.toHaveBeenCalled();
   });
 });

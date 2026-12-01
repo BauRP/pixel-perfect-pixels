@@ -278,3 +278,12 @@ it("keeps a previous full-access album when a malformed empty receipt is returne
   expect(getLastScanResult()?.status).toBe("empty");
   expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
 });
+
+it("continues scanning valid photos when a provider returns an unpaired surrogate in an album name",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  mock.items.mockResolvedValue({items:[row,{...row,uri:"content://media/external/file/2",relativePath:"DCIM/\uD800"}]});
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("success");
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri)).toEqual([row.uri]);
+});

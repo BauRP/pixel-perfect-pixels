@@ -33,7 +33,7 @@ export interface SecureVaultPlugin {
   setWallpaper(options: {
     path?: string; base64?: string; target?: "home" | "lock" | "both";
   }): Promise<{ success: boolean }>;
-  saveImage(options: { base64: string; name?: string; mime?: string }): Promise<{ path: string }>;
+  saveImage(options: { base64: string; name?: string; mime?: string; expectedBytes: number }): Promise<{ path: string; bytesWritten?: number }>;
   shareFile(options: {
     path?: string; base64?: string; name?: string; mime?: string; title?: string;
   }): Promise<{ success: boolean }>;
@@ -206,8 +206,23 @@ export async function saveEditedImage(
   base64: string, name: string, mime = "image/jpeg",
 ): Promise<string> {
   if (!isNative()) return "";
-  const res = await SecureVault.saveImage({ base64, name, mime });
-  return res.path;
+  // Canvas emits compact base64. Determine the decoded length without
+  // allocating another full image, and reject malformed/empty exports.
+  if (!base64 || base64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(base64))
+    throw new Error("Invalid edited image data");
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const firstPadding = base64.indexOf("=");
+  const expectedBytes = base64.length / 4 * 3 - padding;
+  if (expectedBytes <= 0 ||
+      (firstPadding !== -1 && firstPadding !== base64.length - padding) ||
+      !/^image\/[a-z0-9][a-z0-9.+-]*$/i.test(mime))
+    throw new Error("Invalid edited image data");
+  const res = await SecureVault.saveImage({ base64, name, mime, expectedBytes });
+  const path = res?.path;
+  if (!isPublishedMediaDestination(path) || res?.bytesWritten !== expectedBytes ||
+      (path.startsWith("content://") && path.split("/")[4] !== "images"))
+    throw new Error("Android did not confirm a complete published edited image");
+  return path;
 }
 
 /**

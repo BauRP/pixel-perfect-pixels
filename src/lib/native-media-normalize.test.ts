@@ -50,3 +50,10 @@ it("rejects contradictory typed collection and MIME while preserving generic and
   expect(normalizeNativeMedia({uri:"content://media/external/video/media/2",name:"clip.mp4",mime:"application/octet-stream"})).not.toBeNull();
   expect(normalizeNativeMedia({uri:"content://media/external/file/2",name:"photo.jpg",mime:"image/jpeg"})).not.toBeNull();
 });
+
+it("preserves valid emoji names and skips malformed Unicode or a filename posing as a path",()=>{
+  const row={uri:"content://media/external/file/1",name:"📷.jpg",relativePath:"DCIM/🌅/"};
+  expect(normalizeNativeMedia(row)?.relativePath).toBe(row.relativePath);
+  for(const bad of [{name:"bad\uD800.jpg"},{relativePath:"DCIM/\uDC00"},{name:"nested/photo.jpg"}])
+    expect(normalizeNativeMedia({...row,...bad})).toBeNull();
+});

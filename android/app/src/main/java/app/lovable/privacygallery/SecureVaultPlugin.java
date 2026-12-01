@@ -1124,6 +1124,15 @@ public class SecureVaultPlugin extends Plugin {
         String base64 = call.getString("base64");
         String name = call.getString("name", "nova_edit_" + System.currentTimeMillis() + ".jpg");
         String mime = call.getString("mime", "image/jpeg");
+        final long expectedBytes;
+        try {
+            expectedBytes = RestoreLengthPolicy.requirePositiveLength(call.getData().opt("expectedBytes"));
+            if (!mime.matches("(?i)image/[a-z0-9][a-z0-9.+-]*"))
+                throw new IllegalArgumentException("Invalid image type");
+        } catch (IllegalArgumentException invalid) {
+            call.reject("Invalid edited image");
+            return;
+        }
         if (base64 == null || base64.length() == 0) {
             call.reject("base64 is required");
             return;
@@ -1138,11 +1147,12 @@ public class SecureVaultPlugin extends Plugin {
                 savedPath = writePublishedMedia(
                         MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                         name, mime, Environment.DIRECTORY_PICTURES + "/NovaGallery",
-                        bytes).toString();
+                        bytes, expectedBytes).toString();
             } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(
-                        Environment.DIRECTORY_PICTURES), "NovaGallery");
-                File output = PublicMediaStreams.writeLegacy(dir, name, bytes);
+                File dir = PublicMediaWritePolicy.legacyPublicDirectory(
+                        Environment.getExternalStorageDirectory(),
+                        Environment.DIRECTORY_PICTURES + "/NovaGallery");
+                File output = PublicMediaStreams.writeLegacy(dir, name, bytes, expectedBytes);
                 savedPath = output.getAbsolutePath();
                 Intent scan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
                 scan.setData(Uri.fromFile(output));
@@ -1150,6 +1160,7 @@ public class SecureVaultPlugin extends Plugin {
             }
             JSObject ret = new JSObject();
             ret.put("path", savedPath);
+            ret.put("bytesWritten", expectedBytes);
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("save failed");

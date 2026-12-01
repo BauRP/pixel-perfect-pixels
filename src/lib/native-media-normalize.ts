@@ -7,11 +7,27 @@ export type ValidNativeMedia = {
 // Native SecureVault returns only public external MediaStore rows. Never
 // hand arbitrary content-provider addresses to Capacitor.convertFileSrc.
 const PUBLIC_MEDIA_URI = /^content:\/\/media\/external(?:_[A-Za-z0-9_-]+)?\/(?:file|(?:images|video)\/media)\/[1-9][0-9]*$/;
+/** encodeURIComponent throws for unpaired UTF-16 surrogates. Check only
+ * strings containing surrogate code units; valid emoji remain unchanged. */
+function wellFormedMediaText(value: string): boolean {
+  if (!/[\uD800-\uDFFF]/.test(value)) return true;
+  for (let i=0;i<value.length;i++) {
+    const code=value.charCodeAt(i);
+    if (code>=0xD800 && code<=0xDBFF) {
+      const low=value.charCodeAt(++i);
+      if (!(low>=0xDC00 && low<=0xDFFF)) return false;
+    } else if (code>=0xDC00 && code<=0xDFFF) return false;
+  }
+  return true;
+}
 export function normalizeNativeMedia(raw: unknown): ValidNativeMedia | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const row = raw as Record<string, unknown>;
   if (typeof row.uri !== "string" || !PUBLIC_MEDIA_URI.test(row.uri) || /[\x00-\x20\x7f]/.test(row.uri) ||
-      typeof row.name !== "string" || !row.name.trim()) return null;
+      typeof row.name !== "string" || !row.name.trim() ||
+      row.name.includes("/") || !wellFormedMediaText(row.name)) return null;
+  const relativePath = typeof row.relativePath === "string" ? row.relativePath : "";
+  if (!wellFormedMediaText(relativePath)) return null;
   const mime = typeof row.mime === "string" ? row.mime.trim() : "";
   const type = mime.toLowerCase();
   // Typed MediaStore collections must agree with explicitly reported media
@@ -24,7 +40,7 @@ export function normalizeNativeMedia(raw: unknown): ValidNativeMedia | null {
   return {
     uri: row.uri, name: row.name,
     mime,
-    relativePath: typeof row.relativePath === "string" ? row.relativePath : "",
+    relativePath,
     size: finite(row.size), mtime: finite(row.mtime),
   };
 }
