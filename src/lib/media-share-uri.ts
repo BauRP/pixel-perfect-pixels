@@ -1,3 +1,5 @@
+import { publicMediaRowKey } from "./native-media-normalize";
+
 /** MediaStore.Files returns /file/{id}, while the album share policy
  * deliberately accepts only image and video collections. Convert only the
  * known public MediaStore row, without changing the gallery's persistent
@@ -8,7 +10,7 @@ const FILE_URI = /^content:\/\/media\/(external(?:_[a-zA-Z0-9_-]+)?)\/file\/([1-
 const MEDIA_URI = /^content:\/\/media\/(external(?:_[a-zA-Z0-9_-]+)?)\/(images|video)\/media\/([1-9][0-9]*)$/;
 
 export function mediaUriForSharing(uri: string, kind: SharedKind): string | null {
-  if (/[\x00-\x20\x7f]/.test(uri)) return null;
+  if (typeof uri !== "string" || (kind !== "image" && kind !== "video") || /[\x00-\x20\x7f]/.test(uri)) return null;
   const collection = kind === "image" ? "images" : "video";
   const file = FILE_URI.exec(uri);
   if (file) return `content://media/${file[1]}/${collection}/media/${file[2]}`;
@@ -32,13 +34,19 @@ export function nativeShareUrisForItems(items: readonly {
 }[]): string[] | null {
   if (items.length === 0 || items.length > 1000) return null;
   const result: string[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string,string>();
   for (const item of items) {
     if (!item.nativeUri) return null;
     const uri = mediaUriForSharing(item.nativeUri, item.kind);
     if (!uri) return null;
-    if (!seen.has(uri)) {
-      seen.add(uri);
+    const key = publicMediaRowKey(uri);
+    if (!key) return null;
+    const previous = seen.get(key);
+    // Different kinds for one row are contradictory provider metadata.
+    // Do not guess which collection to grant to the receiving app.
+    if (previous !== undefined && previous !== uri) return null;
+    if (previous === undefined) {
+      seen.set(key,uri);
       result.push(uri);
     }
   }

@@ -257,3 +257,23 @@ it("preserves malformed protection data and last known flags until storage recov
   expect(photoFlags.refreshProtection()).toBe(true);
   expect(photoFlags.isProtected("unseen")).toBe(false);
 });
+
+it("retains legacy typed protection and rename across scan alias changes without touching another volume",async()=>{
+  const typed="native:content://media/external_primary/images/media/17";
+  const current="content://media/external_primary/file/17:200:500";
+  const card="content://media/external_ABCD-1234/file/17:200:500";
+  localStorage.setItem("vault.photo.protected.v1",JSON.stringify({[typed]:true,[card]:true}));
+  localStorage.setItem("vault.photo.names.v1",JSON.stringify({[typed]:"Original.jpg"}));
+  const {photoFlags}=await import("./photo-flags");
+  expect(photoFlags.isProtected(current)).toBe(true);
+  expect(photoFlags.getName(current)).toBe("Original.jpg");
+  photoFlags.setName(current,"Updated.jpg");
+  photoFlags.setProtectedMany([current],false);
+  vi.resetModules();
+  const restored=(await import("./photo-flags")).photoFlags;
+  expect(restored.isProtected(current)).toBe(false);
+  expect(restored.isProtected(typed)).toBe(false);
+  expect(restored.isProtected(card)).toBe(true);
+  expect(restored.getName(typed)).toBe("Updated.jpg");
+  expect(restored.getName(card)).toBeNull();
+});

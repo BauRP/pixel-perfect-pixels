@@ -45,6 +45,13 @@ export function normalizeNativeMedia(raw: unknown): ValidNativeMedia | null {
   };
 }
 
+/** Shared row identity for metadata only: never use this to rewrite an
+ * Android deletion request or grant access to a different URI. */
+export function publicMediaRowKey(uri: string): string | null {
+  if (typeof uri !== "string" || !PUBLIC_MEDIA_URI.test(uri) || /[\x00-\x20\x7f]/.test(uri)) return null;
+  return uri.replace(/\/(?:images|video)\/media\//, "/file/");
+}
+
 /** Native results are newest first. Keep one entry per actual provider row,
  * not per display name, so distinct files with the same name stay visible. */
 export function createNativeMediaDeduplicator(): (uri: string) => boolean {
@@ -53,7 +60,7 @@ export function createNativeMediaDeduplicator(): (uri: string) => boolean {
     // MediaStore.Files and typed image/video collections use the same
     // row ID within a volume. Suppress aliases without rewriting the
     // retained row URI or conflating separate storage volumes.
-    const key = uri.replace(/\/(?:images|video)\/media\//, "/file/");
+    const key = publicMediaRowKey(uri) ?? uri;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

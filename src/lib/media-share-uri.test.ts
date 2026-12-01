@@ -61,3 +61,10 @@ it("does not send the same public row twice and rejects control characters", () 
   ])).toEqual(["content://media/external/images/media/8","content://media/external/video/media/9"]);
   expect(mediaUriForSharing("content://media/external/file/8\n","image")).toBeNull();
 });
+
+it("rejects contradictory aliases of one row without conflating different storage volumes",()=>{
+  const image={kind:"image" as const,nativeUri:"content://media/external_primary/images/media/17"};
+  const video={kind:"video" as const,nativeUri:"content://media/external_primary/video/media/17"};
+  expect(nativeShareUrisForItems([image,video])).toBeNull();
+  expect(nativeShareUrisForItems([image,{...video,nativeUri:"content://media/external_ABCD-1234/video/media/17"}])).toEqual([image.nativeUri,"content://media/external_ABCD-1234/video/media/17"]);
+});

@@ -15,6 +15,7 @@
 import { registerPlugin, Capacitor } from "@capacitor/core";
 import { isPublishedMediaDestination } from "./public-restore-policy";
 import { mediaUriForSharing } from "./media-share-uri";
+import { publicMediaRowKey } from "./native-media-normalize";
 export { isPublishedMediaDestination } from "./public-restore-policy";
 
 export type MediaPermissionState = "granted" | "partial" | "denied" | "prompt";
@@ -270,6 +271,9 @@ export async function shareNativeAlbum(
       ((mime !== "video/*" && mediaUriForSharing(uri,"image") === uri) ||
        (mime !== "image/*" && mediaUriForSharing(uri,"video") === uri)))) return false;
   const uniqueUris = [...new Set(uris)];
+  // Exact duplicates are harmless; incompatible typed aliases of the same
+  // volume/row must be rejected as a whole rather than partly shared.
+  if (new Set(uniqueUris.map(publicMediaRowKey)).size !== uniqueUris.length) return false;
   nativeShareInFlight = true;
   try {
     const result = await SecureVault.shareMediaUris({ uris: uniqueUris, title, mime });

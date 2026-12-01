@@ -471,7 +471,16 @@ async function initializeNativeAds(): Promise<void> {
     // recover an existing native creative via ALREADY_LOADED.
     handles.push(await NativeAds.addListener("adLoaded", () => { if (active && started) onAdLoaded(); }));
     handles.push(await NativeAds.addListener("adFailed", (d) => {
-      if (active) onAdFailed(!!d.noFill, `code ${d.code}: ${d.message}`);
+      if (!active || !started) return;
+      if (typeof d?.noFill !== "boolean" || typeof d?.code !== "number" ||
+          !Number.isFinite(d.code) || typeof d?.message !== "string") {
+        // An invalid event is not a confirmed failed SDK request. Read
+        // native status instead of starting a competing load/backoff.
+        void reconcileAdStatus();
+        scheduleStatusCheck();
+        return;
+      }
+      onAdFailed(d.noFill, `code ${d.code}: ${d.message}`);
     }));
     handles.push(await NativeAds.addListener("adGone", () => { if (active) onAdGone(); }));
     handles.push(await NativeAds.addListener("consentUpdated", (c) => { if (active) onConsent(c); }));

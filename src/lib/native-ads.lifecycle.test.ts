@@ -827,3 +827,18 @@ it("never places a creative before native ad build identity is confirmed",async(
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   }finally{stop();}
 });
+
+it("recovers authoritative creative status after a malformed ad failure event without a duplicate load",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+    expect(()=>mock.events.get("adFailed")!(null)).not.toThrow();
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("LOADED"));
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});

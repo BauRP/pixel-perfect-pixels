@@ -139,3 +139,15 @@ it("does not send an album under a conflicting photo or video type",async()=>{
   expect(await shareNativeAlbum([video],"Videos","video/*")).toBe(true);
   expect(await shareNativeAlbum([image,video],"Mixed","*/*")).toBe(true);
 });
+
+it("rejects an album with conflicting aliases of one public row at the final bridge boundary",async()=>{
+  const {shareNativeAlbum}=await import("./native-vault");
+  const photo="content://media/external_primary/images/media/17";
+  const video="content://media/external_primary/video/media/17";
+  expect(await shareNativeAlbum([photo,video],"Mixed")).toBe(false);
+  expect(mock.shareMediaUris).not.toHaveBeenCalled();
+  mock.shareMediaUris.mockResolvedValue({success:true});
+  const card="content://media/external_ABCD-1234/video/media/17";
+  expect(await shareNativeAlbum([photo,card],"Mixed")).toBe(true);
+  expect(mock.shareMediaUris).toHaveBeenCalledWith({uris:[photo,card],title:"Mixed",mime:"*/*"});
+});
