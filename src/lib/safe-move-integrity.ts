@@ -1,3 +1,5 @@
+import { publicMediaRowKey } from "./native-media-normalize";
+
 /** Before a destructive move, never treat an empty or visibly truncated
  * native read as a verified encrypted copy. MediaStore size 0 means unknown;
  * the existing native write/rollback flow still protects nonempty reads. */
@@ -27,9 +29,10 @@ export function currentSecuredNativePaths<T extends {id:string; nativeUri?:strin
     if (previousId && previousId !== item) ambiguousIds.add(item.id);
     else byId.set(item.id,item);
     if (!item.nativeUri) return;
-    const previousPath = byPath.get(item.nativeUri);
-    if (previousPath && previousPath !== item) ambiguousPaths.add(item.nativeUri);
-    else byPath.set(item.nativeUri,item);
+    const pathKey = publicMediaRowKey(item.nativeUri) ?? item.nativeUri;
+    const previousPath = byPath.get(pathKey);
+    if (previousPath && previousPath !== item) ambiguousPaths.add(pathKey);
+    else byPath.set(pathKey,item);
   };
   for (const item of secured) index(item);
   for (const item of current) {
@@ -38,7 +41,7 @@ export function currentSecuredNativePaths<T extends {id:string; nativeUri?:strin
   }
   const paths = new Set<string>();
   for (const item of secured) {
-    if (present.has(item) && item.nativeUri && !ambiguousPaths.has(item.nativeUri) &&
+    if (present.has(item) && item.nativeUri && !ambiguousPaths.has(publicMediaRowKey(item.nativeUri) ?? item.nativeUri) &&
         !ambiguousIds.has(item.id) && !isProtected(item.id)) paths.add(item.nativeUri);
   }
   return [...paths];

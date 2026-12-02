@@ -22,7 +22,17 @@ export function useApplyTheme() {
     };
     apply();
     if (theme === "system" && systemQuery) {
-      return subscribeSystemColorScheme(systemQuery, apply);
+      const unsubscribe = subscribeSystemColorScheme(systemQuery, apply);
+      // System appearance can change while Android has suspended JS or
+      // when the old WebView exposes no functioning media-query listener.
+      window.addEventListener("focus", apply);
+      const onVisible = () => { if (document.visibilityState === "visible") apply(); };
+      document.addEventListener("visibilitychange", onVisible);
+      return () => {
+        window.removeEventListener("focus", apply);
+        document.removeEventListener("visibilitychange", onVisible);
+        unsubscribe();
+      };
     }
   }, [theme]);
 }

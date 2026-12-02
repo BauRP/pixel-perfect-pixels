@@ -14,7 +14,8 @@ import type { ScannedItem } from "./device-scan";
 const MAX_EDGE = 256;
 const MAX_ENTRIES = 400;
 
-type ThumbEntry = { url: string; owned: boolean; sourceKey?: string };
+type ThumbEntry = { url: string; owned: boolean; sourceKey?: string; retryAfter?: number };
+const FALLBACK_RETRY_MS = 30_000;
 // The gallery itself owns source media URLs. Only posters we generate here
 // may be revoked by this cache; revoking an original Blob URL breaks the
 // full-screen viewer and all other gallery references to that same file.
@@ -246,7 +247,8 @@ export function getThumb(item: ScannedItem): Promise<string> {
   // (path,size,mtime) file. Never reuse a thumbnail tied to the old URL.
   const sourceKey = `${item.kind}:${item.url}:${item.size}:${item.mtime}`;
   const hit = cache.get(item.id);
-  if (hit?.sourceKey === sourceKey) {
+  if (hit?.sourceKey === sourceKey &&
+      (hit.retryAfter === undefined || Date.now() < hit.retryAfter)) {
     touch(item.id, hit);
     return Promise.resolve(hit.url);
   }
@@ -263,14 +265,14 @@ export function getThumb(item: ScannedItem): Promise<string> {
   const pending = {} as PendingThumb;
   pending.sourceKey = sourceKey;
   const current = () => inFlight.get(item.id) === pending;
-  const publish = (url: string, owned: boolean): string => {
+  const publish = (url: string, owned: boolean, retryAfter?: number): string => {
     if (!current()) {
       // A late result must neither resurrect a removed picture nor overwrite
       // a newer thumbnail. Its private URL belongs to us, so reclaim it.
       if (owned && url.startsWith("blob:")) URL.revokeObjectURL(url);
       return item.url;
     }
-    touch(item.id, { url, owned, sourceKey });
+    touch(item.id, { url, owned, sourceKey, retryAfter });
     return url;
   };
 
@@ -299,7 +301,9 @@ export function getThumb(item: ScannedItem): Promise<string> {
       return publish(URL.createObjectURL(blob), true);
     } catch {
       // Unsupported/invalid decodes must not overwrite a NEWER source.
-      return publish(item.url, false);
+      // Cache a temporary fallback, not a permanent failure. A later tile
+      // request may retry after cooldown; no timer or background decode.
+      return publish(item.url, false, Date.now() + FALLBACK_RETRY_MS);
     } finally {
       if (current()) inFlight.delete(item.id);
     }

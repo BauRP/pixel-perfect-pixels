@@ -165,3 +165,31 @@ describe("bounded image thumbnail work", () => {
     await Promise.all([a,b]);
   });
 });
+
+it("retries a failed video poster only after its fallback cooldown on a new request",async()=>{
+  vi.useFakeTimers();
+  const originalCreate=document.createElement.bind(document);
+  const create=vi.spyOn(document,"createElement").mockImplementation((tag,options)=>{
+    const element=originalCreate(tag,options);
+    if(tag==="video"){
+      vi.spyOn(element as HTMLVideoElement,"pause").mockImplementation(()=>{});
+      vi.spyOn(element as HTMLVideoElement,"load").mockImplementation(()=>{});
+    }
+    return element;
+  });
+  try{
+    const {getThumb}=await import("./thumbnails");
+    const item=nativeItem("recover-video","video");
+    const first=getThumb(item);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(await first).toBe(item.url);
+    expect(await getThumb(item)).toBe(item.url);
+    expect(create.mock.calls.filter(([tag])=>tag==="video")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(31000);
+    const retry=getThumb(item);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(await retry).toBe(item.url);
+    expect(create.mock.calls.filter(([tag])=>tag==="video")).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{create.mockRestore();}
+});

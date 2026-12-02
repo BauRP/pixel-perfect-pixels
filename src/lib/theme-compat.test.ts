@@ -48,3 +48,22 @@ describe("system theme on modern and legacy Android WebViews", () => {
     expect(change).toBeUndefined();
   });
 });
+
+it("falls back to the legacy theme listener when the exposed modern API rejects registration",()=>{
+  const handler=vi.fn(), legacyAdd=vi.fn(), legacyRemove=vi.fn();
+  const modernRemove=vi.fn();
+  const stop=subscribeSystemColorScheme({matches:true,
+    addEventListener:()=>{throw new Error("not supported");},removeEventListener:modernRemove,
+    addListener:legacyAdd,removeListener:legacyRemove,
+  },handler);
+  expect(modernRemove).toHaveBeenCalledWith("change",handler);
+  expect(legacyAdd).toHaveBeenCalledWith(handler);
+  stop();
+  expect(legacyRemove).toHaveBeenCalledWith(handler);
+});
+
+it("does not crash when both system theme APIs or their cleanup reject",()=>{
+  const fail=()=>{throw new Error("unavailable");};
+  expect(()=>subscribeSystemColorScheme({matches:false,addEventListener:fail,
+    removeEventListener:fail,addListener:fail,removeListener:fail},()=>{})()).not.toThrow();
+});

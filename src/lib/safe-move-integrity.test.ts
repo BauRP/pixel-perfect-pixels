@@ -39,3 +39,12 @@ it("retains originals with conflicting path or ID records while allowing an unam
   expect(currentSecuredNativePaths([a,conflict,b],[a,b],()=>false)).toEqual([b.nativeUri]);
   expect(currentSecuredNativePaths([a,a,b],[a,a,b],()=>false)).toEqual([a.nativeUri,b.nativeUri]);
 });
+
+it("rejects typed and untyped aliases of the same Safe source without conflating volumes",()=>{
+  const a={id:"a",nativeUri:"content://media/external_primary/file/7"};
+  const alias={id:"alias",nativeUri:"content://media/external_primary/images/media/7"};
+  const card={id:"card",nativeUri:"content://media/external_ABCD-1234/images/media/7"};
+  expect(currentSecuredNativePaths([a,card],[a,alias,card],()=>false)).toEqual([card.nativeUri]);
+  expect(currentSecuredNativePaths([a,alias,card],[a,alias,card],()=>false)).toEqual([card.nativeUri]);
+  expect(currentSecuredNativePaths([a,card],[a,card],()=>false)).toEqual([a.nativeUri,card.nativeUri]);
+});
