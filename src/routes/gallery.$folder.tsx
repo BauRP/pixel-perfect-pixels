@@ -26,7 +26,7 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { fmtBytes } from "@/lib/vault-store";
 import { materializeFile } from "@/lib/device-scan";
-import { getThumb } from "@/lib/thumbnails";
+import { LazyThumb } from "@/components/LazyThumb";
 import { useBackHandler } from "@/lib/back-handler";
 import {
   isNative, deleteOriginals, setWallpaperSafely, saveEditedImage, shareNative, shareNativeAlbum,
@@ -1384,37 +1384,6 @@ function VirtualizedGrid({
         })}
       </div>
       <div style={{ height: bottomPad }} />
-    </div>
-  );
-}
-
-function LazyThumb({ item }: { item: ScannedItem }) {
-  const [src, setSrc] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let cancelled = false;
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        io.disconnect();
-        void getThumb(item).then((u) => { if (!cancelled) setSrc(u); });
-      }
-    }, { rootMargin: "200px" });
-    io.observe(el);
-    return () => { cancelled = true; io.disconnect(); };
-  }, [item]);
-  return (
-    <div ref={ref} className="absolute inset-0">
-      {src && (
-        <img
-          src={src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      )}
     </div>
   );
 }

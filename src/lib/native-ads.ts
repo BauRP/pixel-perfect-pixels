@@ -831,6 +831,7 @@ function subscribePrivacy(cb: () => void) {
   privacyListeners.add(cb);
   if (first && typeof window !== "undefined") {
     window.addEventListener("focus", watchPrivacy);
+    window.addEventListener("pageshow", watchPrivacy);
     document.addEventListener("visibilitychange", watchPrivacy);
     watchPrivacy();
   }
@@ -838,6 +839,7 @@ function subscribePrivacy(cb: () => void) {
     privacyListeners.delete(cb);
     if (privacyListeners.size === 0 && typeof window !== "undefined") {
       window.removeEventListener("focus", watchPrivacy);
+      window.removeEventListener("pageshow", watchPrivacy);
       document.removeEventListener("visibilitychange", watchPrivacy);
     }
   };

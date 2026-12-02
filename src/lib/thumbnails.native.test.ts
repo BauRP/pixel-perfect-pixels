@@ -55,11 +55,12 @@ it("releases both JS decoder permits after a stalled native provider without cac
     const first=getThumb(item);
     const second=getThumb({...item,id:"second"});
     const third=getThumb({...item,id:"third"});
-    // Dynamic bridge imports may complete on separate event-loop turns.
-    // Start the timeout clock only after both physical calls are admitted.
-    await vi.waitFor(()=>expect(mock.thumbnail).toHaveBeenCalledTimes(2),{interval:10,timeout:1000});
-    await vi.advanceTimersByTimeAsync(10_010);
-    await vi.waitFor(()=>expect(mock.thumbnail).toHaveBeenCalledTimes(3),{interval:10,timeout:1000});
+    // The bridge module is already resolved when getThumb is imported.
+    // Confirm both physical calls started, then drain their bounded timers.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.thumbnail).toHaveBeenCalledTimes(2);
+    await vi.runAllTimersAsync();
+    expect(mock.thumbnail).toHaveBeenCalledTimes(3);
     expect(await first).toBe(item.url);
     expect(await second).toBe(item.url);
     expect(await third).toBe("blob:recovered-native");

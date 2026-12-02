@@ -26,10 +26,12 @@ export function useApplyTheme() {
       // System appearance can change while Android has suspended JS or
       // when the old WebView exposes no functioning media-query listener.
       window.addEventListener("focus", apply);
+      window.addEventListener("pageshow", apply);
       const onVisible = () => { if (document.visibilityState === "visible") apply(); };
       document.addEventListener("visibilitychange", onVisible);
       return () => {
         window.removeEventListener("focus", apply);
+        window.removeEventListener("pageshow", apply);
         document.removeEventListener("visibilitychange", onVisible);
         unsubscribe();
       };

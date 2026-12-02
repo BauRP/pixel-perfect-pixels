@@ -11,6 +11,7 @@
 
 import type { ScannedItem } from "./device-scan";
 import { mediaUriForSharing } from "./media-share-uri";
+import { SecureVault, isNative } from "./native-vault";
 
 const MAX_EDGE = 256;
 const MAX_ENTRIES = 400;
@@ -246,7 +247,8 @@ async function renderVideoPoster(file: File): Promise<Blob> {
  * Unavailable thumbnails retain the existing URL path. Bound the JS wait
  * independently of old Android providers which may ignore cancellation. */
 async function readNativeMediaThumbnail(uri: string, kind: "image" | "video"): Promise<Blob | null> {
-  const { SecureVault, isNative } = await import("./native-vault");
+  // The bridge is a lightweight lazy proxy: importing it once avoids
+  // repeatedly scheduling module resolution while decoder permits are held.
   if (!isNative()) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
@@ -278,11 +280,15 @@ async function readNativeMediaThumbnail(uri: string, kind: "image" | "video"): P
   return new Blob([bytes], { type: "image/jpeg" });
 }
 
+/** Shared revision key for the cache and the currently displayed tile. */
+export function thumbnailSourceKey(item: ScannedItem): string {
+  return JSON.stringify([item.kind, item.url, item.nativeUri, item.size, item.mtime]);
+}
+
 /** Get (or generate) a downscaled thumbnail URL for a scanned item. */
 export function getThumb(item: ScannedItem): Promise<string> {
-  // A WebView directory picker may return a NEW blob URL for an unchanged
-  // (path,size,mtime) file. Never reuse a thumbnail tied to the old URL.
-  const sourceKey = JSON.stringify([item.kind, item.url, item.nativeUri, item.size, item.mtime]);
+  // Never reuse a thumbnail tied to a different original source.
+  const sourceKey = thumbnailSourceKey(item);
   const hit = cache.get(item.id);
   if (hit?.sourceKey === sourceKey &&
       (hit.retryAfter === undefined || Date.now() < hit.retryAfter)) {

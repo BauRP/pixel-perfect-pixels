@@ -9,9 +9,14 @@ describe("system theme on modern and legacy Android WebViews", () => {
     const unsubscribe = subscribeSystemColorScheme({
       matches: false, addEventListener: add, removeEventListener: remove,
     }, handler);
-    expect(add).toHaveBeenCalledWith("change", handler);
+    expect(add).toHaveBeenCalledWith("change", expect.any(Function));
+    const callback=add.mock.calls[0][1];
+    callback();
+    expect(handler).toHaveBeenCalledTimes(1);
     unsubscribe();
-    expect(remove).toHaveBeenCalledWith("change", handler);
+    expect(remove).toHaveBeenCalledWith("change", callback);
+    callback();
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("does not throw on Android WebViews with only addListener", () => {
@@ -21,9 +26,14 @@ describe("system theme on modern and legacy Android WebViews", () => {
     const unsubscribe = subscribeSystemColorScheme({
       matches: true, addListener: add, removeListener: remove,
     }, handler);
-    expect(add).toHaveBeenCalledWith(handler);
+    expect(add).toHaveBeenCalledWith(expect.any(Function));
+    const callback=add.mock.calls[0][0];
+    callback();
+    expect(handler).toHaveBeenCalledTimes(1);
     unsubscribe();
-    expect(remove).toHaveBeenCalledWith(handler);
+    expect(remove).toHaveBeenCalledWith(callback);
+    callback();
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("remains safe without event APIs", () => {
@@ -56,14 +66,36 @@ it("falls back to the legacy theme listener when the exposed modern API rejects 
     addEventListener:()=>{throw new Error("not supported");},removeEventListener:modernRemove,
     addListener:legacyAdd,removeListener:legacyRemove,
   },handler);
-  expect(modernRemove).toHaveBeenCalledWith("change",handler);
-  expect(legacyAdd).toHaveBeenCalledWith(handler);
+  expect(modernRemove).toHaveBeenCalledWith("change",expect.any(Function));
+  expect(legacyAdd).toHaveBeenCalledWith(expect.any(Function));
+  const modernCallback=modernRemove.mock.calls[0][1];
+  const legacyCallback=legacyAdd.mock.calls[0][0];
+  modernCallback();
+  expect(handler).not.toHaveBeenCalled();
+  legacyCallback();
+  expect(handler).toHaveBeenCalledTimes(1);
   stop();
-  expect(legacyRemove).toHaveBeenCalledWith(handler);
+  expect(legacyRemove).toHaveBeenCalledWith(legacyCallback);
+  legacyCallback();
+  expect(handler).toHaveBeenCalledTimes(1);
 });
 
 it("does not crash when both system theme APIs or their cleanup reject",()=>{
   const fail=()=>{throw new Error("unavailable");};
   expect(()=>subscribeSystemColorScheme({matches:false,addEventListener:fail,
     removeEventListener:fail,addListener:fail,removeListener:fail},()=>{})()).not.toThrow();
+});
+
+
+it("ignores callbacks that an old WebView fails to detach after switching to a manual theme",()=>{
+  let callback!:()=>void;
+  const handler=vi.fn();
+  const stop=subscribeSystemColorScheme({matches:true,
+    addListener:cb=>{callback=cb;},removeListener:()=>{throw Error("detached bridge");},
+  },handler);
+  callback();
+  expect(handler).toHaveBeenCalledTimes(1);
+  stop();
+  callback();
+  expect(handler).toHaveBeenCalledTimes(1);
 });

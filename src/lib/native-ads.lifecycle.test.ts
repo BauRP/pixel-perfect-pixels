@@ -1091,3 +1091,20 @@ it("keeps consent and ad loading functional even if the optional native logging 
     expect(listener).toHaveBeenCalled();
   }finally{stop();unsubscribe();}
 });
+
+
+it("refreshes the UMP settings entry on pageshow and removes the listener after leaving settings",async()=>{
+  const {usePrivacyOptionsRequired}=await import("./native-ads");
+  const hook=renderHook(()=>usePrivacyOptionsRequired());
+  try{
+    await act(async()=>{await Promise.resolve();});
+    expect(hook.result.current).toBe(false);
+    mock.privacyStatus.mockResolvedValue({required:true});
+    await act(async()=>{window.dispatchEvent(new Event("pageshow"));});
+    expect(hook.result.current).toBe(true);
+  }finally{hook.unmount();}
+  const calls=mock.privacyStatus.mock.calls.length;
+  window.dispatchEvent(new Event("pageshow"));
+  await Promise.resolve();
+  expect(mock.privacyStatus).toHaveBeenCalledTimes(calls);
+});
