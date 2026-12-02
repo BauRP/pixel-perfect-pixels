@@ -175,6 +175,8 @@ export async function deleteOriginals(
     failed: all.filter(path => !confirmed.has(path)) };
 }
 
+let wallpaperInFlight = false;
+
 /**
  * Set an image as the device wallpaper. Pass a native path/URI, or raw base64
  * bytes when the picture has been edited in-app.
@@ -182,13 +184,15 @@ export async function deleteOriginals(
 export async function setWallpaper(opts: {
   path?: string; base64?: string; target?: "home" | "lock" | "both";
 }): Promise<boolean> {
-  if (!isNative()) return false;
+  if (!isNative() || wallpaperInFlight) return false;
   if (opts.base64 !== undefined && compactBase64Length(opts.base64) === null) return false;
   if (opts.base64 === undefined && !opts.path) return false;
+  wallpaperInFlight = true;
   try {
     const res = await SecureVault.setWallpaper(opts);
     return res?.success === true;
   } catch { return false; }
+  finally { wallpaperInFlight = false; }
 }
 
 /**
@@ -205,23 +209,26 @@ export async function setWallpaperSafely(opts: {
   /** Lazily produces raw base64 bytes for the fallback attempt. */
   getBase64?: () => Promise<string>;
 }): Promise<boolean> {
-  if (!isNative()) return false;
-  const target = opts.target ?? "both";
-  if (opts.path) {
-    try {
-      const res = await SecureVault.setWallpaper({ path: opts.path, target });
-      if (res?.success === true) return true;
-    } catch { /* fall through to the base64 attempt */ }
-  }
-  if (opts.getBase64) {
-    try {
-      const base64 = await opts.getBase64();
-      if (compactBase64Length(base64) === null) return false;
-      const res = await SecureVault.setWallpaper({ base64, target });
-      return res?.success === true;
-    } catch { return false; }
-  }
-  return false;
+  if (!isNative() || wallpaperInFlight) return false;
+  wallpaperInFlight = true;
+  try {
+    const target = opts.target ?? "both";
+    if (opts.path) {
+      try {
+        const res = await SecureVault.setWallpaper({ path: opts.path, target });
+        if (res?.success === true) return true;
+      } catch { /* fall through to the base64 attempt */ }
+    }
+    if (opts.getBase64) {
+      try {
+        const base64 = await opts.getBase64();
+        if (compactBase64Length(base64) === null) return false;
+        const res = await SecureVault.setWallpaper({ base64, target });
+        return res?.success === true;
+      } catch { return false; }
+    }
+    return false;
+  } finally { wallpaperInFlight = false; }
 }
 
 /** Validate compact Base64 emitted by the canvas and Safe encoder,
@@ -324,11 +331,14 @@ export async function restoreToPublic(opts: {
   // or mismatched input before transferring it or creating a public file.
   if (compactBase64Length(opts.base64) !== opts.expectedBytes)
     throw new Error("Invalid restored media data");
-  const res = await SecureVault.restoreFile(opts);
+  const mime = typeof opts.mime === "string" ? opts.mime.toLowerCase() : "";
+  if (/\s/.test(mime) || !/^(?:image|video)\/[a-z0-9][a-z0-9.+-]*$/.test(mime))
+    throw new Error("Invalid restored media type");
+  const res = await SecureVault.restoreFile({...opts, mime});
   const path = res?.path;
   // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
   // A bogus bridge reply must never authorize deleting the encrypted copy.
-  const expectedCollection = opts.mime.startsWith("video/") ? "video" : "images";
+  const expectedCollection = mime.startsWith("video/") ? "video" : "images";
   if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes ||
       (path.startsWith("content://") && path.split("/")[4] !== expectedCollection))
     throw new Error("Android did not confirm a complete published restored file");

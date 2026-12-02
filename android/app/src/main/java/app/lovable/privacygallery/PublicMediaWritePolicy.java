@@ -23,6 +23,10 @@ final class PublicMediaWritePolicy {
         return cleaned.length() <= 200 ? cleaned : cleaned.substring(0, 200);
     }
 
+    static boolean isMediaMime(String mime) {
+        return mime != null && mime.matches("(?:image|video)/[a-z0-9][a-z0-9.+-]*");
+    }
+
     static String relativeDirectory(String value, String mime) {
         String fallback = mime != null && mime.startsWith("video/") ? "Movies" : "Pictures";
         if (value == null || value.trim().length() == 0) return fallback;

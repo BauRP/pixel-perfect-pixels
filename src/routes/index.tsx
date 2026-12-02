@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Capacitor } from "@capacitor/core";
 import { AppShell, ScreenHeader } from "@/components/AppShell";
 import { NativeAdTile } from "@/components/NativeAdTile";
+import { LazyThumb } from "@/components/LazyThumb";
 import { useT } from "@/lib/i18n";
 import { deviceScan, useDeviceScan, type ScannedAlbum } from "@/lib/device-scan";
 import { afterAndroidMediaLayout } from "@/lib/gallery-boot-gate";
@@ -236,12 +237,7 @@ function FolderGrid({
                   style={{ background: "var(--color-muted)" }}
                 >
                   {p.kind === "image" ? (
-                    <img
-                      src={p.url}
-                      alt=""
-                      loading="lazy"
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
+                    <LazyThumb item={p} albumCover />
                   ) : (
                     <span className="absolute inset-0 grid place-items-center">
                       <Play size={16} className="text-white/90" fill="currentColor" />

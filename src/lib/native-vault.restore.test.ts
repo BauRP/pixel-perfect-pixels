@@ -103,3 +103,32 @@ it("does not transfer malformed wallpaper data or invoke the native decoder for 
   expect(await setWallpaperSafely({path,getBase64:async()=>"AQID"})).toBe(true);
   expect(mock.wallpaper).toHaveBeenCalledTimes(2);
 });
+
+
+it("serializes wallpaper requests across the whole native path and encoded fallback",async()=>{
+  const {setWallpaper,setWallpaperSafely}=await import("./native-vault");
+  let finish!:(value:{success:boolean})=>void;
+  mock.wallpaper.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  mock.wallpaper.mockResolvedValueOnce({success:true});
+  const pending=setWallpaperSafely({path,getBase64:async()=>"AQID"});
+  expect(await setWallpaper({path})).toBe(false);
+  expect(await setWallpaperSafely({path})).toBe(false);
+  expect(mock.wallpaper).toHaveBeenCalledTimes(1);
+  finish({success:false});
+  expect(await pending).toBe(true);
+  expect(mock.wallpaper).toHaveBeenCalledTimes(2);
+  mock.wallpaper.mockResolvedValueOnce({success:true});
+  expect(await setWallpaper({path})).toBe(true);
+});
+
+it("validates and normalizes the restored media MIME before public writing",async()=>{
+  const {restoreToPublic}=await import("./native-vault");
+  for(const mime of ["","text/plain","image/","video/mp4; x=1","image/*","image/jpeg\n"]){
+    await expect(restoreToPublic({...input,mime})).rejects.toThrow("Invalid restored media type");
+  }
+  expect(mock.restore).not.toHaveBeenCalled();
+  const video="content://media/external/video/media/7";
+  mock.restore.mockResolvedValueOnce({path:video,bytesWritten:3});
+  await expect(restoreToPublic({...input,mime:"VIDEO/MP4"})).resolves.toBe(video);
+  expect(mock.restore).toHaveBeenLastCalledWith({...input,mime:"video/mp4"});
+});

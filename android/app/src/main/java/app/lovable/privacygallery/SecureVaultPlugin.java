@@ -815,94 +815,83 @@ public class SecureVaultPlugin extends Plugin {
      * Accepts either { path } (file://, content:// or absolute path) or
      * { base64 } raw image bytes (used for edited images).
      */
+    private static final java.util.concurrent.atomic.AtomicBoolean WALLPAPER_BUSY =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     @PluginMethod
     public void setWallpaper(PluginCall call) {
-        String path = call.getString("path");
-        String base64 = call.getString("base64");
-        String target = call.getString("target", "both");
-        // Decoding a full-resolution photo and handing it to WallpaperManager
-        // can take seconds. Doing that on the WebView/UI thread freezes the
-        // app, so the whole operation runs on a worker thread.
-        new Thread(() -> {
+        final String path = call.getString("path");
+        final String base64 = call.getString("base64");
+        final String target = call.getString("target", "both");
+        if (!"home".equals(target) && !"lock".equals(target) && !"both".equals(target)) {
+            call.reject("Invalid wallpaper target");
+            return;
+        }
+        if (!WALLPAPER_BUSY.compareAndSet(false, true)) {
+            call.reject("Wallpaper operation already running");
+            return;
+        }
+        Runnable worker = () -> {
+            Bitmap bmp = null;
             try {
-                Bitmap bmp = null;
-                if (base64 != null && base64.length() > 0) {
-                    byte[] bytes = Base64.decode(stripDataUrl(base64), Base64.DEFAULT);
-                    bmp = decodeSampled(bytes, null);
-                } else if (path != null && path.length() > 0) {
-                    bmp = decodeAny(path);
+                if (base64 != null && !base64.isEmpty()) {
+                    bmp = decodeWallpaper(() -> PublicMediaStreams.fromBase64(base64));
+                } else if (path != null && !path.isEmpty()) {
+                    if (path.startsWith("content://")) {
+                        Uri uri = Uri.parse(path);
+                        bmp = decodeWallpaper(() -> getContext().getContentResolver().openInputStream(uri));
+                    } else {
+                        String abs = normalize(path);
+                        if (abs != null) bmp = decodeWallpaper(() -> new FileInputStream(abs));
+                    }
                 }
                 if (bmp == null) {
                     call.reject("Image could not be decoded");
                     return;
                 }
                 WallpaperManager wm = WallpaperManager.getInstance(getContext());
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    int flags = WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK;
-                    if ("home".equals(target)) flags = WallpaperManager.FLAG_SYSTEM;
-                    else if ("lock".equals(target)) flags = WallpaperManager.FLAG_LOCK;
-                    wm.setBitmap(bmp, null, true, flags);
-                } else {
-                    wm.setBitmap(bmp);
-                }
+                int flags = WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK;
+                if ("home".equals(target)) flags = WallpaperManager.FLAG_SYSTEM;
+                else if ("lock".equals(target)) flags = WallpaperManager.FLAG_LOCK;
+                wm.setBitmap(bmp, null, true, flags);
                 JSObject ret = new JSObject();
                 ret.put("success", true);
                 call.resolve(ret);
-            } catch (Throwable e) {
-                call.reject("Wallpaper failed: " + e.getMessage());
+            } catch (Throwable error) {
+                call.reject("Wallpaper failed");
+            } finally {
+                if (bmp != null) bmp.recycle();
+                WALLPAPER_BUSY.set(false);
             }
-        }).start();
-    }
-
-    private String stripDataUrl(String s) {
-        int i = s.indexOf("base64,");
-        return i >= 0 ? s.substring(i + 7) : s;
-    }
-
-    private Bitmap decodeAny(String raw) {
-        try {
-            if (raw.startsWith("content://")) {
-                byte[] buf = readAll(Uri.parse(raw));
-                return buf == null ? null : decodeSampled(buf, null);
-            }
-            String abs = normalize(raw);
-            if (abs == null) return null;
-            return decodeSampled(null, abs);
-        } catch (Exception e) {
-            return null;
+        };
+        try { new Thread(worker, "NovaWallpaper").start(); }
+        catch (RuntimeException error) {
+            WALLPAPER_BUSY.set(false);
+            call.reject("Wallpaper worker unavailable");
         }
     }
 
-    /** Max wallpaper edge — keeps decode memory bounded on huge photos. */
-    private static final int MAX_WALLPAPER_EDGE = 2560;
-
-    private Bitmap decodeSampled(byte[] bytes, String file) {
-        BitmapFactory.Options probe = new BitmapFactory.Options();
-        probe.inJustDecodeBounds = true;
-        if (bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.length, probe);
-        else BitmapFactory.decodeFile(file, probe);
-
-        int sample = 1;
-        int longest = Math.max(probe.outWidth, probe.outHeight);
-        while (longest / sample > MAX_WALLPAPER_EDGE) sample *= 2;
-
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inSampleSize = sample;
-        return bytes != null
-                ? BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts)
-                : BitmapFactory.decodeFile(file, opts);
+    @FunctionalInterface
+    private interface WallpaperSource {
+        InputStream open() throws IOException;
     }
 
-    private byte[] readAll(Uri uri) {
-        try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
-            if (is == null) return null;
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-            byte[] chunk = new byte[16384];
-            int n;
-            while ((n = is.read(chunk)) > 0) bos.write(chunk, 0, n);
-            return bos.toByteArray();
-        } catch (Exception e) {
-            return null;
+    /** Read bounds and pixels in separate, closed streams. No complete
+     * compressed photo or decoded base64 byte array is needed in Java. */
+    private Bitmap decodeWallpaper(WallpaperSource source) throws IOException {
+        BitmapFactory.Options probe = new BitmapFactory.Options();
+        probe.inJustDecodeBounds = true;
+        try (InputStream input = source.open()) {
+            if (input == null) return null;
+            BitmapFactory.decodeStream(input, null, probe);
+        }
+        int sample = WallpaperSamplePolicy.sampleSize(probe.outWidth, probe.outHeight);
+        if (sample <= 0) return null;
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        try (InputStream input = source.open()) {
+            if (input == null) return null;
+            return BitmapFactory.decodeStream(input, null, opts);
         }
     }
 
@@ -1174,8 +1163,12 @@ public class SecureVaultPlugin extends Plugin {
     public void restoreFile(PluginCall call) {
         String base64 = call.getString("base64");
         String name = call.getString("name", "restored_" + System.currentTimeMillis());
-        String mime = call.getString("mime", "image/jpeg");
+        final String mime = call.getString("mime", "image/jpeg").toLowerCase(java.util.Locale.ROOT);
         String relative = call.getString("relativePath", "");
+        if (!PublicMediaWritePolicy.isMediaMime(mime)) {
+            call.reject("Invalid restored media type");
+            return;
+        }
         final long expectedBytes;
         try {
             // PluginCall.getLong only accepts a boxed Long, whereas Android

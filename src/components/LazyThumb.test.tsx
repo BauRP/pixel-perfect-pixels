@@ -49,3 +49,28 @@ it("immediately hides the old source and ignores a superseded asynchronous resul
   await act(async()=>{finishNew("blob:current");});
   expect(view.container.querySelector("img")?.getAttribute("src")).toBe("blob:current");
 });
+
+
+it("preserves lazy original album covers if visibility observation is unavailable",async()=>{
+  vi.stubGlobal("IntersectionObserver",undefined);
+  const view=render(<LazyThumb item={photo} albumCover/>);
+  await waitFor(()=>expect(view.container.querySelector("img")?.getAttribute("src")).toBe(photo.url));
+  expect(mocks.getThumb).not.toHaveBeenCalled();
+});
+
+it("generates a small album cover only on visibility and recovers an expired cache URL",async()=>{
+  let callback!:(entries:{isIntersecting:boolean}[])=>void;
+  vi.stubGlobal("IntersectionObserver",class {
+    constructor(cb:typeof callback){callback=cb;}
+    observe(){}
+    disconnect(){}
+  });
+  mocks.getThumb.mockResolvedValue("blob:small-cover");
+  const view=render(<LazyThumb item={photo} albumCover/>);
+  expect(mocks.getThumb).not.toHaveBeenCalled();
+  await act(async()=>{callback([{isIntersecting:true}]);});
+  const img=view.container.querySelector("img")!;
+  expect(img.getAttribute("src")).toBe("blob:small-cover");
+  await act(async()=>{img.dispatchEvent(new Event("error"));});
+  expect(view.container.querySelector("img")?.getAttribute("src")).toBe(photo.url);
+});
