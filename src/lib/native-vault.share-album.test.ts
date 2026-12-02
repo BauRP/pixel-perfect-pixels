@@ -151,3 +151,10 @@ it("rejects an album with conflicting aliases of one public row at the final bri
   expect(await shareNativeAlbum([photo,card],"Mixed")).toBe(true);
   expect(mock.shareMediaUris).toHaveBeenCalledWith({uris:[photo,card],title:"Mixed",mime:"*/*"});
 });
+
+it("rejects invalid runtime album MIME instead of granting an unintended chooser",async()=>{
+  const {shareNativeAlbum}=await import("./native-vault");
+  const photo="content://media/external/images/media/1";
+  expect(await shareNativeAlbum([photo],"Album","text/plain" as "*/*")).toBe(false);
+  expect(mock.shareMediaUris).not.toHaveBeenCalled();
+});

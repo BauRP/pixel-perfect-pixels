@@ -807,7 +807,12 @@ export const deviceScan = {
         set({ albums: [], mediaPermission: status });
       } else set({ mediaPermission: status });
     } catch {
+      // A failed explicit permission callback may follow an actual OS
+      // change. Unlike a routine provider read failure, the old full grant
+      // cannot safely authorize retained previews or cached native files.
       mediaRequestedAutomatically = false;
+      dropRemovedThumbnails([]);
+      set({ albums: [], mediaPermission: "unknown", nativeScanUnavailable: true });
       console.warn(SCAN_TAG, "media access update failed");
     } finally {
       mediaAccessChanging = false;

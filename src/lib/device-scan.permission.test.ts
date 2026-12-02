@@ -331,3 +331,21 @@ it("rejects conflicting generic-MIME typed rows without hiding their valid alias
   expect(deviceScan.getAlbum("DCIM")).toBe(old);
   expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
 });
+
+it("invalidates cached full-access media when an explicit permission change loses its receipt",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const {deviceScan,materializeFile}=await import("./device-scan");
+  await deviceScan.scan();
+  const original=deviceScan.getAlbum("DCIM")!.items[0];
+  mock.read.mockResolvedValueOnce({data:"AQID"});
+  await materializeFile(original);
+  mock.request.mockRejectedValueOnce(new Error("permission callback lost"));
+  mock.check.mockRejectedValueOnce(new Error("permission bridge unavailable"));
+  await deviceScan.changeMediaAccess();
+  expect(original.file).toBeNull();
+  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+  await expect(materializeFile(original)).rejects.toThrow("Media no longer available");
+  await deviceScan.scan();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
+});

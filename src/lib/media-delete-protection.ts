@@ -1,5 +1,6 @@
 import type { ScannedItem } from "./device-scan";
 import { currentAlbumSelection } from "./current-album-media";
+import { publicMediaRowKey } from "./native-media-normalize";
 
 /** Never pass a photo marked 'protected from deletion' to public MediaStore
  * deletion, including when the user selects protected and ordinary media
@@ -42,7 +43,24 @@ export function createMediaDeleteBatchGuard<T extends {id:string;path:string;nat
       if (!item || ambiguous.has(path)) return false;
       requested.push(item);
     }
-    const current = currentAlbumSelection(readCurrent(),requested,true);
-    return current !== null && current.every(item=>!isProtected(item.id));
+    const snapshot = readCurrent();
+    const current = currentAlbumSelection(snapshot,requested,true);
+    if (!current || !snapshot || current.some(item=>isProtected(item.id))) return false;
+    const selectedRows = new Map<string,T>();
+    for (const item of current) {
+      const key = publicMediaRowKey(item.nativeUri ?? item.path);
+      if (!key) continue;
+      const previous = selectedRows.get(key);
+      if (previous && previous !== item) return false;
+      selectedRows.set(key,item);
+    }
+    // A second live object claiming the same public provider row can
+    // invalidate the original selection even when its visible ID differs.
+    for (const item of snapshot) {
+      const key = publicMediaRowKey(item.nativeUri ?? item.path);
+      const selected = key && selectedRows.get(key);
+      if (selected && selected !== item) return false;
+    }
+    return true;
   };
 }

@@ -55,3 +55,16 @@ it("revalidates each deletion batch against current objects and protection witho
   expect(ambiguous([a.nativeUri])).toBe(false);
   expect(ambiguous([b.nativeUri])).toBe(false);
 });
+
+it("rejects a live conflicting MediaStore alias before deleting the selected original",()=>{
+  const a={id:"a",path:"DCIM/a.jpg",nativeUri:"content://media/external_primary/file/7"};
+  const b={...a,id:"b",nativeUri:"content://media/external_primary/images/media/7"};
+  const card={...a,id:"card",nativeUri:"content://media/external_ABCD-1234/file/7"};
+  let snapshot=[a,card];
+  const guard=createMediaDeleteBatchGuard([a],()=>snapshot,()=>true,()=>false);
+  expect(guard([a.nativeUri])).toBe(true);
+  snapshot=[a,b,card];
+  expect(guard([a.nativeUri])).toBe(false);
+  snapshot=[a,a,card];
+  expect(guard([a.nativeUri])).toBe(true);
+});

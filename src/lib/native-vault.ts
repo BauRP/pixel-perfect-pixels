@@ -274,7 +274,8 @@ export async function shareNativeAlbum(
 ): Promise<boolean> {
   // Match the Java bridge cap before serializing a huge album into a
   // Capacitor call. Never silently share only a subset of the user's album.
-  if (!isNative() || uris.length === 0 || uris.length > 1000 || nativeShareInFlight) return false;
+  if (!isNative() || uris.length === 0 || uris.length > 1000 || nativeShareInFlight ||
+      (mime !== "image/*" && mime !== "video/*" && mime !== "*/*")) return false;
   // Fail before crossing the bridge when even one requested URI is not
   // an exact typed public image/video row. The native checks remain mandatory.
   if (!uris.every(uri => typeof uri === "string" &&

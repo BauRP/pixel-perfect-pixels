@@ -61,3 +61,10 @@ it("does not hide a distinct MediaStore row on another volume after a legacy del
   expect(scoped(internal)).toBe(true);
   expect(scoped(card)).toBe(false);
 });
+
+it("removes a confirmed public row from the display even if a rescan changed its URI alias",()=>{
+  const match=createRemovalMatcher(["content://media/external_primary/images/media/7"]);
+  expect(match({path:"DCIM/a.jpg",nativeUri:"content://media/external_primary/file/7"})).toBe(true);
+  expect(match({path:"DCIM/a.jpg",nativeUri:"content://media/external_ABCD-1234/file/7"})).toBe(false);
+  expect(match({path:"DCIM/a.jpg",nativeUri:"content://media/external_primary/file/70"})).toBe(false);
+});

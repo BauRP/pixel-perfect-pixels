@@ -938,3 +938,38 @@ it("retries an unexplained placement rejection without loading a second creative
     expect(getNativeAdState()).toBe("LOADED");
   }finally{stop();}
 });
+
+it("reconciles an unexplained negative load receipt with the actual native creative",async()=>{
+  mock.loadAd.mockResolvedValueOnce({started:false,reason:"UNKNOWN"});
+  mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("LOADED"));
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});
+
+it("waits for new slot geometry instead of retrying a legitimately too-small ad slot",async()=>{
+  mock.bounds.mockResolvedValueOnce({shown:false,reason:"AD_SLOT_TOO_SMALL"});
+  const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    const bounds={x:0,y:0,width:120,height:120,clipTop:0,clipBottom:400,visible:true,label:"Ad",
+      colors:{surface:"#000",border:"#000",foreground:"#fff",muted:"#000",accent:"#000",accentForeground:"#fff"}};
+    setNativeAdBounds(bounds);
+    await vi.waitFor(()=>expect(mock.bounds).toHaveBeenCalledTimes(1));
+    await new Promise(resolve=>setTimeout(resolve,300));
+    expect(mock.bounds).toHaveBeenCalledTimes(1);
+    setNativeAdBounds({...bounds,height:240});
+    await vi.waitFor(()=>expect(mock.bounds).toHaveBeenCalledTimes(2));
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});

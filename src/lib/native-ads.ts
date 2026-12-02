@@ -430,8 +430,14 @@ async function requestAd(): Promise<void> {
       onAdLoaded();
       return;
     }
-    if (res?.started !== true && res?.reason !== "LOAD_IN_PROGRESS") {
-      onAdFailed(false, res?.reason ?? "not started");
+    if (res.started !== true && res.reason !== "LOAD_IN_PROGRESS") {
+      // NO_ACTIVITY is the native bridge's explicit non-start response.
+      // Unknown/absent reasons cannot prove that no SDK request exists.
+      if (res.reason === "NO_ACTIVITY") onAdFailed(false, res.reason);
+      else {
+        void reconcileAdStatus();
+        scheduleStatusCheck();
+      }
     }
   } catch {
     // A rejected bridge callback is not proof that Android never started
@@ -717,7 +723,8 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
     // Retry placement, not AdLoader; hidden/outside slots are valid outcomes.
     if (typeof result?.shown !== "boolean" ||
         (result.reason !== undefined && typeof result.reason !== "string") ||
-        (!result.shown && result.reason !== "HIDDEN" && result.reason !== "OUTSIDE_VISIBLE_AD_SLOT")) {
+        (!result.shown && result.reason !== "HIDDEN" &&
+          result.reason !== "OUTSIDE_VISIBLE_AD_SLOT" && result.reason !== "AD_SLOT_TOO_SMALL")) {
       throw new Error("Native ad placement temporarily unavailable");
     }
   },
