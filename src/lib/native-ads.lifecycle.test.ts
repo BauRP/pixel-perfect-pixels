@@ -973,3 +973,39 @@ it("waits for new slot geometry instead of retrying a legitimately too-small ad 
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   }finally{stop();}
 });
+
+it("recovers an expired cached ad on actual reconnection even without an adGone event",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    mock.events.get("networkChanged")!({status:"none"});
+    mock.getAdStatus.mockResolvedValueOnce({status:"IDLE"});
+    mock.events.get("networkChanged")!({status:"online"});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(2));
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+    expect(getNativeAdState()).toBe("LOADING");
+    mock.events.get("adLoaded")!({});
+  }finally{stop();}
+});
+
+it("retains a healthy creative on reconnection without duplicate loads or repeated online reads",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    mock.events.get("networkChanged")!({status:"none"});
+    mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+    mock.events.get("networkChanged")!({status:"online"});
+    mock.events.get("networkChanged")!({status:"online"});
+    await vi.waitFor(()=>expect(mock.getAdStatus).toHaveBeenCalledTimes(1));
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    expect(getNativeAdState()).toBe("LOADED");
+  }finally{stop();}
+});

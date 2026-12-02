@@ -217,7 +217,14 @@ function onNetwork(raw: unknown) {
   net = status;
   // Connectivity is independent of UMP. Never overwrite a pending/refused
   // consent state with a network error while requests are forbidden.
-  if (!canRequestAds || state === "LOADED") return;
+  if (!canRequestAds) return;
+  if (state === "LOADED") {
+    // A native creative can expire while disconnected without a delivered
+    // adGone callback. Verify the existing creative once on reconnection
+    // rather than leaving an empty slot or requesting a duplicate ad.
+    if (status === "online" && prev !== "online") void reconcileAdStatus();
+    return;
+  }
   if (status === "none") {
     clearRetry();
     if (!requestInFlight) setState("NO_INTERNET");

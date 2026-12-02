@@ -145,7 +145,9 @@ function onPrefsStorage(event: StorageEvent) {
   refreshPrefs();
 }
 function onPrefsFocus() {
-  if (!loaded) refreshPrefs();
+  // A suspended WebView may miss the storage event entirely, even when
+  // its last cached document was valid. Compare on the next foreground.
+  refreshPrefs();
 }
 
 function subscribe(cb: () => void) {
@@ -154,6 +156,8 @@ function subscribe(cb: () => void) {
   if (first && typeof window !== "undefined") {
     window.addEventListener("storage", onPrefsStorage);
     window.addEventListener("focus", onPrefsFocus);
+    // No listeners may have been mounted while another view saved changes.
+    refreshPrefs();
   }
   return () => {
     listeners = listeners.filter((x) => x !== cb);

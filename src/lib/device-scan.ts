@@ -293,7 +293,8 @@ async function walkDir(
   dir: FileSystemDirectoryHandle,
   prefix: string,
   out: { item: ScannedItem; path: string }[],
-): Promise<void> {
+): Promise<boolean> {
+  let complete = true;
   const entries = (dir as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries();
   for await (const [name, handle] of entries) {
     const path = `${prefix}/${name}`;
@@ -302,12 +303,16 @@ async function walkDir(
         const f = await (handle as FileSystemFileHandle).getFile();
         const item = toItem(f, path);
         if (item) out.push({ item, path });
-      } catch {}
+      } catch {
+        // An unreadable supported file is not proof that it was deleted.
+        if (IMG.test(name) || VID.test(name)) complete = false;
+      }
     } else if (handle.kind === "directory") {
       await new Promise((r) => setTimeout(r, 0));
-      await walkDir(handle as FileSystemDirectoryHandle, path, out);
+      if (!await walkDir(handle as FileSystemDirectoryHandle, path, out)) complete = false;
     }
   }
+  return complete;
 }
 
 async function rescanHandle(handle: FileSystemDirectoryHandle) {
@@ -316,10 +321,12 @@ async function rescanHandle(handle: FileSystemDirectoryHandle) {
   const collected: { item: ScannedItem; path: string }[] = [];
   let adopted = false;
   try {
-    await walkDir(handle, handle.name, collected);
+    const complete = await walkDir(handle, handle.name, collected);
     // An older folder observer can finish after the user has replaced the
     // directory grant. Its results must never overwrite the newer gallery.
-    if (watchedHandle !== handle) return;
+    // A partial walk is not an authoritative deletion snapshot. Keep the
+    // existing view and its URLs; retry on the next normal watcher event.
+    if (watchedHandle !== handle || !complete) return;
     const nextIds = new Set(collected.map((c) => c.item.id));
     const currentIds = new Set(state.albums.flatMap((a) => a.items.map((i) => i.id)));
     const changed =
@@ -393,7 +400,7 @@ function startWatch(handle: FileSystemDirectoryHandle) {
   if (Ctor) {
     try {
       const obs = new Ctor(() => {
-        if (watchedHandle) void rescanHandle(watchedHandle);
+        if (fsObserver === obs && watchedHandle === handle) void rescanHandle(handle);
       });
       fsObserver = obs;
       void obs.observe(handle, { recursive: true }).catch(() => {

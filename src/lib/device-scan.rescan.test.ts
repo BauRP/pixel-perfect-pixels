@@ -129,3 +129,32 @@ describe("web gallery directory watcher keeps only live Blob URLs", () => {
   });
 
 });
+
+it("keeps the previous complete gallery on a temporary file read error and adopts a later healthy scan",async()=>{
+  let serial=0;
+  const create=vi.fn((file:Blob)=>"blob:partial-"+(file as File).name+"-"+(++serial));
+  const revoke=vi.fn();
+  URL.createObjectURL=create;
+  URL.revokeObjectURL=revoke;
+  const a=new File(["a"],"a.jpg",{lastModified:1});
+  const b=new File(["b"],"b.jpg",{lastModified:2});
+  let fail=false,includeB=true;
+  const folder={name:"Pictures",async *entries(){
+    yield ["a.jpg",{kind:"file",getFile:async()=>a}] as const;
+    if(includeB)yield ["b.jpg",{kind:"file",getFile:async()=>{if(fail)throw new Error("temporarily unreadable");return b;}}] as const;
+  }} as unknown as FileSystemDirectoryHandle;
+  vi.stubGlobal("showDirectoryPicker",async()=>folder);
+  const {deviceScan}=await import("./device-scan");
+  await deviceScan.scan();
+  const before=deviceScan.getAlbum("Pictures")!;
+  fail=true;
+  await deviceScan.scan();
+  expect(deviceScan.getAlbum("Pictures")).toBe(before);
+  for(const item of before.items)expect(revoke).not.toHaveBeenCalledWith(item.url);
+  expect(revoke).toHaveBeenCalledWith("blob:partial-a.jpg-3");
+  fail=false;includeB=false;
+  await deviceScan.scan();
+  expect(deviceScan.getAlbum("Pictures")?.items.map(i=>i.name)).toEqual(["a.jpg"]);
+  expect(revoke).toHaveBeenCalledWith(before.items.find(i=>i.name==="b.jpg")!.url);
+  expect(revoke).not.toHaveBeenCalledWith(before.items.find(i=>i.name==="a.jpg")!.url);
+});
