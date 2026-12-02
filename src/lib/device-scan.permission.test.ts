@@ -367,3 +367,22 @@ it("never authorizes contradictory photo and video aliases for the same native r
   await deviceScan.scan();
   expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri)).toEqual([photo.uri,card.uri]);
 });
+
+it("rejects conflicting known revisions even when the first native alias has unknown metadata",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const generic={...row,uri:"content://media/external_primary/file/7",size:0,mtime:0};
+  const known={...row,uri:"content://media/external_primary/images/media/7",size:3,mtime:4};
+  const conflict={...known,size:5};
+  const healthy={...row,uri:"content://media/external_primary/images/media/8",name:"healthy.jpg"};
+  mock.items.mockResolvedValue({items:[generic,known,conflict,healthy]});
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  await deviceScan.scan();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri)).toEqual([healthy.uri]);
+  mock.items.mockResolvedValue({items:[generic,known,{...known,mtime:5}]});
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("unavailable");
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+  mock.items.mockResolvedValue({items:[generic,known,healthy]});
+  await deviceScan.scan();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri).sort()).toEqual([generic.uri,healthy.uri].sort());
+});

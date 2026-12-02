@@ -408,8 +408,8 @@ function startWatch(handle: FileSystemDirectoryHandle) {
       void obs.observe(handle, { recursive: true }).catch(() => {
         // FileSystemObserver is optional; window focus remains a fallback.
         if (fsObserver === obs) {
-          obs.disconnect();
           fsObserver = null;
+          try { obs.disconnect(); } catch { /* optional observer */ }
         }
       });
     } catch {
@@ -496,8 +496,15 @@ function scanWithInput(): Promise<void> {
       }
     };
     input.oncancel = () => { input.remove(); resolve(); };
-    document.body.appendChild(input);
-    input.click();
+    try {
+      document.body.appendChild(input);
+      input.click();
+    } catch {
+      // Some restricted browser contexts reject programmatic file input
+      // activation synchronously. Do not leave an orphan picker or promise.
+      input.remove();
+      resolve();
+    }
   });
 }
 
@@ -670,7 +677,7 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
   const entries: { item: ScannedItem; path: string }[] = [];
   let invalidRows = 0;
   const acceptUri = createNativeMediaDeduplicator();
-  const acceptedKinds = new Map<string, ScannedItem["kind"]>();
+  const acceptedRows = new Map<string, Pick<ScannedItem,"kind"|"size"|"mtime">>();
   const ambiguousRows = new Set<string>();
   await processInBatches(response.items, (raw) => {
     const media = normalizeNativeMedia(raw);
@@ -690,9 +697,19 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     if (acceptUri.has(media.uri)) {
       // Two individually valid aliases with incompatible media kinds
       // cannot safely identify one row. Do not authorize either one.
-      if (acceptedKinds.get(rowKey) !== kind) {
+      const prior = acceptedRows.get(rowKey)!;
+      // Known contradictory revisions cannot authorize cached bytes or
+      // destructive operations. Missing metadata (zero) is not a conflict.
+      if (prior.kind !== kind ||
+          (prior.size > 0 && media.size > 0 && prior.size !== media.size) ||
+          (prior.mtime > 0 && media.mtime > 0 && prior.mtime !== media.mtime)) {
         ambiguousRows.add(rowKey);
         invalidRows++;
+      } else {
+        // Keep the strongest evidence even if the first provider alias
+        // omitted metadata; a third alias must not mask a known conflict.
+        if (prior.size === 0) prior.size = media.size;
+        if (prior.mtime === 0) prior.mtime = media.mtime;
       }
       return;
     }
@@ -704,7 +721,7 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
       if (typeof url !== "string" || !url.trim()) throw new Error("Media URL unavailable");
     } catch { invalidRows++; return; }
     if (!acceptUri(media.uri)) return;
-    acceptedKinds.set(rowKey, kind);
+    acceptedRows.set(rowKey, {kind,size:media.size,mtime:media.mtime});
     const folder = media.relativePath.replace(/^\/+|\/+$/g, "") || "Pictures";
     const path = folder + "/" + media.name;
     entries.push({ path, item: {
@@ -731,6 +748,7 @@ let lastScanResult: ScanResult | null = null;
 export const getLastScanResult = () => lastScanResult;
 
 let activeScanPromise: Promise<boolean> | null = null;
+let activeBrowserPicker: Promise<void> | null = null;
 
 async function scanNative(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
@@ -891,8 +909,16 @@ export const deviceScan = {
       }
       return;
     }
-    const handled = await scanWithPicker();
-    if (!handled) await scanWithInput();
+    // A directory picker can remain open while several route mounts ask
+    // for a scan. Reuse the same operation even before scanning becomes true.
+    if (activeBrowserPicker) return activeBrowserPicker;
+    const picker = (async () => {
+      const handled = await scanWithPicker();
+      if (!handled) await scanWithInput();
+    })();
+    activeBrowserPicker = picker;
+    try { await picker; }
+    finally { if (activeBrowserPicker === picker) activeBrowserPicker = null; }
   },
   getAlbum(id: string) { return state.albums.find((a) => a.id === id); },
   /** A retained album can still be displayed after a transient provider error,

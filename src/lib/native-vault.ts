@@ -272,19 +272,25 @@ let nativeShareInFlight = false;
 export async function shareNativeAlbum(
   uris: string[], title: string, mime: "image/*" | "video/*" | "*/*" = "*/*",
 ): Promise<boolean> {
-  // Match the Java bridge cap before serializing a huge album into a
-  // Capacitor call. Never silently share only a subset of the user's album.
-  if (!isNative() || uris.length === 0 || uris.length > 1000 || nativeShareInFlight ||
+  if (!isNative() || uris.length === 0 || nativeShareInFlight ||
       (mime !== "image/*" && mime !== "video/*" && mime !== "*/*")) return false;
-  // Fail before crossing the bridge when even one requested URI is not
-  // an exact typed public image/video row. The native checks remain mandatory.
-  if (!uris.every(uri => typeof uri === "string" &&
-      ((mime !== "video/*" && mediaUriForSharing(uri,"image") === uri) ||
-       (mime !== "image/*" && mediaUriForSharing(uri,"video") === uri)))) return false;
-  const uniqueUris = [...new Set(uris)];
-  // Exact duplicates are harmless; incompatible typed aliases of the same
-  // volume/row must be rejected as a whole rather than partly shared.
-  if (new Set(uniqueUris.map(publicMediaRowKey)).size !== uniqueUris.length) return false;
+  // Validate and deduplicate in a single pass. The native limit concerns
+  // unique URI grants, not accidental repeated selection references.
+  // Reject the whole command at the first excess unique grant or conflict.
+  const seen = new Set<string>();
+  const rows = new Set<string>();
+  const uniqueUris: string[] = [];
+  for (const uri of uris) {
+    if (seen.has(uri)) continue;
+    if (typeof uri !== "string" ||
+        !((mime !== "video/*" && mediaUriForSharing(uri,"image") === uri) ||
+          (mime !== "image/*" && mediaUriForSharing(uri,"video") === uri))) return false;
+    const row = publicMediaRowKey(uri);
+    if (!row || rows.has(row) || uniqueUris.length >= 1000) return false;
+    seen.add(uri);
+    rows.add(row);
+    uniqueUris.push(uri);
+  }
   nativeShareInFlight = true;
   try {
     const result = await SecureVault.shareMediaUris({ uris: uniqueUris, title, mime });

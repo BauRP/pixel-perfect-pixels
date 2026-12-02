@@ -158,3 +158,13 @@ it("rejects invalid runtime album MIME instead of granting an unintended chooser
   expect(await shareNativeAlbum([photo],"Album","text/plain" as "*/*")).toBe(false);
   expect(mock.shareMediaUris).not.toHaveBeenCalled();
 });
+
+it("applies the Android chooser limit to unique grants without truncating the selection",async()=>{
+  const {shareNativeAlbum}=await import("./native-vault");
+  const photos=Array.from({length:1000},(_,i)=>"content://media/external/images/media/"+(i+1));
+  mock.shareMediaUris.mockResolvedValue({success:true});
+  expect(await shareNativeAlbum([photos[0],...photos,photos[999]],"Album","image/*")).toBe(true);
+  expect(mock.shareMediaUris).toHaveBeenCalledWith({uris:photos,title:"Album",mime:"image/*"});
+  expect(await shareNativeAlbum([...photos,"content://media/external/images/media/1001"],"Album","image/*")).toBe(false);
+  expect(mock.shareMediaUris).toHaveBeenCalledTimes(1);
+});

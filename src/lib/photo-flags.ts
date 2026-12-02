@@ -106,9 +106,10 @@ function updatedByAnotherTab(event: StorageEvent) {
   refreshFlags(event.key);
 }
 
-function recoverUnavailableFlags() {
-  if (!protectionReadable) refreshFlags(PROT_KEY);
-  if (!namesReadable) refreshFlags(NAME_KEY);
+function recoverFlagsOnFocus() {
+  // WebView suspension or a period without subscribers may drop storage
+  // events even if both cached maps were previously readable.
+  refreshFlags(null);
 }
 
 function subscribe(listener: () => void) {
@@ -116,13 +117,14 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   if (first && typeof window !== "undefined") {
     window.addEventListener("storage", updatedByAnotherTab);
-    window.addEventListener("focus", recoverUnavailableFlags);
+    window.addEventListener("focus", recoverFlagsOnFocus);
+    refreshFlags(null);
   }
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0 && typeof window !== "undefined") {
       window.removeEventListener("storage", updatedByAnotherTab);
-      window.removeEventListener("focus", recoverUnavailableFlags);
+      window.removeEventListener("focus", recoverFlagsOnFocus);
     }
   };
 }

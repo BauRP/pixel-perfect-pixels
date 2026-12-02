@@ -311,3 +311,30 @@ it("preserves cached names and damaged durable name records until storage recove
   expect(photoFlags.getName("other")).toBe("Other.jpg");
   expect(photoFlags.getName("new")).toBe("New.jpg");
 });
+
+it("refreshes missed photo name and protection updates on focus while preserving unchanged snapshots",async()=>{
+  const {photoFlags,usePhotoFlags}=await import("./photo-flags");
+  photoFlags.setName("photo","Old.jpg");
+  const hook=renderHook(()=>usePhotoFlags());
+  try{
+    const initial=hook.result.current;
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(hook.result.current).toBe(initial);
+    localStorage.setItem("vault.photo.names.v1",JSON.stringify({photo:"New.jpg"}));
+    localStorage.setItem("vault.photo.protected.v1",JSON.stringify({photo:true}));
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(photoFlags.getName("photo")).toBe("New.jpg");
+    expect(hook.result.current.prot.photo).toBe(true);
+    expect(photoFlags.isProtected("photo")).toBe(true);
+  }finally{hook.unmount();}
+});
+it("loads missed changes on returning to a gallery after all subscribers unmounted",async()=>{
+  const {photoFlags,usePhotoFlags}=await import("./photo-flags");
+  photoFlags.setName("photo","Old.jpg");
+  const first=renderHook(()=>usePhotoFlags());
+  first.unmount();
+  localStorage.setItem("vault.photo.names.v1",JSON.stringify({photo:"New.jpg"}));
+  const next=renderHook(()=>usePhotoFlags());
+  try{expect(next.result.current.names.photo).toBe("New.jpg");}
+  finally{next.unmount();}
+});

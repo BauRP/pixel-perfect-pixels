@@ -158,3 +158,18 @@ it("keeps the previous complete gallery on a temporary file read error and adopt
   expect(revoke).toHaveBeenCalledWith(before.items.find(i=>i.name==="b.jpg")!.url);
   expect(revoke).not.toHaveBeenCalledWith(before.items.find(i=>i.name==="a.jpg")!.url);
 });
+
+it("shares an outstanding directory picker across simultaneous scan requests and permits another attempt after cancellation",async()=>{
+  let reject!: (e:Error)=>void;
+  const picker=vi.fn().mockImplementationOnce(()=>new Promise((_resolve,r)=>{reject=r;}));
+  vi.stubGlobal("showDirectoryPicker",picker);
+  const {deviceScan}=await import("./device-scan");
+  const a=deviceScan.scan(), b=deviceScan.scan(), d=deviceScan.scan();
+  await vi.waitFor(()=>expect(picker).toHaveBeenCalledTimes(1));
+  reject(new Error("cancelled"));
+  await Promise.all([a,b,d]);
+  const folder={name:"Pictures",async *entries(){}} as unknown as FileSystemDirectoryHandle;
+  picker.mockResolvedValueOnce(folder);
+  await deviceScan.scan();
+  expect(picker).toHaveBeenCalledTimes(2);
+});
