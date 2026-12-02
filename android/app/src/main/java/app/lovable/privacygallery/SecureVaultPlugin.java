@@ -1152,6 +1152,22 @@ public class SecureVaultPlugin extends Plugin {
         }
     }
 
+    /** Android 7–9: use the platform scanner rather than sending a file://
+     * broadcast which can be rejected by modern target-SDK policies.
+     * A scanner failure must not turn an already fsynced, verified and
+     * committed public file into a failed write receipt (duplicate retry). */
+    private void registerLegacyPublicMedia(File output, String mime) {
+        try {
+            android.media.MediaScannerConnection.scanFile(getContext(),
+                    new String[]{output.getAbsolutePath()}, new String[]{mime},
+                    (path, uri) -> {
+                        if (uri == null) Log.w("GalleryMedia", "Legacy media index pending");
+                    });
+        } catch (RuntimeException unavailable) {
+            Log.w("GalleryMedia", "Legacy media indexing temporarily unavailable");
+        }
+    }
+
     // ── restore a decrypted Safe file back to public storage ─────────────
     /**
      * Writes decrypted bytes back into the user's public media collection at
@@ -1210,9 +1226,7 @@ public class SecureVaultPlugin extends Plugin {
                         Environment.getExternalStorageDirectory(), restoreDirectory);
                 File output = PublicMediaStreams.writeLegacy(dir, restoreName, bytes, expectedBytes);
                 savedPath = output.getAbsolutePath();
-                Intent scan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
-                scan.setData(Uri.fromFile(output));
-                getContext().sendBroadcast(scan);
+                registerLegacyPublicMedia(output, mime);
             }
             JSObject ret = new JSObject();
             ret.put("path", savedPath);
@@ -1264,9 +1278,7 @@ public class SecureVaultPlugin extends Plugin {
                         Environment.DIRECTORY_PICTURES + "/NovaGallery");
                 File output = PublicMediaStreams.writeLegacy(dir, name, bytes, expectedBytes);
                 savedPath = output.getAbsolutePath();
-                Intent scan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
-                scan.setData(Uri.fromFile(output));
-                getContext().sendBroadcast(scan);
+                registerLegacyPublicMedia(output, mime);
             }
             JSObject ret = new JSObject();
             ret.put("path", savedPath);

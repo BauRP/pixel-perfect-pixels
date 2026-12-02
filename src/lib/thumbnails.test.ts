@@ -193,3 +193,49 @@ it("retries a failed video poster only after its fallback cooldown on a new requ
     expect(vi.getTimerCount()).toBe(0);
   }finally{create.mockRestore();}
 });
+
+
+it("bounds stalled browser bitmap decodes and closes late physical results",async()=>{
+  vi.useFakeTimers();
+  const {readBoundedBitmap}=await import("./thumbnails");
+  const file=new File(["image"],"photo.jpg",{type:"image/jpeg"});
+  const late={close:vi.fn()} as unknown as ImageBitmap;
+  const recovered={close:vi.fn()} as unknown as ImageBitmap;
+  let finish!:(bitmap:ImageBitmap)=>void;
+  const decode=vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+    .mockImplementationOnce(()=>new Promise(()=>{})).mockResolvedValueOnce(recovered);
+  vi.stubGlobal("createImageBitmap",decode);
+  const a=readBoundedBitmap(file),b=readBoundedBitmap(file);
+  await vi.advanceTimersByTimeAsync(8001);
+  expect(await a).toBeNull();
+  expect(await b).toBeNull();
+  expect(await readBoundedBitmap(file)).toBeNull();
+  expect(decode).toHaveBeenCalledTimes(2);
+  finish(late);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(late.close).toHaveBeenCalledTimes(1);
+  expect(await readBoundedBitmap(file)).toBe(recovered);
+  expect(decode).toHaveBeenCalledTimes(3);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("bounds stalled offscreen encoders and releases their physical slot only after settlement",async()=>{
+  vi.useFakeTimers();
+  const {boundedOffscreenBlob}=await import("./thumbnails");
+  let finish!:(blob:Blob)=>void;
+  const blob=new Blob(["poster"]);
+  const encode=vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+    .mockImplementationOnce(()=>new Promise(()=>{})).mockResolvedValueOnce(blob);
+  const canvas={convertToBlob:encode} as unknown as OffscreenCanvas;
+  const a=boundedOffscreenBlob(canvas).catch(()=>null);
+  const b=boundedOffscreenBlob(canvas).catch(()=>null);
+  await vi.advanceTimersByTimeAsync(4001);
+  expect(await a).toBeNull();
+  expect(await b).toBeNull();
+  await expect(boundedOffscreenBlob(canvas)).rejects.toThrow("busy");
+  expect(encode).toHaveBeenCalledTimes(2);
+  finish(blob);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(await boundedOffscreenBlob(canvas)).toBe(blob);
+  expect(vi.getTimerCount()).toBe(0);
+});

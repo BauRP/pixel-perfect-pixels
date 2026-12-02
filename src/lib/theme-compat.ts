@@ -44,3 +44,26 @@ export function subscribeSystemColorScheme(query: ColorSchemeQuery, update: () =
   }
   return () => {};
 }
+
+// Retry only on an actual lifecycle refresh, not on an infinite timer.
+// A missing/throwing matchMedia at boot must not permanently force dark.
+export function createSystemThemeReader(
+  read: () => ColorSchemeQuery | null,
+  apply: (light: boolean) => void,
+) {
+  let query: ColorSchemeQuery | null = null;
+  let unsubscribe: (() => void) | undefined;
+  let stopped = false;
+  const refresh = () => {
+    if (stopped) return;
+    if (!query) {
+      try { query = read(); } catch { /* retry on next lifecycle */ }
+      if (query) unsubscribe = subscribeSystemColorScheme(query, refresh);
+    }
+    apply(query?.matches === true);
+  };
+  return {
+    refresh,
+    stop: () => { stopped = true; unsubscribe?.(); query = null; },
+  };
+}

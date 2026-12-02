@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { subscribeSystemColorScheme } from "./theme-compat";
+import { createSystemThemeReader, subscribeSystemColorScheme } from "./theme-compat";
 
 describe("system theme on modern and legacy Android WebViews", () => {
   it("subscribes and unsubscribes via modern addEventListener", () => {
@@ -98,4 +98,27 @@ it("ignores callbacks that an old WebView fails to detach after switching to a m
   stop();
   callback();
   expect(handler).toHaveBeenCalledTimes(1);
+});
+
+
+it("recovers system theme after a temporary startup matchMedia failure without duplicate listeners",()=>{
+  const add=vi.fn(),remove=vi.fn(),apply=vi.fn();
+  const query={matches:true,addEventListener:add,removeEventListener:remove};
+  const read=vi.fn().mockImplementationOnce(()=>{throw Error("not ready");}).mockReturnValue(query);
+  const reader=createSystemThemeReader(read,apply);
+  reader.refresh();
+  expect(apply).toHaveBeenLastCalledWith(false);
+  reader.refresh();
+  expect(apply).toHaveBeenLastCalledWith(true);
+  query.matches=false;
+  reader.refresh();
+  expect(apply).toHaveBeenLastCalledWith(false);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(add).toHaveBeenCalledTimes(1);
+  reader.stop();
+  query.matches=true;
+  add.mock.calls[0][1]();
+  reader.refresh();
+  expect(apply).toHaveBeenLastCalledWith(false);
+  expect(remove).toHaveBeenCalledTimes(1);
 });

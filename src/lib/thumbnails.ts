@@ -119,13 +119,19 @@ function boundedCanvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
       finished = true;
       reject(new Error("thumbnail encoding timeout"));
     }, 4000);
-    canvas.toBlob((blob) => {
-      if (finished) return;
+    try {
+      canvas.toBlob((blob) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        if (blob) resolve(blob);
+        else reject(new Error("toBlob failed"));
+      }, "image/webp", 0.72);
+    } catch (error) {
       finished = true;
       clearTimeout(timer);
-      if (blob) resolve(blob);
-      else reject(new Error("toBlob failed"));
-    }, "image/webp", 0.72);
+      reject(error);
+    }
   });
 }
 
@@ -147,7 +153,8 @@ async function renderLegacyImage(file: File): Promise<Blob> {
       const timer = setTimeout(() => done(new Error("image decode timeout")), 8000);
       image.onload = () => done();
       image.onerror = () => done(new Error("image decode failed"));
-      image.src = url;
+      try { image.src = url; }
+      catch { done(new Error("image source unavailable")); }
     });
     if (!image.naturalWidth || !image.naturalHeight) throw new Error("empty image");
     const scale = Math.min(1, MAX_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
@@ -164,17 +171,55 @@ async function renderLegacyImage(file: File): Promise<Blob> {
   }
 }
 
+// A browser decode cannot be cancelled. Keep its physical slot reserved
+// until it settles, even after the UI deadline. Later work can use the
+// legacy decoder instead of creating unbounded hung ImageBitmap jobs.
+let activeBitmapDecodes = 0;
+const MAX_BITMAP_DECODES = 2;
+export async function readBoundedBitmap(file: File): Promise<ImageBitmap | null> {
+  if (typeof createImageBitmap !== "function" || activeBitmapDecodes >= MAX_BITMAP_DECODES) return null;
+  activeBitmapDecodes++;
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const work = Promise.resolve().then(() => createImageBitmap(file)).then(bitmap => {
+    if (expired) {
+      bitmap.close?.();
+      return null;
+    }
+    return bitmap;
+  }).catch(() => null).finally(() => { activeBitmapDecodes--; });
+  const deadline = new Promise<null>(resolve => {
+    timer = setTimeout(() => { expired = true; resolve(null); }, 8000);
+  });
+  try { return await Promise.race([work, deadline]); }
+  finally { if (timer !== undefined) clearTimeout(timer); }
+}
+
+let activeOffscreenEncodes = 0;
+export async function boundedOffscreenBlob(canvas: OffscreenCanvas): Promise<Blob> {
+  if (activeOffscreenEncodes >= 2) throw new Error("thumbnail encoder temporarily busy");
+  activeOffscreenEncodes++;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => canvas.convertToBlob({ type: "image/webp", quality: 0.72 }))
+        .finally(() => { activeOffscreenEncodes--; }),
+      new Promise<never>((_resolve,reject) => {
+        timer = setTimeout(() => reject(new Error("thumbnail encoding timeout")),4000);
+      }),
+    ]);
+  } finally { if (timer !== undefined) clearTimeout(timer); }
+}
+
 async function renderImage(file: File): Promise<Blob> {
-  if (typeof createImageBitmap !== "function") return renderLegacyImage(file);
-  let bitmap: ImageBitmap;
-  try { bitmap = await createImageBitmap(file); }
-  catch { return renderLegacyImage(file); }
+  const bitmap = await readBoundedBitmap(file);
+  if (!bitmap) return renderLegacyImage(file);
   try {
     const { width, height } = bitmap;
     const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
     const w = Math.max(1, Math.round(width * scale));
     const h = Math.max(1, Math.round(height * scale));
-    const canvas = typeof OffscreenCanvas !== "undefined"
+    const canvas = typeof OffscreenCanvas !== "undefined" && activeOffscreenEncodes < 2
       ? new OffscreenCanvas(w, h)
       : Object.assign(document.createElement("canvas"), { width: w, height: h });
     const ctx = (canvas as HTMLCanvasElement | OffscreenCanvas).getContext("2d") as
@@ -184,7 +229,7 @@ async function renderImage(file: File): Promise<Blob> {
     if (!ctx) throw new Error("no 2d ctx");
     ctx.drawImage(bitmap, 0, 0, w, h);
     if ("convertToBlob" in canvas) {
-      return await (canvas as OffscreenCanvas).convertToBlob({ type: "image/webp", quality: 0.72 });
+      return await boundedOffscreenBlob(canvas as OffscreenCanvas);
     }
     return await boundedCanvasBlob(canvas as HTMLCanvasElement);
   } finally {
