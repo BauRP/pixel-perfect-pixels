@@ -361,10 +361,19 @@ async function rescanHandle(handle: FileSystemDirectoryHandle) {
       set({ albums: nextAlbums, scanned: true });
     }
   } catch {
-    // A directory grant can be revoked between window focus and traversal.
-    // Stop automatic retries instead of producing uncaught rejections on
-    // every visibilitychange. Existing gallery items remain displayed.
+    // An interrupted directory traversal is not necessarily a revoked
+    // grant. Keep the watcher only when the browser confirms permission;
+    // otherwise require an explicit selection instead of endless retries.
+    let grantStillValid = false;
     if (watchedHandle === handle) {
+      try {
+        const queryable = handle as FileSystemDirectoryHandle & {
+          queryPermission?: (options: { mode: "read" }) => Promise<string>;
+        };
+        grantStillValid = (await queryable.queryPermission?.({ mode: "read" })) === "granted";
+      } catch { /* cannot establish permission */ }
+    }
+    if (watchedHandle === handle && !grantStillValid) {
       watchedHandle = null;
       try { fsObserver?.disconnect(); } catch { /* obsolete observer */ }
       fsObserver = null;
@@ -444,7 +453,14 @@ async function scanWithPicker(): Promise<boolean> {
   const collected: { item: ScannedItem; path: string }[] = [];
   let published = false;
   try {
-    await walkDir(root, root.name, collected);
+    const complete = await walkDir(root, root.name, collected);
+    if (!complete) {
+      // A first partial selection is not an authoritative library either.
+      // Retain the previous snapshot and recover on the next normal event.
+      set({ scanning: false, scanned: true });
+      startWatch(root);
+      return true;
+    }
     const nextAlbums = groupMediaItems(collected);
     dropRemovedThumbnails(nextAlbums);
     revokeAll();
@@ -677,7 +693,7 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
   const entries: { item: ScannedItem; path: string }[] = [];
   let invalidRows = 0;
   const acceptUri = createNativeMediaDeduplicator();
-  const acceptedRows = new Map<string, Pick<ScannedItem,"kind"|"size"|"mtime">>();
+  const acceptedRows = new Map<string, ScannedItem>();
   const ambiguousRows = new Set<string>();
   await processInBatches(response.items, (raw) => {
     const media = normalizeNativeMedia(raw);
@@ -710,6 +726,9 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
         // omitted metadata; a third alias must not mask a known conflict.
         if (prior.size === 0) prior.size = media.size;
         if (prior.mtime === 0) prior.mtime = media.mtime;
+        // Publish the strongest agreed revision as well as checking it.
+        // Preserve the first exact provider URI and its converted URL.
+        prior.id = prior.nativeUri + ":" + prior.size + ":" + prior.mtime;
       }
       return;
     }
@@ -721,15 +740,16 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
       if (typeof url !== "string" || !url.trim()) throw new Error("Media URL unavailable");
     } catch { invalidRows++; return; }
     if (!acceptUri(media.uri)) return;
-    acceptedRows.set(rowKey, {kind,size:media.size,mtime:media.mtime});
     const folder = media.relativePath.replace(/^\/+|\/+$/g, "") || "Pictures";
     const path = folder + "/" + media.name;
-    entries.push({ path, item: {
+    const item: ScannedItem = {
       id: media.uri + ":" + media.size + ":" + media.mtime,
       name: media.name, kind, file: null,
       url, nativeMime: media.mime,
       mtime: media.mtime, size: media.size, path, nativeUri: media.uri,
-    } });
+    };
+    acceptedRows.set(rowKey, item);
+    entries.push({ path, item });
   }, 256, assertCurrent);
   assertCurrent();
   const nativeSkippedRows = response.skippedRows === undefined ? 0 :

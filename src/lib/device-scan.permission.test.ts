@@ -386,3 +386,23 @@ it("rejects conflicting known revisions even when the first native alias has unk
   await deviceScan.scan();
   expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri).sort()).toEqual([generic.uri,healthy.uri].sort());
 });
+
+
+it("publishes agreed known alias metadata without replacing the retained URI and rejects stale fresh bytes",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const generic={...row,uri:"content://media/external_primary/file/7",size:0,mtime:0};
+  const known={...row,uri:"content://media/external_primary/images/media/7",size:3,mtime:12};
+  mock.items.mockResolvedValue({items:[generic,known]});
+  const {deviceScan,materializeFile}=await import("./device-scan");
+  await deviceScan.scan();
+  const item=deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  expect(item.nativeUri).toBe(generic.uri);
+  expect(item.id).toBe(generic.uri+":3:12");
+  expect(item.size).toBe(3);
+  expect(item.mtime).toBe(12);
+  expect(mock.convert).toHaveBeenCalledTimes(1);
+  mock.read.mockResolvedValueOnce({data:"AQI="});
+  await expect(materializeFile(item,{fresh:true})).rejects.toThrow("Media changed or incomplete read");
+  mock.read.mockResolvedValueOnce({data:"AQID"});
+  expect((await materializeFile(item,{fresh:true})).size).toBe(3);
+});

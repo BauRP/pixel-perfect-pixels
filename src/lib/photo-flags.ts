@@ -112,12 +112,18 @@ function recoverFlagsOnFocus() {
   refreshFlags(null);
 }
 
+function recoverFlagsOnVisible() {
+  if (document.visibilityState === "visible") recoverFlagsOnFocus();
+}
+
 function subscribe(listener: () => void) {
   const first = listeners.size === 0;
   listeners.add(listener);
   if (first && typeof window !== "undefined") {
     window.addEventListener("storage", updatedByAnotherTab);
     window.addEventListener("focus", recoverFlagsOnFocus);
+    window.addEventListener("pageshow", recoverFlagsOnFocus);
+    document.addEventListener("visibilitychange", recoverFlagsOnVisible);
     refreshFlags(null);
   }
   return () => {
@@ -125,6 +131,8 @@ function subscribe(listener: () => void) {
     if (listeners.size === 0 && typeof window !== "undefined") {
       window.removeEventListener("storage", updatedByAnotherTab);
       window.removeEventListener("focus", recoverFlagsOnFocus);
+      window.removeEventListener("pageshow", recoverFlagsOnFocus);
+      document.removeEventListener("visibilitychange", recoverFlagsOnVisible);
     }
   };
 }

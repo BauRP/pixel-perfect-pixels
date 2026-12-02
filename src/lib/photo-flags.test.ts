@@ -338,3 +338,23 @@ it("loads missed changes on returning to a gallery after all subscribers unmount
   try{expect(next.result.current.names.photo).toBe("New.jpg");}
   finally{next.unmount();}
 });
+
+
+it("recovers missed photo flags on visible resume and pageshow even without window focus",async()=>{
+  const {photoFlags,usePhotoFlags}=await import("./photo-flags");
+  const hook=renderHook(()=>usePhotoFlags());
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+  try{
+    localStorage.setItem("vault.photo.names.v1",JSON.stringify({photo:"New.jpg"}));
+    localStorage.setItem("vault.photo.protected.v1",JSON.stringify({photo:true}));
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    expect(hook.result.current.names.photo).toBeUndefined();
+    visibility.mockReturnValue("visible");
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    expect(hook.result.current.names.photo).toBe("New.jpg");
+    expect(photoFlags.isProtected("photo")).toBe(true);
+    localStorage.setItem("vault.photo.names.v1",JSON.stringify({photo:"Restored.jpg"}));
+    act(()=>window.dispatchEvent(new Event("pageshow")));
+    expect(hook.result.current.names.photo).toBe("Restored.jpg");
+  }finally{visibility.mockRestore();hook.unmount();}
+});

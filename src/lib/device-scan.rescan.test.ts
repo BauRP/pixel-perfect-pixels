@@ -173,3 +173,57 @@ it("shares an outstanding directory picker across simultaneous scan requests and
   await deviceScan.scan();
   expect(picker).toHaveBeenCalledTimes(2);
 });
+
+
+it("does not publish an incomplete initial directory and recovers on the next scan",async()=>{
+  let serial=0;
+  URL.createObjectURL=vi.fn(()=>`blob:initial-partial-${++serial}`);
+  const revoke=vi.fn();
+  URL.revokeObjectURL=revoke;
+  const a=new File(["a"],"a.jpg",{lastModified:1});
+  const b=new File(["b"],"b.jpg",{lastModified:2});
+  let fail=true;
+  const folder={name:"InitialRecovery",async *entries(){
+    yield ["a.jpg",{kind:"file",getFile:async()=>a}] as const;
+    yield ["b.jpg",{kind:"file",getFile:async()=>{if(fail)throw Error("unreadable");return b;}}] as const;
+  }} as unknown as FileSystemDirectoryHandle;
+  const picker=vi.fn(async()=>folder);
+  vi.stubGlobal("showDirectoryPicker",picker);
+  const {deviceScan}=await import("./device-scan");
+  await deviceScan.scan();
+  expect(deviceScan.getAlbum("InitialRecovery")).toBeUndefined();
+  expect(revoke).toHaveBeenCalledWith("blob:initial-partial-1");
+  fail=false;
+  await deviceScan.scan();
+  expect(picker).toHaveBeenCalledTimes(1);
+  expect(deviceScan.getAlbum("InitialRecovery")?.items.map(i=>i.name)).toEqual(["b.jpg","a.jpg"]);
+});
+
+it("retains a confirmed directory grant after an interrupted traversal and recovers without a new picker",async()=>{
+  let serial=0;
+  URL.createObjectURL=vi.fn(()=>`blob:recover-traversal-${++serial}`);
+  const revoke=vi.fn();
+  URL.revokeObjectURL=revoke;
+  const first=new File(["a"],"a.jpg",{lastModified:1});
+  const second=new File(["b"],"b.jpg",{lastModified:2});
+  let interrupted=false;
+  let files=[first];
+  const folder={name:"TraversalRecovery",queryPermission:vi.fn(async()=>"granted"),async *entries(){
+    if(interrupted)throw Error("temporary directory failure");
+    for(const file of files)yield [file.name,{kind:"file",getFile:async()=>file}] as const;
+  }} as unknown as FileSystemDirectoryHandle;
+  const picker=vi.fn(async()=>folder);
+  vi.stubGlobal("showDirectoryPicker",picker);
+  const {deviceScan}=await import("./device-scan");
+  await deviceScan.scan();
+  const old=deviceScan.getAlbum("TraversalRecovery");
+  interrupted=true;
+  await deviceScan.scan();
+  expect(deviceScan.getAlbum("TraversalRecovery")).toBe(old);
+  interrupted=false;
+  files=[first,second];
+  await deviceScan.scan();
+  expect(picker).toHaveBeenCalledTimes(1);
+  expect(deviceScan.getAlbum("TraversalRecovery")?.items).toHaveLength(2);
+  expect(revoke).not.toHaveBeenCalledWith(old!.items[0].url);
+});
