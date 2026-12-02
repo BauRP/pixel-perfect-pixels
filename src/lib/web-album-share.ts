@@ -24,6 +24,8 @@ function canShareFiles(host: ShareHost, files: File[]): boolean {
  * native-sized album to ask whether the browser can share it. If the browser
  * cannot share a whole album, try just one accessible File. A cancelled share
  * must not unexpectedly launch another system chooser. */
+let shareInFlight = false;
+
 export async function shareWebAlbum(
   items: readonly ScannedItem[],
   host: ShareHost,
@@ -32,6 +34,23 @@ export async function shareWebAlbum(
   options: { requireAll?: boolean } = {},
 ): Promise<WebAlbumShareResult> {
   if (!host.share || items.length === 0) return "unsupported";
+  if (shareInFlight) return "cancelled";
+  shareInFlight = true;
+  try {
+    return await shareWebAlbumOnce(items, host, title, read, options);
+  } finally {
+    shareInFlight = false;
+  }
+}
+
+async function shareWebAlbumOnce(
+  items: readonly ScannedItem[],
+  host: ShareHost,
+  title: string,
+  read: (item: ScannedItem) => Promise<File>,
+  options: { requireAll?: boolean },
+): Promise<WebAlbumShareResult> {
+  if (!host.share) return "unsupported";
   const files = items.map(item => item.file);
   // For selected-file and full-album commands the user requested ALL files.
   // Do not fall back to sharing one random photo.

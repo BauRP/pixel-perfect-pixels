@@ -803,11 +803,17 @@ function watchPrivacy(event?: Event) {
   if (event && privacyFormInFlight) return;
   const read = { token };
   privacyRead = read;
-  void Consent.getPrivacyOptionsStatus().then((r) => {
-    if (privacyFreshness.isCurrent(token) && typeof r?.required === "boolean")
-      setPrivacyRequired(r.required);
-  }).catch(() => { /* retry on focus or next settings visit */ })
-    .finally(() => { if (privacyRead === read) privacyRead = null; });
+  // A legacy bridge can throw synchronously before returning a Promise.
+  // The same cleanup must release its read guard for the next lifecycle.
+  try {
+    void Consent.getPrivacyOptionsStatus().then((r) => {
+      if (privacyFreshness.isCurrent(token) && typeof r?.required === "boolean")
+        setPrivacyRequired(r.required);
+    }).catch(() => { /* retry on focus or next settings visit */ })
+      .finally(() => { if (privacyRead === read) privacyRead = null; });
+  } catch {
+    if (privacyRead === read) privacyRead = null;
+  }
 }
 
 function subscribePrivacy(cb: () => void) {

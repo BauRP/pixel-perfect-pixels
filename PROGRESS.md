@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №305 SUCCESS, 493/493 тестов; подтверждённый предыдущий пакет учтён один раз. Новый пакет initial directory admission / transient traversal recovery / agreed native revisions / flag lifecycle сохранён; до CI прирост нового пакета не начислен. Программная готовность §5.2, Android-риски отдельно.
+> APK №306 SUCCESS, 497/497 тестов; галерея программно завершена по §5.2, общая Android совместимость отдельно. Новый пакет browser share / layout lifecycle / privacy read / deletion receipt сохранён; прирост нового пакета после CI.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -10,19 +10,19 @@
 - 2\. 🟢 **Сейф и PIN** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 3\. Галерея и сканирование · **99,5%** · 🟢 +0,5%
+- 3\. 🟢 **Галерея и сканирование** · **100%** · 🟢 +0,5%
   
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 4\. Производительность и память · **94%** · 🟢 +0,5%
-  
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 5\. Стабильность запуска · **91,5%** · 🟢 +0,5%
+  🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
+- 4\. Производительность и память · **94,5%** · 🟢 +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 6\. Альбомы и отправка · **91%** · 🟢 +0,5%
+- 5\. Стабильность запуска · **92%** · 🟢 +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 7\. Настройки, языки, темы · **90%** · 🟢 +0,5%
+- 6\. Альбомы и отправка · **91%** · 0
+  
+  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
+- 7\. Настройки, языки, темы · **90,5%** · 🟢 +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
 - 8\. Системная навигация · **85%** · 0
@@ -38,13 +38,15 @@
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 2/11. Общий детальный индекс: 84,77%; предыдущий: 84,55%; прирост +0,23 п.п. (до округления).** Сейф/PIN и редактор зелёные. Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 3/11. Общий детальный индекс: 84,95%; предыдущий: 84,77%; прирост +0,18 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-02 — этап 1 (80/20), browser share single-flight / layout resume / privacy status synchronous recovery / deletion receipt integrity.** APK №306 SUCCESS, logs Test Files  73 passed (73);      Tests  497 passed (497); UILD SUCCESSFUL in 35s; UILD SUCCESSFUL in 25s; published app-debug.apk, app-debug.apk.sha256. [Build №306](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46895539060). Галерея 99,5→100 по §5.2: сохранённые исправления первого и повторного сканирования и согласованных metadata прошли адресные тесты и APK; общий renderer риск отслеживается отдельно. Память 94→94,5, стабильность 91,5→92, настройки 90→90,5; индекс 84,77→84,95%. Новый пакет: единый guard для browser album/single share с освобождением после отмены; настройки сетки восстанавливаются на visibilitychange/pageshow, не меняя другой scope; синхронная ошибка privacy status bridge больше не блокирует повторный запрос на focus; повторяющаяся запись native deletion receipt останавливает последующие системные подтверждения без потери ранее подтверждённых путей. 4 regression cases; локальная среда сборки недоступна, один общий CI на пакет, не объявлять новый пакет проверенным до результата. Android10–13 renderer, runtime API37 и подписанный release отдельно не подтверждены. Не изменены main, SDK, crypto/PIN, дизайн, permissions и ad IDs; AGENTS2.md неизменён. Следующий шаг: проверить результаты №306 и нового пакета, завершить галерею по §5.2 если ещё не закрыта, затем остальные направления. Ручные проверки вне программного backlog.
+>
 > **2026-12-02 — этап 1 (80/20), подтверждение APK №305 и пакет initial directory admission / transient traversal recovery / agreed native revisions / flag lifecycle.** [Build №305](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46894277425) SUCCESS на `a8c8bd780dbd19df2ef1ab6e403e31a31720fce7`: 73/73 suites, 493/493 Vitest, Gradle APK и test APK SUCCESS (лог проверен). [APK №305](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-305-a1/app-debug.apk) + SHA256 опубликованы (проверены assets). API37 №238 SUCCESS compile only; матрица №263 на момент сверки выполнялась; signed release job skipped. Подтверждённый прирост №305: галерея 99→99,5; память 93,5→94; стабильность 91→91,5; альбомы 90,5→91; настройки 89,5→90 (по +0,5 п.п. за конфликтующие записи, единственный picker, cleanup ошибок, unique share grants и photo flags lifecycle); общий индекс 84,55→84,77% (+0,23 п.п. до округления). Новый пакет: неполный первый browser scan не публикует частичный индекс, сохраняет grant для восстановления; transient traversal error сохраняет watcher лишь при подтверждённом read grant; согласованные metadata size/mtime от native aliases публикуются в revision без изменения исходного URI, включая strict fresh read; photo flags refresh on visible lifecycle/pageshow. 4 новых regression tests, локальный Bun/SDK и сетевой git недоступны; новый пакет ожидает CI, тесты не объявлены пройденными. Общие Android10–13 renderer failures и runtime API37 отдельно; main, SDK, crypto/PIN, дизайн, permissions, ad IDs unchanged. Следующий шаг: подтвердить новый пакет и довести галерею до 100% при выполнении §5.2, продолжить остальные направления. Ручные проверки не входят в программный backlog. AGENTS2.md неизменён.
 >
 > **2026-12-02 — этап 1 (80/20), подтверждение APK №304 и пакет native revision admission / browser picker serialization / unique share grants / photo flags recovery.** [Build №304](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46852496047) SUCCESS на `7ed9942641423c78d3729e4e75f7ebdb18a112eb`, 73/73 suites, 488/488 Vitest (лог проверен); [APK №304](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-304-a1/app-debug.apk) + SHA256 опубликованы. API37 №237 SUCCESS compile only; [матрица №262](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46852496038) FAIL, общая совместимость не подтверждена. Подтверждённый прирост №304: галерея 98,5→99; память 93→93,5; стабильность 90,5→91; навигация 84,5→85; реклама 78,5→79; по +0,5 п.п., индекс 84,32→84,55% (+0,23 п.п.). Новый пакет: reject native aliases with conflicting known size/mtime across all valid admitted aliases; browser directory picker requests single-flight and synchronous input launch errors clean up; failed optional observer disconnect isolated; album cap applied to unique typed URI grants without truncation; photo names/protection refresh on focus and first subscription. 5 новых regression tests; новый пакет до CI не засчитывать. PROGRESS.md и ARCHITECTURE.md обновлены, AGENTS2.md неизменён. Сейф/PIN и редактор зелёные. Ограничения: конфликтующие provider rows требуют здорового следующего scan; 1000 unique grant native cap unchanged; unknown size/mtime still supported; Android10–13 renderer root cause unresolved, runtime API37 and signed release unconfirmed. Локальная сборка недоступна; обязательные Actions сохранены, ручные проверки вне программного backlog. main, SDK, дизайн, crypto/PIN, permissions, ad IDs неизменны. Следующий приоритет: завершить галерею по программным критериям после подтверждения пакета, устранить доказанные причины Android boot и закончить остальные согласованные функции.

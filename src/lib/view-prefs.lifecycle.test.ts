@@ -26,3 +26,24 @@ it("recovers a persisted change made while no settings subscriber was mounted",a
   try{expect(hook.result.current[0].columns).toBe(4);}
   finally{hook.unmount();}
 });
+
+
+it("recovers saved grid preferences when the WebView becomes visible or returns from page cache",async()=>{
+  localStorage.setItem(key,saved(2));
+  const {useViewPrefs,getPrefs}=await import("./view-prefs");
+  const hook=renderHook(()=>useViewPrefs("folders"));
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+  try{
+    const media=getPrefs("media");
+    localStorage.setItem(key,saved(4));
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    expect(hook.result.current[0].columns).toBe(2);
+    visibility.mockReturnValue("visible");
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    expect(hook.result.current[0].columns).toBe(4);
+    localStorage.setItem(key,saved(3));
+    act(()=>window.dispatchEvent(new Event("pageshow")));
+    expect(hook.result.current[0].columns).toBe(3);
+    expect(getPrefs("media")).toBe(media);
+  }finally{visibility.mockRestore();hook.unmount();}
+});

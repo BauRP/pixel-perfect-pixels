@@ -127,3 +127,19 @@ it("reports a real share failure without opening another chooser",async()=>{
   expect(await shareWebAlbum([item(file.name,file)],{share},"Photo",read)).toBe("failed");
   expect(share).toHaveBeenCalledTimes(2);
 });
+
+
+it("keeps browser share single-flight across album and photo actions and unlocks after cancellation", async()=>{
+  const file=new File(["a"],"a.jpg");
+  let reject!: (error:Error)=>void;
+  const share=vi.fn().mockImplementationOnce(()=>new Promise<void>((_resolve,r)=>{reject=r;})).mockResolvedValueOnce(undefined);
+  const read=vi.fn();
+  const items=[item(file.name,file)];
+  const first=shareWebAlbum(items,{share},"Album",read,{requireAll:true});
+  expect(await shareWebAlbum(items,{share},"Photo",read,{requireAll:true})).toBe("cancelled");
+  expect(share).toHaveBeenCalledTimes(1);
+  reject(new DOMException("cancelled","AbortError"));
+  expect(await first).toBe("cancelled");
+  expect(await shareWebAlbum(items,{share},"Photo",read,{requireAll:true})).toBe("shared");
+  expect(share).toHaveBeenCalledTimes(2);
+});

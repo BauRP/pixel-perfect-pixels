@@ -194,3 +194,12 @@ it("rejects aliases of the same public row before any destructive confirmation, 
   expect(await deleteOriginals([file,file,card])).toEqual({deleted:[file,card],failed:[]});
   expect(mock.nativeDelete).toHaveBeenCalledTimes(1);
 });
+
+
+it("stops subsequent destructive confirmations when a native receipt repeats a path",async()=>{
+  const {deleteOriginals}=await import("./native-vault");
+  const paths=Array.from({length:501},(_,i)=>"content://media/external/file/"+(i+1));
+  mock.nativeDelete.mockImplementationOnce(async ({paths})=>({deleted:[...paths,paths[0]],failed:[]}));
+  expect(await deleteOriginals(paths)).toEqual({deleted:paths.slice(0,500),failed:paths.slice(500)});
+  expect(mock.nativeDelete).toHaveBeenCalledTimes(1);
+});

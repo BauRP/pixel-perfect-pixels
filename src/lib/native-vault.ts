@@ -149,7 +149,9 @@ export async function deleteOriginals(
       const requestedPaths = new Set(batch);
       // A foreign receipt cannot authorize another destructive batch. Keep
       // explicit confirmations of requested paths, but stop the sequence.
-      let complete = result.deleted.every(path => requestedPaths.has(path)) &&
+      let complete = reported.size === result.deleted.length &&
+        rejected.size === result.failed.length &&
+        result.deleted.every(path => requestedPaths.has(path)) &&
         result.failed.every(path => requestedPaths.has(path));
       for (const path of batch) {
         if (reported.has(path) && !rejected.has(path)) confirmed.add(path);

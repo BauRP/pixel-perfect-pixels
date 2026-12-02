@@ -150,12 +150,18 @@ function onPrefsFocus() {
   refreshPrefs();
 }
 
+function onPrefsVisible() {
+  if (document.visibilityState === "visible") onPrefsFocus();
+}
+
 function subscribe(cb: () => void) {
   const first = listeners.length === 0;
   listeners.push(cb);
   if (first && typeof window !== "undefined") {
     window.addEventListener("storage", onPrefsStorage);
     window.addEventListener("focus", onPrefsFocus);
+    window.addEventListener("pageshow", onPrefsFocus);
+    document.addEventListener("visibilitychange", onPrefsVisible);
     // No listeners may have been mounted while another view saved changes.
     refreshPrefs();
   }
@@ -164,6 +170,8 @@ function subscribe(cb: () => void) {
     if (listeners.length === 0 && typeof window !== "undefined") {
       window.removeEventListener("storage", onPrefsStorage);
       window.removeEventListener("focus", onPrefsFocus);
+      window.removeEventListener("pageshow", onPrefsFocus);
+      document.removeEventListener("visibilitychange", onPrefsVisible);
     }
   };
 }

@@ -1035,3 +1035,17 @@ it("never resurrects an expired native creative from an older status reply while
     await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(2));
   }finally{stop();}
 });
+
+
+it("recovers the privacy settings entry after a synchronous native status failure",async()=>{
+  mock.privacyStatus.mockImplementationOnce(()=>{throw Error("bridge unavailable");});
+  const {usePrivacyOptionsRequired}=await import("./native-ads");
+  const hook=renderHook(()=>usePrivacyOptionsRequired());
+  try{
+    expect(hook.result.current).toBe(false);
+    mock.privacyStatus.mockResolvedValue({required:true});
+    await act(async()=>{window.dispatchEvent(new Event("focus"));});
+    expect(hook.result.current).toBe(true);
+    expect(mock.privacyStatus).toHaveBeenCalledTimes(2);
+  }finally{hook.unmount();}
+});
