@@ -214,3 +214,15 @@ it("keeps the materialized file intact while retiring the separate decoded byte 
     expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([1,2,3,4]);
   }finally{fill.mockRestore();}
 });
+
+it("does not cache bytes that differ from the scanned metadata revision",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const media=item(4);
+  native.readFile.mockResolvedValueOnce({data:"AQI="});
+  expect((await materializeFile(media)).size).toBe(2);
+  expect(media.file).toBeNull();
+  const full=await materializeFile(media);
+  expect(full.size).toBe(4);
+  expect(await materializeFile(media)).toBe(full);
+  expect(native.readFile).toHaveBeenCalledTimes(2);
+});

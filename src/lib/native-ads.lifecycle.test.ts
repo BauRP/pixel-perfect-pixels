@@ -1009,3 +1009,29 @@ it("retains a healthy creative on reconnection without duplicate loads or repeat
     expect(getNativeAdState()).toBe("LOADED");
   }finally{stop();}
 });
+
+it("never resurrects an expired native creative from an older status reply while offline",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    let finish!: (value:{status:string})=>void;
+    mock.getAdStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    mock.events.get("appStateChange")!({isActive:true});
+    await vi.waitFor(()=>expect(mock.getAdStatus).toHaveBeenCalledTimes(1));
+    await vi.waitFor(()=>expect(mock.getNetworkState).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    mock.events.get("networkChanged")!({status:"none"});
+    mock.events.get("adGone")!({});
+    expect(getNativeAdState()).toBe("NO_INTERNET");
+    finish({status:"LOADED"});
+    await Promise.resolve();await Promise.resolve();
+    expect(getNativeAdState()).toBe("NO_INTERNET");
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    mock.events.get("networkChanged")!({status:"online"});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(2));
+  }finally{stop();}
+});

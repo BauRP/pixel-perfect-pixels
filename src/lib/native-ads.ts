@@ -349,6 +349,9 @@ function onConsent(c: ConsentStatus) {
 /** Native side no longer holds an ad (destroyed / torn down): resync and reload. */
 function onAdGone() {
   if (state !== "LOADED") return;
+  // Expiry supersedes any outstanding status/placement reply even when
+  // offline or hidden and no new load can advance the request generation.
+  requestFreshness.advance();
   setState("IDLE");
   attempt = 0;
   void requestAd();

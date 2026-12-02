@@ -349,3 +349,21 @@ it("invalidates cached full-access media when an explicit permission change lose
   await deviceScan.scan();
   expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
 });
+
+it("never authorizes contradictory photo and video aliases for the same native row",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const photo={...row,uri:"content://media/external_primary/images/media/7"};
+  const video={...row,uri:"content://media/external_primary/video/media/7",name:"clip.mp4",mime:"video/mp4"};
+  const card={...row,uri:"content://media/external_ABCD-1234/images/media/7",name:"card.jpg"};
+  mock.items.mockResolvedValue({items:[photo,video,card]});
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  await deviceScan.scan();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri)).toEqual([card.uri]);
+  mock.items.mockResolvedValue({items:[video,photo]});
+  await deviceScan.scan();
+  expect(getLastScanResult()?.status).toBe("unavailable");
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+  mock.items.mockResolvedValue({items:[photo,card]});
+  await deviceScan.scan();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.nativeUri)).toEqual([photo.uri,card.uri]);
+});

@@ -128,18 +128,29 @@ export function initSystemInsets(): void {
   const subscribeInsets = () => {
     if (listenerState !== "idle") return;
     listenerState = "pending";
-    void nativeInsets.addListener("insetsChanged", (event) => {
-      // An incomplete push cannot supersede a real measurement in flight.
-      if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
-      apply(event);
-    }).then(() => {
-      listenerState = "ready";
-      refresh();
-    }).catch(() => {
+    let active = true;
+    const failed = () => {
+      active = false;
       listenerState = "idle";
       console.warn("[insets] native listener unavailable; retrying on resume");
       refresh();
-    });
+    };
+    try {
+      void nativeInsets.addListener("insetsChanged", (event) => {
+        // A partly installed listener may still deliver an obsolete callback
+        // after its registration failed. Only the current generation counts.
+        if (!active) return;
+        // An incomplete push cannot supersede a real measurement in flight.
+        if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
+        apply(event);
+      }).then(() => {
+        listenerState = "ready";
+        refresh();
+      }).catch(failed);
+    } catch {
+      // Older bridges can throw before returning a Promise.
+      failed();
+    }
   };
   nativeResubscribe = () => {
     subscribeInsets();

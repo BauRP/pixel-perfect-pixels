@@ -20,7 +20,7 @@ import { processInBatches } from "./scan-batching";
 import { decodeBase64InBatches } from "./base64-batching";
 import { groupMediaItems, groupMediaItemsInBatches } from "./media-grouping";
 import { createRemovalMatcher } from "./media-removal-match";
-import { normalizeNativeMedia, createNativeMediaDeduplicator } from "./native-media-normalize";
+import { normalizeNativeMedia, createNativeMediaDeduplicator, publicMediaRowKey } from "./native-media-normalize";
 import { classifyNativeRows } from "./native-scan-status";
 import { reconcileNativeAlbumsInBatches } from "./native-media-reconcile";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
@@ -210,7 +210,9 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   // This does not remove the current File from its caller; it just releases
   // the gallery's long-lived reference once the operation finishes.
   const MAX_CACHED_MEDIA_BYTES = 8 * 1024 * 1024;
-  if (!fresh && item.size > 0 && item.size <= MAX_CACHED_MEDIA_BYTES &&
+  // Preview reads may tolerate provider size changes, but such bytes
+  // must not become a durable cache entry for an older metadata revision.
+  if (!fresh && item.size > 0 && file.size === item.size &&
       file.size <= MAX_CACHED_MEDIA_BYTES) {
     retainNativeFile(item, file);
   }
@@ -668,6 +670,8 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
   const entries: { item: ScannedItem; path: string }[] = [];
   let invalidRows = 0;
   const acceptUri = createNativeMediaDeduplicator();
+  const acceptedKinds = new Map<string, ScannedItem["kind"]>();
+  const ambiguousRows = new Set<string>();
   await processInBatches(response.items, (raw) => {
     const media = normalizeNativeMedia(raw);
     if (!media) { invalidRows++; return; }
@@ -682,7 +686,16 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     }
     // An already accepted alias needs no second bridge URL conversion.
     // Do not reserve a row before its first successful conversion.
-    if (acceptUri.has(media.uri)) return;
+    const rowKey = publicMediaRowKey(media.uri)!;
+    if (acceptUri.has(media.uri)) {
+      // Two individually valid aliases with incompatible media kinds
+      // cannot safely identify one row. Do not authorize either one.
+      if (acceptedKinds.get(rowKey) !== kind) {
+        ambiguousRows.add(rowKey);
+        invalidRows++;
+      }
+      return;
+    }
     // A provider-specific URI conversion failure must not abort every
     // other photo in the scan. Do not reserve the ID until conversion works.
     let url: string;
@@ -691,6 +704,7 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
       if (typeof url !== "string" || !url.trim()) throw new Error("Media URL unavailable");
     } catch { invalidRows++; return; }
     if (!acceptUri(media.uri)) return;
+    acceptedKinds.set(rowKey, kind);
     const folder = media.relativePath.replace(/^\/+|\/+$/g, "") || "Pictures";
     const path = folder + "/" + media.name;
     entries.push({ path, item: {
@@ -703,12 +717,14 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
   assertCurrent();
   const nativeSkippedRows = response.skippedRows === undefined ? 0 :
     typeof response.skippedRows === "number" ? response.skippedRows : NaN;
+  const admitted = ambiguousRows.size === 0 ? entries :
+    entries.filter(entry => !ambiguousRows.has(publicMediaRowKey(entry.item.nativeUri!)!));
   const status = classifyNativeRows(
-    response.items.length, invalidRows, entries.length, nativeSkippedRows,
+    response.items.length, invalidRows, admitted.length, nativeSkippedRows,
   );
-  return { status, albums: status === "unavailable" ? [] : await groupMediaItemsInBatches(entries, 256, assertCurrent),
+  return { status, albums: status === "unavailable" ? [] : await groupMediaItemsInBatches(admitted, 256, assertCurrent),
     errors: status === "unavailable" ? ["Android returned only malformed media rows"] : [],
-    roots: [{ root: "MediaStore", ok: status !== "unavailable", items: entries.length }] };
+    roots: [{ root: "MediaStore", ok: status !== "unavailable", items: admitted.length }] };
 }
 
 let lastScanResult: ScanResult | null = null;
