@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSingleFlightRefresh } from "./single-flight-refresh";
+import { createSingleFlightRefresh, createSystemBarRefresh } from "./single-flight-refresh";
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -52,4 +52,24 @@ describe("bounded native snapshot scheduling", () => {
     await tick();
     expect(task).toHaveBeenCalledTimes(2);
   });
+});
+
+
+it("keeps native navigation appearance responsive while an optional status bar call stalls",async()=>{
+  let finish!:()=>void;
+  let light=false;
+  const native=vi.fn(async()=>light);
+  const optional=vi.fn().mockImplementationOnce(()=>new Promise<void>(r=>{finish=r;})).mockResolvedValue(undefined);
+  const refresh=createSystemBarRefresh(async()=>{await native();},optional);
+  refresh();
+  await tick();
+  light=true;
+  refresh();
+  await tick();
+  expect(native).toHaveBeenCalledTimes(2);
+  expect(await native.mock.results[1].value).toBe(true);
+  expect(optional).toHaveBeenCalledTimes(1);
+  finish();
+  await tick();
+  expect(optional).toHaveBeenCalledTimes(2);
 });

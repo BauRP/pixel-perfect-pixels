@@ -560,8 +560,13 @@ async function initializeNativeAds(): Promise<void> {
 function ensureAppLifecycleListener() {
   if (!started || appLifecycleState !== "idle") return;
   appLifecycleState = "pending";
+  let active = true;
   void import("@capacitor/app").then(({App}) =>
-    App.addListener("appStateChange", ({isActive}) => {
+    App.addListener("appStateChange", (event) => {
+      // A failed subscription may have installed a listener before its
+      // acknowledgement was rejected. Retire it and ignore invalid events.
+      if (!active || typeof event?.isActive !== "boolean") return;
+      const isActive = event.isActive;
       foreground = isActive;
       if (!isActive) {
         clearStatusTimer();
@@ -574,7 +579,7 @@ function ensureAppLifecycleListener() {
       resumeVisibleAds();
     }),
   ).then(() => { appLifecycleState = "ready"; })
-    .catch(() => { appLifecycleState = "idle"; });
+    .catch(() => { active = false; appLifecycleState = "idle"; });
 }
 
 let pendingConsentRead: number | null = null;

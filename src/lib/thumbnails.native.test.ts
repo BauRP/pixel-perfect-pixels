@@ -41,3 +41,29 @@ it("does not retain a native thumbnail if the media disappears during decoding",
   expect(await pending).toBe(item.url);
   expect(revoke).toHaveBeenCalledWith("blob:late-native");
 });
+
+
+it("releases both JS decoder permits after a stalled native provider without caching late thumbnails",async()=>{
+  vi.useFakeTimers();
+  let finish!:(value:{supported:boolean;base64:string})=>void;
+  mock.thumbnail.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+    .mockImplementationOnce(()=>new Promise(()=>{}))
+    .mockResolvedValueOnce({supported:true,base64:jpeg});
+  const create=vi.spyOn(URL,"createObjectURL").mockReturnValue("blob:recovered-native");
+  try{
+    const {getThumb}=await import("./thumbnails");
+    const first=getThumb(item);
+    const second=getThumb({...item,id:"second"});
+    const third=getThumb({...item,id:"third"});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.thumbnail).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(await first).toBe(item.url);
+    expect(await second).toBe(item.url);
+    expect(await third).toBe("blob:recovered-native");
+    finish({supported:true,base64:jpeg});
+    await Promise.resolve();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});

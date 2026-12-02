@@ -1049,3 +1049,27 @@ it("recovers the privacy settings entry after a synchronous native status failur
     expect(mock.privacyStatus).toHaveBeenCalledTimes(2);
   }finally{hook.unmount();}
 });
+
+
+it("ignores callbacks from a rejected lifecycle subscription after recovering the current listener",async()=>{
+  let obsolete!:(event:any)=>void;
+  mock.appListener.mockImplementationOnce(async (_name,cb)=>{
+    obsolete=cb;
+    throw Error("lost listener acknowledgement");
+  });
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    await vi.waitFor(()=>expect(mock.appListener).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    await Promise.resolve();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(()=>expect(mock.events.has("appStateChange")).toBe(true));
+    mock.events.get("appStateChange")!({isActive:true});
+    obsolete({isActive:false});
+    mock.events.get("appStateChange")!({isActive:"false"});
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+  }finally{stop();}
+});

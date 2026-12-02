@@ -51,6 +51,20 @@ public class MediaSharePolicyTest {
         assertEquals("image/*", MediaSharePolicy.chooserMimeForSingle(image, "image/jpeg\ntext/plain"));
     }
 
+    @Test public void legacyThumbnailAdmissionNeverConflatesVolumesOrMediaKinds() {
+        assertEquals(17L, SecureVaultPlugin.legacyImageThumbnailId(
+                Uri.parse("content://media/external/images/media/17")));
+        for (String source : new String[] {
+                "content://media/external_primary/images/media/17",
+                "content://media/external_ABCD-1234/images/media/17",
+                "content://media/external/video/media/17",
+                "content://media/external/file/17",
+                "content://private.example/images/media/17",
+                "content://media/external/images/media/17?x=1",
+                "content://media/external/images/media/9999999999999999999999"
+        }) assertEquals(source, -1L, SecureVaultPlugin.legacyImageThumbnailId(Uri.parse(source)));
+    }
+
     @Test public void choosesSpecificAndroidMimeForHomogeneousAlbums() {
         assertEquals("image/*", MediaSharePolicy.chooserMime("image/*"));
         assertEquals("video/*", MediaSharePolicy.chooserMime("video/*"));

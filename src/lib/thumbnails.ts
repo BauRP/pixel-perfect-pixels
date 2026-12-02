@@ -243,11 +243,21 @@ async function renderVideoPoster(file: File): Promise<Blob> {
 }
 
 /** Request a small provider-generated JPEG, never full original bytes.
- * Android 7-9 and unavailable provider thumbnails retain the existing URL path. */
+ * Unavailable thumbnails retain the existing URL path. Bound the JS wait
+ * independently of old Android providers which may ignore cancellation. */
 async function readNativeImageThumbnail(uri: string): Promise<Blob | null> {
   const { SecureVault, isNative } = await import("./native-vault");
   if (!isNative()) return null;
-  const result = await SecureVault.getImageThumbnail({ uri });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("Native thumbnail timeout")), 10_000);
+  });
+  let result: Awaited<ReturnType<typeof SecureVault.getImageThumbnail>>;
+  try {
+    result = await Promise.race([SecureVault.getImageThumbnail({ uri }), timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
   if (result?.supported === false) return null;
   const encoded = result?.base64;
   if (result?.supported !== true || typeof encoded !== "string" ||

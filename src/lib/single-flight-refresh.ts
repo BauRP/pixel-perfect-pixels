@@ -33,3 +33,15 @@ export function createSingleFlightRefresh(task: () => Promise<void>): () => void
 
   return refresh;
 }
+
+
+/** The platform's system-bar appearance is not optional. A stalled legacy
+ * status-bar plugin must never block a navigation-icon refresh. Each side
+ * has its own bounded, latest-event scheduler. */
+export function createSystemBarRefresh(
+  nativeAppearance: () => Promise<void>, legacyStatusBar: () => Promise<void>,
+): () => void {
+  const nativeRefresh = createSingleFlightRefresh(nativeAppearance);
+  const legacyRefresh = createSingleFlightRefresh(legacyStatusBar);
+  return () => { nativeRefresh(); legacyRefresh(); };
+}

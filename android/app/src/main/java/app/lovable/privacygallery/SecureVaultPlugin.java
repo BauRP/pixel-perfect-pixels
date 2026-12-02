@@ -306,6 +306,19 @@ public class SecureVaultPlugin extends Plugin {
         }, "nova-media-scan").start();
     }
 
+    // Across activity recreation, a stalled legacy provider must not create
+    // an unbounded number of thumbnail workers when the WebView retries.
+    private static final java.util.concurrent.Semaphore IMAGE_THUMBNAIL_PERMITS =
+            new java.util.concurrent.Semaphore(2);
+
+    static long legacyImageThumbnailId(Uri uri) {
+        if (!MediaSharePolicy.isPublicMediaUri(uri)
+                || !"external".equals(uri.getPathSegments().get(0))
+                || !"images".equals(uri.getPathSegments().get(1))) return -1;
+        try { return ContentUris.parseId(uri); }
+        catch (NumberFormatException invalid) { return -1; }
+    }
+
     /** A small platform thumbnail avoids allocating original photo bitmaps in
      * the WebView. Only an exact public image URI may be requested. */
     @PluginMethod
@@ -317,13 +330,21 @@ public class SecureVaultPlugin extends Plugin {
             call.reject("Invalid public image thumbnail URI");
             return;
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        final boolean modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+        final long legacyId = modern ? -1 : legacyImageThumbnailId(uri);
+        // Pre-Q thumbnail APIs accept only an external image ID, not a
+        // volume-qualified URI. Never map a different volume to this ID.
+        if (!modern && legacyId <= 0) {
             JSObject result = new JSObject();
             result.put("supported", false);
             call.resolve(result);
             return;
         }
-        new Thread(() -> {
+        if (!IMAGE_THUMBNAIL_PERMITS.tryAcquire()) {
+            call.reject("Thumbnail workers temporarily busy");
+            return;
+        }
+        Runnable worker = () -> {
             Bitmap bitmap = null;
             Bitmap scaled = null;
             android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
@@ -334,8 +355,23 @@ public class SecureVaultPlugin extends Plugin {
                 String before = mediaPermissionState();
                 if (!"granted".equals(before) && !"partial".equals(before))
                     throw new SecurityException("Media access unavailable");
-                bitmap = getContext().getContentResolver().loadThumbnail(
-                        uri, new android.util.Size(256, 256), cancellation);
+                ContentResolver resolver = getContext().getContentResolver();
+                if (modern) {
+                    bitmap = resolver.loadThumbnail(uri, new android.util.Size(256, 256), cancellation);
+                } else {
+                    // Confirm that this exact public image still exists before
+                    // asking the legacy thumbnail table for its cached image.
+                    try (Cursor cursor = resolver.query(uri,
+                            new String[] {MediaStore.MediaColumns._ID},
+                            null, null, null, cancellation)) {
+                        if (cursor == null || !cursor.moveToFirst()
+                                || cursor.getLong(0) != legacyId)
+                            throw new IOException("Image unavailable");
+                    }
+                    if (cancellation.isCanceled()) throw new IOException("Thumbnail unavailable");
+                    bitmap = MediaStore.Images.Thumbnails.getThumbnail(
+                            resolver, legacyId, MediaStore.Images.Thumbnails.MINI_KIND, null);
+                }
                 if (bitmap == null || cancellation.isCanceled())
                     throw new IOException("Thumbnail unavailable");
                 int longest = Math.max(bitmap.getWidth(), bitmap.getHeight());
@@ -360,8 +396,15 @@ public class SecureVaultPlugin extends Plugin {
                 handler.removeCallbacks(timeout);
                 if (scaled != null && scaled != bitmap) scaled.recycle();
                 if (bitmap != null) bitmap.recycle();
+                IMAGE_THUMBNAIL_PERMITS.release();
             }
-        }, "nova-image-thumbnail").start();
+        };
+        try {
+            new Thread(worker, "nova-image-thumbnail").start();
+        } catch (RuntimeException error) {
+            IMAGE_THUMBNAIL_PERMITS.release();
+            call.reject("Thumbnail worker unavailable");
+        }
     }
 
     // ── private directory enforcement ────────────────────────────────────

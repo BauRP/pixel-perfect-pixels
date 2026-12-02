@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №307 SUCCESS, 501/501 тестов; предыдущий пакет учтён однократно. Новый пакет Android provider thumbnail / unique album grants / language resume сохранён; прирост нового пакета после CI. Общая совместимость отдельно.
+> APK №308 SUCCESS, 506/506 тестов; предыдущий пакет учтён один раз. Новый пакет legacy Android thumbnail / bounded decoder / system bar refresh / ad lifecycle сохранён; прирост нового пакета только после CI. Общая совместимость отдельно.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -13,38 +13,40 @@
 - 3\. 🟢 **Галерея и сканирование** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 4\. Производительность и память · **94,5%** · 0
+- 4\. Производительность и память · **95%** · 🟢 +0,5%
+  
+  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
+- 5\. Стабильность запуска · **92,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 5\. Стабильность запуска · **92,5%** · 🟢 +0,5%
+- 6\. Альбомы и отправка · **92%** · 🟢 +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 6\. Альбомы и отправка · **91,5%** · 🟢 +0,5%
-  
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 7\. Настройки, языки, темы · **91%** · 🟢 +0,5%
+- 7\. Настройки, языки, темы · **91,5%** · 🟢 +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
 - 8\. Системная навигация · **85%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 9\. Удаление и восстановление · **83%** · 🟢 +0,5%
+- 9\. Удаление и восстановление · **83%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
-- 10\. Реклама и UMP · **79,5%** · 🟢 +0,5%
+- 10\. Реклама и UMP · **79,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜
 - 11\. Android 17 · **20%** · 0
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 3/11. Общий детальный индекс: 85,18%; предыдущий: 84,95%; прирост +0,23 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 3/11. Общий детальный индекс: 85,32%; предыдущий: 85,18%; прирост +0,14 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-02 — этап 1 (80/20), подтверждение APK №308 и пакет legacy Android thumbnail / bounded decoder / system bar refresh / ad lifecycle.** [Build №308](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46898480356) SUCCESS на `6e808cb6925b097a33056cb8b9b14b118b25540b`: 74/74 suites, 506/506 Vitest, обе Gradle сборки SUCCESS (лог проверен); [APK №308](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-308-a1/app-debug.apk) и SHA256 опубликованы. API37 №241 SUCCESS compile only, матрица №266 pending. Прирост предыдущего пакета: память 94,5→95, альбомы 91,5→92, настройки 91→91,5, индекс 85,18→85,32%. Новый пакет: legacy API24–28 получают MINI_KIND через подтверждённый внешний image URI без подмены volume, downscale to 256px; native semaphore ограничивает два worker даже при зависшем legacy provider; JS wait 10s и fallback не удерживают permits и не публикуют поздний результат; независимые очереди mandatory system icon appearance и optional status-bar bridge, lifecycle visibility/pageshow; callbacks отклонённой подписки App lifecycle и malformed events не могут изменить foreground рекламы. 3 новых Vitest cases + 1 Android instrumentation policy test. Новый код до CI не засчитывать; physical device and inaccessible local emulator outside software backlog. Android10–13 renderer root cause, native API37 runtime and signed release unresolved; legacy provider may ignore cancellation but worker cap and fallback remain. No main, SDK, crypto/PIN, design, schema, permission policy or ad ID changes. AGENTS2.md unchanged. Следующий шаг: подтвердить новый пакет, продолжать реальное завершение памяти, запуска, навигации, файлов и рекламы, не повторять неизменённые проверки.
+>
 > **2026-12-02 — этап 1 (80/20), подтверждение APK №307 и пакет Android provider thumbnail / unique album grants / language resume.** [Build №307](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46896035539) SUCCESS на `462d08c458da317e416cc30c95f0c67195920386`, 73/73 suites, 501/501 Vitest, обе Gradle сборки SUCCESS (лог проверен); [APK №307](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-307-a1/app-debug.apk) + SHA256 опубликованы. API37 №240 SUCCESS compile only; матрица №265 pending, №264 cancelled; signed release job skipped. Прирост №307: стабильность 92→92,5, альбомы 91→91,5, настройки 90,5→91, удаление 82,5→83, реклама 79→79,5; индекс 84,95→85,18%. Новый пакет: Android API29+ loads small public image thumbnails off UI thread via ContentResolver.loadThumbnail (256 px, bounded JPEG receipt, cancellation signal, bitmap cleanup; original URI and viewer unchanged); старые API и ошибки provider используют существующий fallback. JS cache checks current source, validates bounded JPEG receipt and retires stale generated URLs; two image permits unchanged. Album selection cap applied to unique typed grants at UI helper as well as bridge; language read recovery on visibility/pageshow and first subscription. 5 new regression tests; native implementation not yet tested or built in this cycle, no new percentage until CI. Known Android10–13 renderer root cause, API37 runtime and signed release remain unresolved; no physical manual checks in backlog. main, design, SDK, permissions, crypto/PIN, ad IDs unchanged. Next priority: verify native thumbnail package and advance remaining performance, albums, settings, navigation, advertising and launch work. AGENTS2.md unchanged.
 >
 > **2026-12-02 — этап 1 (80/20), browser share single-flight / layout resume / privacy status synchronous recovery / deletion receipt integrity.** APK №306 SUCCESS, logs Test Files  73 passed (73);      Tests  497 passed (497); UILD SUCCESSFUL in 35s; UILD SUCCESSFUL in 25s; published app-debug.apk, app-debug.apk.sha256. [Build №306](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46895539060). Галерея 99,5→100 по §5.2: сохранённые исправления первого и повторного сканирования и согласованных metadata прошли адресные тесты и APK; общий renderer риск отслеживается отдельно. Память 94→94,5, стабильность 91,5→92, настройки 90→90,5; индекс 84,77→84,95%. Новый пакет: единый guard для browser album/single share с освобождением после отмены; настройки сетки восстанавливаются на visibilitychange/pageshow, не меняя другой scope; синхронная ошибка privacy status bridge больше не блокирует повторный запрос на focus; повторяющаяся запись native deletion receipt останавливает последующие системные подтверждения без потери ранее подтверждённых путей. 4 regression cases; локальная среда сборки недоступна, один общий CI на пакет, не объявлять новый пакет проверенным до результата. Android10–13 renderer, runtime API37 и подписанный release отдельно не подтверждены. Не изменены main, SDK, crypto/PIN, дизайн, permissions и ad IDs; AGENTS2.md неизменён. Следующий шаг: проверить результаты №306 и нового пакета, завершить галерею по §5.2 если ещё не закрыта, затем остальные направления. Ручные проверки вне программного backlog.

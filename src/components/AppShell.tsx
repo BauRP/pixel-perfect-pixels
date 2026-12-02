@@ -8,7 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
 import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
-import { createSingleFlightRefresh } from "@/lib/single-flight-refresh";
+import { createSystemBarRefresh } from "@/lib/single-flight-refresh";
 
 /**
  * First launch after install: detect the device locale, map it to one of the
@@ -35,10 +35,18 @@ function useResolvedLanguage() {
  */
 // Serialize optional native appearance commands and read the latest theme
 // when a queued refresh begins. Mandatory startup geometry runs first.
-const syncSystemStatusBar = createSingleFlightRefresh(async () => {
-  if (!Capacitor.isNativePlatform() || !document.querySelector("[data-app-shell]")) return;
-  if (import.meta.env.VITE_CAPACITOR_BUILD === "1" &&
-      document.documentElement.dataset.novaBootPhase !== "gallery-layout-ready") return;
+function maySyncSystemBars() {
+  return Capacitor.isNativePlatform() && !!document.querySelector("[data-app-shell]") &&
+    (import.meta.env.VITE_CAPACITOR_BUILD !== "1" ||
+      document.documentElement.dataset.novaBootPhase === "gallery-layout-ready");
+}
+const syncSystemStatusBar = createSystemBarRefresh(async () => {
+  if (!maySyncSystemBars()) return;
+  try {
+    await updateSystemBarAppearance(document.documentElement.classList.contains("light"));
+  } catch { console.warn("[system-bars] appearance unavailable"); }
+}, async () => {
+  if (!maySyncSystemBars()) return;
   try {
     const { StatusBar, Style } = await import("@capacitor/status-bar");
     const light = document.documentElement.classList.contains("light");
@@ -51,10 +59,9 @@ const syncSystemStatusBar = createSingleFlightRefresh(async () => {
     await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {});
     if (/^#[0-9a-f]{6}$/i.test(bg)) await StatusBar.setBackgroundColor({ color: bg }).catch(() => {});
     await StatusBar.show().catch(() => {});
+    // If the theme changed during an optional call, its late status style
+    // may now be stale. The queued latest refresh will restore both bars.
   } catch { console.warn("[status-bar] unavailable"); }
-  try {
-    await updateSystemBarAppearance(document.documentElement.classList.contains("light"));
-  } catch { console.warn("[system-bars] appearance unavailable"); }
 });
 function useSystemStatusBar() {
   const theme = useVault((s) => s.theme);
@@ -66,11 +73,18 @@ function useSystemStatusBar() {
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     document.addEventListener("nova-gallery-layout-ready", syncSystemStatusBar);
     window.addEventListener("focus", syncSystemStatusBar);
+    window.addEventListener("pageshow", syncSystemStatusBar);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncSystemStatusBar();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       document.removeEventListener("nova-gallery-layout-ready", syncSystemStatusBar);
       window.removeEventListener("focus", syncSystemStatusBar);
+      window.removeEventListener("pageshow", syncSystemStatusBar);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [theme]);
 }
