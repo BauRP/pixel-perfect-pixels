@@ -49,7 +49,9 @@ describe("exact native selected-files share", () => {
     expect(nativeShareUrisForItems([])).toBeNull();
     expect(nativeShareUrisForItems([image,{kind:"image"}])).toBeNull();
     expect(nativeShareUrisForItems([image,{kind:"video",nativeUri:"content://private/1"}])).toBeNull();
-    expect(nativeShareUrisForItems(Array.from({length:1001},()=>image))).toBeNull();
+    expect(nativeShareUrisForItems(Array.from({length:1001},(_,i)=>({
+      kind:"image",nativeUri:"content://media/external/file/"+(i+1),
+    })))).toBeNull();
   });
 });
 
@@ -67,4 +69,11 @@ it("rejects contradictory aliases of one row without conflating different storag
   const video={kind:"video" as const,nativeUri:"content://media/external_primary/video/media/17"};
   expect(nativeShareUrisForItems([image,video])).toBeNull();
   expect(nativeShareUrisForItems([image,{...video,nativeUri:"content://media/external_ABCD-1234/video/media/17"}])).toEqual([image.nativeUri,"content://media/external_ABCD-1234/video/media/17"]);
+});
+
+
+it("applies the album selection limit to unique typed grants, not repeated rows",()=>{
+  const items=Array.from({length:1000},(_,i)=>({kind:"image" as const,nativeUri:"content://media/external/file/"+(i+1)}));
+  expect(nativeShareUrisForItems([items[0],...items,items[999]])).toEqual(items.map((_,i)=>"content://media/external/images/media/"+(i+1)));
+  expect(nativeShareUrisForItems([...items,{kind:"image",nativeUri:"content://media/external/file/1001"}])).toBeNull();
 });

@@ -32,7 +32,7 @@ export function albumShareMime(
 export function nativeShareUrisForItems(items: readonly {
   nativeUri?: string; kind: SharedKind;
 }[]): string[] | null {
-  if (items.length === 0 || items.length > 1000) return null;
+  if (items.length === 0) return null;
   const result: string[] = [];
   const seen = new Map<string,string>();
   for (const item of items) {
@@ -46,6 +46,7 @@ export function nativeShareUrisForItems(items: readonly {
     // Do not guess which collection to grant to the receiving app.
     if (previous !== undefined && previous !== uri) return null;
     if (previous === undefined) {
+      if (result.length >= 1000) return null;
       seen.set(key,uri);
       result.push(uri);
     }

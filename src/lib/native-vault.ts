@@ -29,6 +29,7 @@ export interface SecureVaultPlugin {
   getMediaItems(): Promise<{ items: { uri: string; name: string; mime: string;
     size: number; mtime: number; relativePath: string }[]; skippedRows?: number;
     permissionState?: MediaPermissionState; permissionChanged?: boolean }>;
+  getImageThumbnail(options: { uri: string }): Promise<{ supported: boolean; base64?: string }>;
   hasAllFilesAccess(): Promise<{ granted: boolean }>;
   requestAllFilesAccess(): Promise<{ granted: boolean }>;
   deleteOriginals(options: { paths: string[] }): Promise<DeleteResult>;
@@ -52,6 +53,7 @@ const noop: SecureVaultPlugin = {
   async checkMediaPermission() { return { state: "granted" as const }; },
   async requestMediaPermission() { return { state: "granted" as const }; },
   async getMediaItems() { return { items: [] }; },
+  async getImageThumbnail() { return { supported: false }; },
   async hasAllFilesAccess() { return { granted: false }; },
   async requestAllFilesAccess() { return { granted: false }; },
   async deleteOriginals() { return { deleted: [], failed: [] }; },

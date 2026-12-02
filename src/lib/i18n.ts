@@ -211,17 +211,27 @@ function recoverLanguageRead() {
   if (languageReadPending) onLangStorage();
 }
 
+function recoverLanguageOnVisible() {
+  if (document.visibilityState === "visible") recoverLanguageRead();
+}
+
 function subscribe(cb: () => void) {
-  if (listeners.length === 0 && typeof window !== "undefined") {
+  const first = listeners.length === 0;
+  listeners.push(cb);
+  if (first && typeof window !== "undefined") {
     window.addEventListener("storage", onLangStorage);
     window.addEventListener("focus", recoverLanguageRead);
+    window.addEventListener("pageshow", recoverLanguageRead);
+    document.addEventListener("visibilitychange", recoverLanguageOnVisible);
+    recoverLanguageRead();
   }
-  listeners.push(cb);
   return () => {
     listeners = listeners.filter((x) => x !== cb);
     if (listeners.length === 0 && typeof window !== "undefined") {
       window.removeEventListener("storage", onLangStorage);
       window.removeEventListener("focus", recoverLanguageRead);
+      window.removeEventListener("pageshow", recoverLanguageRead);
+      document.removeEventListener("visibilitychange", recoverLanguageOnVisible);
     }
   };
 }

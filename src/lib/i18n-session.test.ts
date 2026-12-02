@@ -108,3 +108,24 @@ it("uses a consistent detected language during startup failure and recovers on f
     expect(save).not.toHaveBeenCalled();
   }finally{hook.unmount();}
 });
+
+
+it("recovers an unreadable startup language when the app becomes visible without focus",async()=>{
+  vi.resetModules();
+  let blocked=true;
+  const save=vi.fn();
+  vi.stubGlobal("localStorage",{getItem:()=>{if(blocked)throw Error("unavailable");return "kk";},setItem:save});
+  const {ensureLangResolved,useLang}=await import("./i18n");
+  const provisional=ensureLangResolved();
+  const hook=renderHook(()=>useLang());
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+  try{
+    blocked=false;
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    expect(hook.result.current[0]).toBe(provisional);
+    visibility.mockReturnValue("visible");
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    expect(hook.result.current[0]).toBe("kk");
+    expect(save).not.toHaveBeenCalled();
+  }finally{visibility.mockRestore();hook.unmount();}
+});

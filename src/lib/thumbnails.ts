@@ -10,6 +10,7 @@
 // never exhausts memory — old blob URLs are revoked as they fall out.
 
 import type { ScannedItem } from "./device-scan";
+import { mediaUriForSharing } from "./media-share-uri";
 
 const MAX_EDGE = 256;
 const MAX_ENTRIES = 400;
@@ -241,6 +242,29 @@ async function renderVideoPoster(file: File): Promise<Blob> {
   return renderVideoPosterFromUrl(url, true);
 }
 
+/** Request a small provider-generated JPEG, never full original bytes.
+ * Android 7-9 and unavailable provider thumbnails retain the existing URL path. */
+async function readNativeImageThumbnail(uri: string): Promise<Blob | null> {
+  const { SecureVault, isNative } = await import("./native-vault");
+  if (!isNative()) return null;
+  const result = await SecureVault.getImageThumbnail({ uri });
+  if (result?.supported === false) return null;
+  const encoded = result?.base64;
+  if (result?.supported !== true || typeof encoded !== "string" ||
+      encoded.length === 0 || encoded.length > 350_000 ||
+      encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))
+    throw new Error("Invalid native thumbnail");
+  const decoded = atob(encoded);
+  if (decoded.length < 4 || decoded.length > 262144 ||
+      decoded.charCodeAt(0) !== 255 || decoded.charCodeAt(1) !== 216 ||
+      decoded.charCodeAt(decoded.length - 2) !== 255 ||
+      decoded.charCodeAt(decoded.length - 1) !== 217)
+    throw new Error("Invalid native thumbnail JPEG");
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+  return new Blob([bytes], { type: "image/jpeg" });
+}
+
 /** Get (or generate) a downscaled thumbnail URL for a scanned item. */
 export function getThumb(item: ScannedItem): Promise<string> {
   // A WebView directory picker may return a NEW blob URL for an unchanged
@@ -284,6 +308,15 @@ export function getThumb(item: ScannedItem): Promise<string> {
         if (!current()) throw new Error("Thumbnail no longer current");
         return work();
       });
+      const nativeImageUri = item.kind === "image" && item.nativeUri
+        ? mediaUriForSharing(item.nativeUri, "image") : null;
+      if (nativeImageUri) {
+        const blob = await withImageDecoder(() => {
+          if (!current()) throw new Error("Thumbnail no longer current");
+          return readNativeImageThumbnail(nativeImageUri);
+        });
+        if (blob) return publish(URL.createObjectURL(blob), true);
+      }
       const file = item.file;
       if (!file) {
         if (item.kind === "video") {

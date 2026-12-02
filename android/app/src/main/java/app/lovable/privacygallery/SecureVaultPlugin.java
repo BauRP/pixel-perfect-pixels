@@ -306,6 +306,64 @@ public class SecureVaultPlugin extends Plugin {
         }, "nova-media-scan").start();
     }
 
+    /** A small platform thumbnail avoids allocating original photo bitmaps in
+     * the WebView. Only an exact public image URI may be requested. */
+    @PluginMethod
+    public void getImageThumbnail(PluginCall call) {
+        final String raw = call.getString("uri");
+        final Uri uri = raw == null ? null : Uri.parse(raw);
+        if (uri == null || !MediaSharePolicy.isPublicMediaUri(uri)
+                || !"images".equals(uri.getPathSegments().get(1))) {
+            call.reject("Invalid public image thumbnail URI");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            JSObject result = new JSObject();
+            result.put("supported", false);
+            call.resolve(result);
+            return;
+        }
+        new Thread(() -> {
+            Bitmap bitmap = null;
+            Bitmap scaled = null;
+            android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
+            android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+            Runnable timeout = cancellation::cancel;
+            handler.postDelayed(timeout, 8000);
+            try {
+                String before = mediaPermissionState();
+                if (!"granted".equals(before) && !"partial".equals(before))
+                    throw new SecurityException("Media access unavailable");
+                bitmap = getContext().getContentResolver().loadThumbnail(
+                        uri, new android.util.Size(256, 256), cancellation);
+                if (bitmap == null || cancellation.isCanceled())
+                    throw new IOException("Thumbnail unavailable");
+                int longest = Math.max(bitmap.getWidth(), bitmap.getHeight());
+                if (longest > 256) {
+                    double factor = 256.0 / longest;
+                    scaled = Bitmap.createScaledBitmap(bitmap,
+                            Math.max(1, (int)Math.round(bitmap.getWidth() * factor)),
+                            Math.max(1, (int)Math.round(bitmap.getHeight() * factor)), true);
+                } else scaled = bitmap;
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
+                        || bytes.size() <= 0 || bytes.size() > 262144
+                        || cancellation.isCanceled() || !before.equals(mediaPermissionState()))
+                    throw new IOException("Thumbnail unavailable");
+                JSObject result = new JSObject();
+                result.put("supported", true);
+                result.put("base64", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Media thumbnail temporarily unavailable");
+            } finally {
+                handler.removeCallbacks(timeout);
+                if (scaled != null && scaled != bitmap) scaled.recycle();
+                if (bitmap != null) bitmap.recycle();
+            }
+        }, "nova-image-thumbnail").start();
+    }
+
     // ── private directory enforcement ────────────────────────────────────
     private File ensureVaultDir() {
         File dir = new File(getContext().getFilesDir(), VAULT_DIR);
