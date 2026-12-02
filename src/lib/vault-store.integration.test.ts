@@ -100,3 +100,69 @@ it("rejects tampered ciphertext after a verified import without discarding its i
   disk.blobs.set(entry.blobPath,cipher);
   expect((await vault.decryptFile(entry)).size).toBe(original.length);
 },15000);
+
+it("repairs corrupt UI PIN metadata only with the real AES PIN and preserves ciphertext",async()=>{
+  let {vault}=await import("./vault-store");
+  let {safePin}=await import("./pin-store");
+  let {establishSafePin,unlockSafeWithPin}=await import("./safe-pin-auth");
+  expect(await establishSafePin("1234")).toBe(true);
+  const folder=vault.createFolder("Private");
+  await vault.addFiles(folder,[source]);
+  const index=localStorage.getItem(KEY)!;
+  const entry=JSON.parse(index).folders[0].files[0];
+  const ciphertext=disk.blobs.get(entry.blobPath);
+  safePin.lock();
+  localStorage.setItem("vault.safe.pin.v1",JSON.stringify({salt:42,hash:"bad"}));
+  vi.resetModules();
+  ({vault}=await import("./vault-store"));
+  ({safePin}=await import("./pin-store"));
+  ({unlockSafeWithPin}=await import("./safe-pin-auth"));
+  expect(safePin.hasPin()).toBe(true);
+  expect(await unlockSafeWithPin("0000")).toBe(false);
+  expect(safePin.isUnlocked()).toBe(false);
+  expect(await unlockSafeWithPin("1234")).toBe(true);
+  expect(safePin.isUnlocked()).toBe(true);
+  expect(localStorage.getItem(KEY)).toBe(index);
+  expect(disk.blobs.get(entry.blobPath)).toBe(ciphertext);
+  expect((await vault.decryptFile(entry)).size).toBe(original.length);
+},20000);
+
+it("recovers the correct authentication path after a transient initial Safe index read failure",async()=>{
+  let {vault}=await import("./vault-store");
+  let {safePin}=await import("./pin-store");
+  const {establishSafePin}=await import("./safe-pin-auth");
+  expect(await establishSafePin("1234")).toBe(true);
+  const folder=vault.createFolder("Private");
+  await vault.addFiles(folder,[source]);
+  const index=localStorage.getItem(KEY)!;
+  safePin.lock();
+  vi.resetModules();
+  const originalGet=Storage.prototype.getItem;
+  let blocked=true;
+  const get=vi.spyOn(Storage.prototype,"getItem").mockImplementation(function(this:Storage,key:string){
+    if(blocked&&key===KEY)throw new Error("storage unavailable");
+    return originalGet.call(this,key);
+  });
+  try{
+    ({vault}=await import("./vault-store"));
+    ({safePin}=await import("./pin-store"));
+    const {unlockSafeWithPin}=await import("./safe-pin-auth");
+    await expect(unlockSafeWithPin("1234")).rejects.toThrow("Safe metadata could not be read");
+    blocked=false;
+    expect(await unlockSafeWithPin("1234")).toBe(true);
+    expect(safePin.isUnlocked()).toBe(true);
+    expect(localStorage.getItem(KEY)).toBe(index);
+    expect((await vault.decryptFile(JSON.parse(index).folders[0].files[0])).size).toBe(original.length);
+  }finally{get.mockRestore();}
+},20000);
+
+it("does not treat a damaged legacy PIN record as permission to create a fresh encryption key",async()=>{
+  localStorage.setItem("vault.safe.pin.v1","broken");
+  const {safePin}=await import("./pin-store");
+  const {establishSafePin,changeSafePin}=await import("./safe-pin-auth");
+  expect(safePin.hasPin()).toBe(true);
+  expect(await establishSafePin("1234")).toBe(false);
+  expect(await changeSafePin("1234","5678")).toBe(false);
+  expect(localStorage.getItem(KEY)).toBeNull();
+  expect(localStorage.getItem("vault.safe.pin.v1")).toBe("broken");
+});

@@ -1,7 +1,7 @@
 import { safePin } from "./pin-store";
 import { vault } from "./vault-store";
 
-type UiPin = Pick<typeof safePin, "verify" | "setPin" | "lock" | "captureAuthGeneration" | "isAuthGenerationCurrent">;
+type UiPin = Pick<typeof safePin, "hasPin" | "verify" | "setPin" | "lock" | "captureAuthGeneration" | "isAuthGenerationCurrent">;
 type EncryptedSafe = Pick<typeof vault,
   "hasPassword" | "verifyPassword" | "setInitialPassword" | "isUnlocked" | "lock">;
 
@@ -23,6 +23,13 @@ export async function establishSafePin(
       return false;
     }
   } else {
+    // A legacy PIN-only record (or an unreadable PIN record) is not a blank
+    // installation. Never overwrite it through the first-time setup route.
+    if (ui.hasPin()) {
+      const accepted = await ui.verify(pin);
+      if (!ui.isAuthGenerationCurrent(generation)) return false;
+      if (!accepted) { ui.lock(); return false; }
+    }
     await secured.setInitialPassword(pin);
   }
   if (!ui.isAuthGenerationCurrent(generation) || !secured.isUnlocked()) return false;

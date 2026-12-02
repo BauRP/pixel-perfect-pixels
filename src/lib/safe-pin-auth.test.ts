@@ -172,3 +172,11 @@ describe("cancelled PIN authorization", () => {
     expect(ui.setPin).not.toHaveBeenCalled();
   });
 });
+
+it("does not replace an existing legacy PIN from the setup entry point",async()=>{
+  const {ui,secured}=controls({hasCrypto:false});
+  expect(await establishSafePin("0000",ui,secured)).toBe(false);
+  expect(secured.setInitialPassword).not.toHaveBeenCalled();
+  expect(ui.setPin).not.toHaveBeenCalled();
+  expect(await establishSafePin("1234",ui,secured)).toBe(true);
+});

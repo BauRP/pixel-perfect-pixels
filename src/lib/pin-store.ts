@@ -15,12 +15,21 @@ let listeners: (() => void)[] = [];
 let pinGeneration = 0;
 const emit = () => notifyStoreListeners(listeners);
 
-function read(): Stored | null {
+// Missing, unreadable and damaged records have different security meaning.
+// Only a genuinely absent record may represent first-time PIN setup.
+const UNAVAILABLE = Symbol("PIN record unavailable");
+function read(): Stored | null | typeof UNAVAILABLE {
   if (typeof window === "undefined") return null;
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Stored) : null;
-  } catch { return null; }
+    if (raw === null) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return UNAVAILABLE;
+    const value = parsed as Partial<Stored>;
+    if (typeof value.salt !== "string" || !/^[a-f0-9]{32}$/.test(value.salt) ||
+        typeof value.hash !== "string" || !/^[a-f0-9]{64}$/.test(value.hash)) return UNAVAILABLE;
+    return {salt:value.salt,hash:value.hash};
+  } catch { return UNAVAILABLE; }
 }
 
 async function hash(pin: string, salt: string): Promise<string> {
@@ -41,6 +50,7 @@ export const safePin = {
   captureAuthGeneration(): number { return pinGeneration; },
   isAuthGenerationCurrent(token: number): boolean { return token === pinGeneration; },
   async setPin(pin: string): Promise<void> {
+    if (!/^\d{4}$/.test(pin)) throw new Error("Invalid PIN");
     const generation = pinGeneration;
     const salt = randSalt();
     const h = await hash(pin, salt);
@@ -53,13 +63,14 @@ export const safePin = {
   async verify(pin: string): Promise<boolean> {
     const generation = pinGeneration;
     const s = read();
-    if (!s) return false;
+    if (!s || s === UNAVAILABLE || !/^\d{4}$/.test(pin)) return false;
     const h = await hash(pin, s.salt);
     // A slow hash must never re-enable a session after lock/reset, or
     // after the PIN changes in another window.
     const current = read();
-    const ok = generation === pinGeneration && current?.salt === s.salt &&
-      current?.hash === s.hash && h === s.hash;
+    const ok = generation === pinGeneration && current !== null &&
+      current !== UNAVAILABLE && current.salt === s.salt &&
+      current.hash === s.hash && h === s.hash;
     if (ok) sessionStorage.setItem(SESSION_KEY, "1");
     return ok;
   },

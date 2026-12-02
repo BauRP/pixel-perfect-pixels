@@ -471,7 +471,13 @@ export const vault = {
   },
 
   // ── password / lock ────────────────────────────────────────
-  hasPassword: (): boolean => { hydrate(); return state.crypto !== null; },
+  hasPassword: (): boolean => {
+    // Explicit authentication must resolve a recoverable initial storage
+    // failure BEFORE choosing the setup versus existing-key path.
+    hydrate(true);
+    if (hydrationError) throw hydrationError;
+    return state.crypto !== null;
+  },
   /** Initial password setup — creates the vault crypto material. */
   setInitialPassword: async (password: string): Promise<void> => {
     hydrate(true);
@@ -495,7 +501,7 @@ export const vault = {
   },
   /** Change password — re-wraps the file key without re-encrypting files. */
   changePassword: async (oldPassword: string, newPassword: string): Promise<boolean> => {
-    hydrate();
+    hydrate(true);
     if (hydrationError) throw hydrationError;
     const originalCrypto = state.crypto;
     const epoch = keyEpoch;
