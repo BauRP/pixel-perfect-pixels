@@ -65,6 +65,15 @@ public class MediaSharePolicyTest {
         }) assertEquals(source, -1L, SecureVaultPlugin.legacyImageThumbnailId(Uri.parse(source)));
     }
 
+    @Test public void legacyVideoThumbnailAdmissionRejectsImageAndDifferentVolumeIds() {
+        assertEquals(27L, SecureVaultPlugin.legacyMediaThumbnailId(
+                Uri.parse("content://media/external/video/media/27"), true));
+        assertEquals(-1L, SecureVaultPlugin.legacyMediaThumbnailId(
+                Uri.parse("content://media/external/images/media/27"), true));
+        assertEquals(-1L, SecureVaultPlugin.legacyMediaThumbnailId(
+                Uri.parse("content://media/external_primary/video/media/27"), true));
+    }
+
     @Test public void choosesSpecificAndroidMimeForHomogeneousAlbums() {
         assertEquals("image/*", MediaSharePolicy.chooserMime("image/*"));
         assertEquals("video/*", MediaSharePolicy.chooserMime("video/*"));

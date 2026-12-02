@@ -245,7 +245,7 @@ async function renderVideoPoster(file: File): Promise<Blob> {
 /** Request a small provider-generated JPEG, never full original bytes.
  * Unavailable thumbnails retain the existing URL path. Bound the JS wait
  * independently of old Android providers which may ignore cancellation. */
-async function readNativeImageThumbnail(uri: string): Promise<Blob | null> {
+async function readNativeMediaThumbnail(uri: string, kind: "image" | "video"): Promise<Blob | null> {
   const { SecureVault, isNative } = await import("./native-vault");
   if (!isNative()) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -254,7 +254,10 @@ async function readNativeImageThumbnail(uri: string): Promise<Blob | null> {
   });
   let result: Awaited<ReturnType<typeof SecureVault.getImageThumbnail>>;
   try {
-    result = await Promise.race([SecureVault.getImageThumbnail({ uri }), timeout]);
+    const request = kind === "video"
+      ? SecureVault.getVideoThumbnail({ uri })
+      : SecureVault.getImageThumbnail({ uri });
+    result = await Promise.race([request, timeout]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
@@ -279,7 +282,7 @@ async function readNativeImageThumbnail(uri: string): Promise<Blob | null> {
 export function getThumb(item: ScannedItem): Promise<string> {
   // A WebView directory picker may return a NEW blob URL for an unchanged
   // (path,size,mtime) file. Never reuse a thumbnail tied to the old URL.
-  const sourceKey = `${item.kind}:${item.url}:${item.size}:${item.mtime}`;
+  const sourceKey = JSON.stringify([item.kind, item.url, item.nativeUri, item.size, item.mtime]);
   const hit = cache.get(item.id);
   if (hit?.sourceKey === sourceKey &&
       (hit.retryAfter === undefined || Date.now() < hit.retryAfter)) {
@@ -318,14 +321,23 @@ export function getThumb(item: ScannedItem): Promise<string> {
         if (!current()) throw new Error("Thumbnail no longer current");
         return work();
       });
-      const nativeImageUri = item.kind === "image" && item.nativeUri
-        ? mediaUriForSharing(item.nativeUri, "image") : null;
-      if (nativeImageUri) {
-        const blob = await withImageDecoder(() => {
-          if (!current()) throw new Error("Thumbnail no longer current");
-          return readNativeImageThumbnail(nativeImageUri);
-        });
+      const nativeUri = item.nativeUri
+        ? mediaUriForSharing(item.nativeUri, item.kind) : null;
+      if (nativeUri) {
+        const decode = item.kind === "video" ? withVideoDecoder : withImageDecoder;
+        let blob: Blob | null = null;
+        try {
+          blob = await decode(() => {
+            if (!current()) throw new Error("Thumbnail no longer current");
+            return readNativeMediaThumbnail(nativeUri, item.kind);
+          });
+        } catch (error) {
+          // Preserve image cooldown and the previous browser video-poster
+          // fallback, including older native builds without this method.
+          if (item.kind === "image") throw error;
+        }
         if (blob) return publish(URL.createObjectURL(blob), true);
+        if (!current()) return item.url;
       }
       const file = item.file;
       if (!file) {

@@ -107,7 +107,12 @@ function adLog(level: "info" | "warn" | "error", message: string) {
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);
   else console.info(line);
-  if (isNativeAdSupported()) void NativeAds.log({ level, message }).catch(() => {});
+  if (isNativeAdSupported()) {
+    // Diagnostic output is optional: a synchronous bridge failure must
+    // never interrupt consent state transitions or subscriber notification.
+    try { void NativeAds.log({ level, message }).catch(() => {}); }
+    catch { /* logcat bridge unavailable */ }
+  }
 }
 function setState(next: AdState, detail = "") {
   if (next === state && detail === lastDetail) return;

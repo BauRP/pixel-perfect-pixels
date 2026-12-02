@@ -312,9 +312,13 @@ public class SecureVaultPlugin extends Plugin {
             new java.util.concurrent.Semaphore(2);
 
     static long legacyImageThumbnailId(Uri uri) {
+        return legacyMediaThumbnailId(uri, false);
+    }
+
+    static long legacyMediaThumbnailId(Uri uri, boolean video) {
         if (!MediaSharePolicy.isPublicMediaUri(uri)
                 || !"external".equals(uri.getPathSegments().get(0))
-                || !"images".equals(uri.getPathSegments().get(1))) return -1;
+                || !(video ? "video" : "images").equals(uri.getPathSegments().get(1))) return -1;
         try { return ContentUris.parseId(uri); }
         catch (NumberFormatException invalid) { return -1; }
     }
@@ -323,15 +327,24 @@ public class SecureVaultPlugin extends Plugin {
      * the WebView. Only an exact public image URI may be requested. */
     @PluginMethod
     public void getImageThumbnail(PluginCall call) {
+        getPublicMediaThumbnail(call, false);
+    }
+
+    @PluginMethod
+    public void getVideoThumbnail(PluginCall call) {
+        getPublicMediaThumbnail(call, true);
+    }
+
+    private void getPublicMediaThumbnail(PluginCall call, boolean video) {
         final String raw = call.getString("uri");
         final Uri uri = raw == null ? null : Uri.parse(raw);
         if (uri == null || !MediaSharePolicy.isPublicMediaUri(uri)
-                || !"images".equals(uri.getPathSegments().get(1))) {
-            call.reject("Invalid public image thumbnail URI");
+                || !(video ? "video" : "images").equals(uri.getPathSegments().get(1))) {
+            call.reject("Invalid public media thumbnail URI");
             return;
         }
         final boolean modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
-        final long legacyId = modern ? -1 : legacyImageThumbnailId(uri);
+        final long legacyId = modern ? -1 : legacyMediaThumbnailId(uri, video);
         // Pre-Q thumbnail APIs accept only an external image ID, not a
         // volume-qualified URI. Never map a different volume to this ID.
         if (!modern && legacyId <= 0) {
@@ -369,8 +382,11 @@ public class SecureVaultPlugin extends Plugin {
                             throw new IOException("Image unavailable");
                     }
                     if (cancellation.isCanceled()) throw new IOException("Thumbnail unavailable");
-                    bitmap = MediaStore.Images.Thumbnails.getThumbnail(
-                            resolver, legacyId, MediaStore.Images.Thumbnails.MINI_KIND, null);
+                    bitmap = video
+                            ? MediaStore.Video.Thumbnails.getThumbnail(resolver, legacyId,
+                                MediaStore.Video.Thumbnails.MINI_KIND, null)
+                            : MediaStore.Images.Thumbnails.getThumbnail(resolver, legacyId,
+                                MediaStore.Images.Thumbnails.MINI_KIND, null);
                 }
                 if (bitmap == null || cancellation.isCanceled())
                     throw new IOException("Thumbnail unavailable");
@@ -400,7 +416,7 @@ public class SecureVaultPlugin extends Plugin {
             }
         };
         try {
-            new Thread(worker, "nova-image-thumbnail").start();
+            new Thread(worker, "nova-media-thumbnail").start();
         } catch (RuntimeException error) {
             IMAGE_THUMBNAIL_PERMITS.release();
             call.reject("Thumbnail worker unavailable");

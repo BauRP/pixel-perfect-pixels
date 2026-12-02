@@ -4,7 +4,7 @@ const mock = vi.hoisted(() => ({
   events: new Map<string, (value: any) => void>(),
   getConsentStatus: vi.fn(), loadAd: vi.fn(), getNetworkState: vi.fn(), getAdStatus: vi.fn(),
   addListener: vi.fn(), appListener: vi.fn(), getBuildInfo: vi.fn(),
-  privacyStatus: vi.fn(), privacyForm: vi.fn(), hide: vi.fn(), bounds: vi.fn(),
+  privacyStatus: vi.fn(), privacyForm: vi.fn(), hide: vi.fn(), bounds: vi.fn(), log: vi.fn(),
 }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {isNativePlatform: () => true, isPluginAvailable: () => true},
@@ -12,7 +12,7 @@ vi.mock("@capacitor/core", () => ({
     getBuildInfo: mock.getBuildInfo,
     getConsentStatus: mock.getConsentStatus, getNetworkState: mock.getNetworkState,
     getAdStatus: mock.getAdStatus,
-    addListener: mock.addListener, loadAd: mock.loadAd, log: async () => {},
+    addListener: mock.addListener, loadAd: mock.loadAd, log: mock.log,
     destroy: async () => {}, hide: mock.hide, setBounds: mock.bounds,
     getPrivacyOptionsStatus: mock.privacyStatus, showPrivacyOptionsForm: mock.privacyForm,
   }),
@@ -21,6 +21,7 @@ vi.mock("@capacitor/app", () => ({App: {addListener: mock.appListener}}));
 beforeEach(() => {
   vi.resetModules(); vi.resetAllMocks(); mock.events.clear();
   mock.getBuildInfo.mockResolvedValue({testAds:true});
+  mock.log.mockResolvedValue(undefined);
   document.documentElement.dataset.novaBootPhase = "gallery-layout-ready";
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   mock.getNetworkState.mockResolvedValue({status:"online"});
@@ -1072,4 +1073,21 @@ it("ignores callbacks from a rejected lifecycle subscription after recovering th
     mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
     await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
   }finally{stop();}
+});
+
+
+it("keeps consent and ad loading functional even if the optional native logging bridge throws",async()=>{
+  mock.log.mockImplementation(()=>{throw Error("logcat unavailable");});
+  const {activateNativeAdSlot,getNativeAdState,subscribeNativeAd}=await import("./native-ads");
+  const listener=vi.fn(), unsubscribe=subscribeNativeAd(listener);
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    mock.events.get("adLoaded")!({});
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(listener).toHaveBeenCalled();
+  }finally{stop();unsubscribe();}
 });
