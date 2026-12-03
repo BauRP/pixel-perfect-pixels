@@ -78,6 +78,28 @@ public class PublicMediaStreamsTest {
         } finally { removeTestDir(dir); }
     }
 
+    @Test public void longUnicodeMediaNamesRestoreAndRetainExtensionOnCollision() throws Exception {
+        File dir = newTestDir("nova-media-unicode");
+        try {
+            StringBuilder name = new StringBuilder();
+            for (int i = 0; i < 100; i++) name.append("照片📷");
+            name.append(".jpg");
+            File first;
+            File second;
+            try (InputStream media = PublicMediaStreams.fromBase64("bmV3")) {
+                first = PublicMediaStreams.writeLegacy(dir, name.toString(), media, 3);
+            }
+            try (InputStream media = PublicMediaStreams.fromBase64("b2xk")) {
+                second = PublicMediaStreams.writeLegacy(dir, name.toString(), media, 3);
+            }
+            assertTrue(first.getName().endsWith(".jpg"));
+            assertEquals("1_" + first.getName(), second.getName());
+            assertTrue(second.getName().getBytes(StandardCharsets.UTF_8).length <= 255);
+            assertEquals("new", new String(load(first), StandardCharsets.UTF_8));
+            assertEquals("old", new String(load(second), StandardCharsets.UTF_8));
+        } finally { removeTestDir(dir); }
+    }
+
     @Test public void restoreRejectsShortAndLongPayloadBeforePublication() throws Exception {
         File dir = newTestDir("nova-media-length");
         try {

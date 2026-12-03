@@ -67,6 +67,24 @@ class AndroidApkPairTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             verify_manifest(self.directory, 36, ENV)
 
+    def test_real_build_tools_37_min_sdk_spelling(self):
+        # Captured fields from API37 run 266's android37-apk-badging.txt.
+        badging = ("package: name='app.lovable.privacygallery' compileSdkVersion='37'\n"
+                   "minSdkVersion:'24'\ntargetSdkVersion:'37'\napplication-debuggable\n")
+        cert = "Signer #1 certificate SHA-256 digest: " + "b" * 64 + "\n"
+        with patch("android_apk_pair.subprocess.check_output",
+                   side_effect=[badging, cert, cert]):
+            self.assertEqual(inspect_pair(self.directory, 37, Path("/tools")), "b" * 64)
+        for invalid in (badging.replace("minSdkVersion:'24'", "minSdkVersion:'25'"),
+                        badging.replace("minSdkVersion:'24'\n", ""),
+                        badging + "sdkVersion:'24'\n",
+                        badging + "targetSdkVersion:'36'\n",
+                        badging.replace("targetSdkVersion:'37'", "targetSdkVersion:'36'")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                with patch("android_apk_pair.subprocess.check_output", return_value=invalid) as command:
+                    inspect_pair(self.directory, 37, Path("/tools"))
+                self.assertEqual(command.call_count, 1)
+
     def test_producer_checks_actual_sdk_and_matching_signatures(self):
         badging = "sdkVersion:'24'\ntargetSdkVersion:'36'\n"
         cert = "Signer #1 certificate SHA-256 digest: " + "b" * 64 + "\n"

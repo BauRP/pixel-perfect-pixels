@@ -46,6 +46,10 @@ Nova Gallery is a **local-first, offline, privacy gallery** for Android. There i
 
 Реализован первый безопасный этап оптимизации. Ручные SDK36 full matrix и API37 compile/runtime используют независимую concurrency group по run_id; обычные push не вытесняют их. Три workflow игнорируют только документационные изменения PROGRESS/AGENTS2/ARCHITECTURE. Producer debug APK pair проверяет packaged min/target SDK и реальные совпадающие signing certificate SHA-256 через aapt2/apksigner, пишет provenance.json (repository, commit, run, variant, SDK, exact hashes). Consumer проверяет этот контракт и обе APK до установки; API37 сохраняет отдельный временный build. Пять regression tests проверяют wrong SHA/run/SDK/repository, повреждение/подмену, malformed manifest и проверку сертификата/SDK. Это same-run контракт, не межworkflow передача и не доказательство runtime. Старый набор обязательных проверок сохраняется, объединение SDK36 builds — только после подтверждения нового контракта. Код приложения и подписанный release pipeline не меняются.
 
+### API37 badging and public filename compatibility (2026-12-03)
+
+Build-tools 37 emits minSdkVersion rather than sdkVersion (actual artifact from API37 №266). The APK pair producer accepts either exact label, with exactly one min=24 and target=expected, rejecting missing, duplicate or inconsistent metadata. Signing checks and exact pair hashes remain mandatory. Public media filename admission preserves ordinary names; long names are shortened at Unicode code point boundaries to at most 200 UTF-16 units and 240 UTF-8 bytes, preserving a short alphanumeric extension and reserving collision prefix space for legacy writes. Legacy writer's unique reservation, verified length/digest and atomic publication remain unchanged. This fixes a filesystem name-length failure for long non-ASCII filenames, not a data format migration. Regression coverage includes real badging field names and legacy Unicode collision roundtrip; new CI required.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

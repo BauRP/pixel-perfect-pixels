@@ -68,9 +68,12 @@ def inspect_pair(directory, sdk, tools):
     badging = subprocess.check_output(
         [str(tools / "aapt2"), "dump", "badging", str(app)], text=True,
     )
-    if "sdkVersion:'24'" not in badging.splitlines() or (
-            "targetSdkVersion:'%d'" % sdk) not in badging.splitlines():
-        raise ValueError("Packaged SDK mismatch")
+    # Build-tools 37 changed sdkVersion to minSdkVersion. Accept either
+    # exact spelling, but reject missing, duplicate or contradictory values.
+    minimums = re.findall(r"(?m)^(?:minSdkVersion|sdkVersion):'([^'\r\n]+)'$", badging)
+    targets = re.findall(r"(?m)^targetSdkVersion:'([^'\r\n]+)'$", badging)
+    if minimums != ["24"] or targets != [str(sdk)]:
+        raise ValueError("Packaged SDK mismatch: min=%r target=%r" % (minimums, targets))
     app_cert = signing_certificate(app, tools)
     test_cert = signing_certificate(directory / APK_NAMES[1], tools)
     if app_cert != test_cert:

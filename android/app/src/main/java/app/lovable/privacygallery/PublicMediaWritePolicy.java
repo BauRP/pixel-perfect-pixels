@@ -20,7 +20,34 @@ final class PublicMediaWritePolicy {
         while (cleaned.startsWith(".._")) cleaned = cleaned.substring(3);
         if (cleaned.length() == 0 || ".".equals(cleaned) || "..".equals(cleaned))
             return "restored_media";
-        return cleaned.length() <= 200 ? cleaned : cleaned.substring(0, 200);
+        // External filesystems generally cap a single name at 255 UTF-8
+        // bytes, not Java UTF-16 units. Reserve space for "9999_" collision
+        // prefixes, keep ordinary media names, and retain a real extension.
+        if (cleaned.length() <= 200 && utf8Length(cleaned) <= 240) return cleaned;
+        int dot = cleaned.lastIndexOf('.');
+        String extension = dot > 0 && cleaned.substring(dot).matches("\\.[A-Za-z0-9]{1,16}")
+                ? cleaned.substring(dot) : "";
+        String stem = extension.isEmpty() ? cleaned : cleaned.substring(0, dot);
+        int maxChars = 200 - extension.length();
+        int maxBytes = 240 - utf8Length(extension);
+        StringBuilder shortened = new StringBuilder();
+        int bytes = 0;
+        for (int i = 0; i < stem.length();) {
+            int cp = stem.codePointAt(i);
+            int units = Character.charCount(cp);
+            int width = cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+            if (shortened.length() + units > maxChars || bytes + width > maxBytes) break;
+            shortened.appendCodePoint(cp);
+            bytes += width;
+            i += units;
+        }
+        String base = shortened.toString().trim();
+        return (base.isEmpty() || ".".equals(base) || "..".equals(base)
+                ? "restored_media" : base) + extension;
+    }
+
+    private static int utf8Length(String value) {
+        return value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
     }
 
     static boolean isMediaMime(String mime) {

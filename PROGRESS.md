@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №332 SUCCESS: 580/580 Vitest; API37 №265: 71/71 native, blank=0. Android 10–13 P0 открыт. Новый пакет CI/release provenance ожидает проверки.
+> APK №333 SUCCESS; API37 №266 compile SUCCESS, provenance FAIL до runtime (minSdkVersion label). Исправлен parser и пакет длинных Unicode filenames; CI pending. P0 запуска открыт.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -31,23 +31,31 @@
 - 9\. Удаление и восстановление · **91%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **89,5%** · +1%
+- 10\. Реклама и UMP · **89,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
 - 11\. Android 17 · **40%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,23%; предыдущий: 92,14%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,23%; предыдущий: 92,23%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 > **Читать эту сводку первой после графика.** Она заменяет только устаревшие оперативные указания в исторических разделах §0/§10, не удаляет историю. Правила — AGENTS2.md §8.4; технический контракт CI — ARCHITECTURE.md, раздел «Оптимизация процесса сборки и выпуска». Сверять SHA и новые CI до работы, обновлять эту сводку при каждом запросе, не добавлять сюда длинную историю.
 
-- Этап 1, 80/20. Пакет подготовки выпуска и ускорения CI: ручные контрольные матрицы SDK36/API37 получают отдельную concurrency group по run_id, не вытесняются обычными push; ARCHITECTURE.md-only updates больше не инициируют три workflow. Обе пары APK теперь имеют проверенный producer manifest source SHA/repository/run/variant/SDK, SHA-256 двух файлов и совпадающий реальный сертификат подписи; consumers проверяют точное происхождение и хэши до установки. Добавлено 5 Python regression tests. Существующие сборки, все обязательные native jobs и критерии PASS сохранены; межworkflow reuse пока не включён до доказательства эквивалентности. Новые CI ожидаются; приложение, SDK, permissions, криптография и AdMob не менялись.
-- Подтверждён кодовый SHA `fc9c804e3e8acd8349be2ad5625cedad12cca442`: [APK №332](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47061387312) SUCCESS, 81/81 suites, 580/580 Vitest, Java/Gradle PASS; signed RC skipped. [API37 №265](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47061387308) SUCCESS 71/71, blank=0, wrong_foreground=0. Учтён один раз UMP/privacy/placement пакет: +1 п.п. реклама, 92,23% (+0,09 п.п.), 7/11. Новый пакет CI не повышает функциональную готовность.
-- P0: №289 при сверке ещё выполнялась; Google29/30/33 и AOSP29/30 FAIL, API34/36/AOSP33 PASS. API29 blank=6, system baseline painted, repeated evaluateJavascript callback timeout. Ранние route markers встречаются также в успешном API37, не доказывают причину. Не повторять GPU/reload обходы. Контрольная матрица теперь сможет завершиться независимо от новых push. Следующий P0 шаг — адресный сравнительный эксперимент route/layout commit и WebView bridge, не объявлять исправленным.
-- Далее: подтвердить CI provenance, только после подтверждения объединять повторные SDK36 build jobs; закончить deletion/restore, UMP, production SDK37 и подписанный кандидат. Личные устройства вне программного долга. AGENTS2.md/AGENTS.md/main без изменений; ARCHITECTURE.md уточнена; одна автоматическая сборка по push без ручного дублирования.
+- Этап 1, 80/20. Реальный CI blocker: [API37 №266](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47064249018) Gradle BUILD SUCCESSFUL; 5 Python tests PASS, producer rejected packaged SDK before runtime. Из официального артефакта №15698297533 android37-apk-badging.txt подтверждены minSdkVersion:'24', targetSdkVersion:'37' (build-tools 37 changed sdkVersion label). Parser принимает обе точные формы, но требует ровно одно корректное поле min/target, отклоняет дубли, неверное или отсутствующее SDK; regression на реальных полях. Никакие SDK, подписи или критерии не ослаблены.
+- Основной функциональный пакет: восстановление/экспорт длинных Unicode имён. PublicMediaWritePolicy сохраняет обычные имена, ограничивает имя 200 UTF-16 units и 240 UTF-8 bytes с резервом под collision prefix, не разрезает валидную surrogate pair и сохраняет короткое расширение. Добавлены 2 JVM tests и native legacy collision roundtrip (два файла, отдельные данные, сохранение оригинала). Не меняет AES/PIN, permission scope, UI, ad IDs или схемы. Новый пакет ожидает CI, проценты пока не начислять.
+- [APK №333](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47064248945) SUCCESS, signed RC skipped. Последний подтверждённый функциональный SHA fc9c804e3e8acd8349be2ad5625cedad12cca442: APK №332 580/580, API37 №265 71/71, blank=0. №266 runtime skipped, не PASS. CI provenance прежнего пакета не подтверждён end-to-end; объединение SDK36 не включать. Общий индекс 92,23%, 7/11, прирост 0.
+- P0: №289 выполнялась, ранее Google29/30/33/AOSP29/30 FAIL; №290 cancelled, №291 pending. Root cause blank не доказана; без слепых GPU/reload изменений. Следующий шаг — конкретный сравнительный эксперимент route/layout/bridge после доступного CI. Контрольные ручные checkpoints защищены, обычные pending всё ещё могут вытесняться. Дальше подтвердить исправленный provenance и filename package, закончить deletion/restore, UMP, production SDK37 и подписанный кандидат. Личные устройства вне программного долга; AGENTS2.md, AGENTS.md и main не менялись.
+
+> **2026-12-03 — предыдущий кодовый пакет (архив):**
+>
+> - Этап 1, 80/20. Пакет подготовки выпуска и ускорения CI: ручные контрольные матрицы SDK36/API37 получают отдельную concurrency group по run_id, не вытесняются обычными push; ARCHITECTURE.md-only updates больше не инициируют три workflow. Обе пары APK теперь имеют проверенный producer manifest source SHA/repository/run/variant/SDK, SHA-256 двух файлов и совпадающий реальный сертификат подписи; consumers проверяют точное происхождение и хэши до установки. Добавлено 5 Python regression tests. Существующие сборки, все обязательные native jobs и критерии PASS сохранены; межworkflow reuse пока не включён до доказательства эквивалентности. Новые CI ожидаются; приложение, SDK, permissions, криптография и AdMob не менялись.
+> - Подтверждён кодовый SHA `fc9c804e3e8acd8349be2ad5625cedad12cca442`: [APK №332](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47061387312) SUCCESS, 81/81 suites, 580/580 Vitest, Java/Gradle PASS; signed RC skipped. [API37 №265](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47061387308) SUCCESS 71/71, blank=0, wrong_foreground=0. Учтён один раз UMP/privacy/placement пакет: +1 п.п. реклама, 92,23% (+0,09 п.п.), 7/11. Новый пакет CI не повышает функциональную готовность.
+> - P0: №289 при сверке ещё выполнялась; Google29/30/33 и AOSP29/30 FAIL, API34/36/AOSP33 PASS. API29 blank=6, system baseline painted, repeated evaluateJavascript callback timeout. Ранние route markers встречаются также в успешном API37, не доказывают причину. Не повторять GPU/reload обходы. Контрольная матрица теперь сможет завершиться независимо от новых push. Следующий P0 шаг — адресный сравнительный эксперимент route/layout commit и WebView bridge, не объявлять исправленным.
+> - Далее: подтвердить CI provenance, только после подтверждения объединять повторные SDK36 build jobs; закончить deletion/restore, UMP, production SDK37 и подписанный кандидат. Личные устройства вне программного долга. AGENTS2.md/AGENTS.md/main без изменений; ARCHITECTURE.md уточнена; одна автоматическая сборка по push без ручного дублирования.
+> 
 
 > **2026-12-03 — предыдущий кодовый пакет (архив):**
 >
