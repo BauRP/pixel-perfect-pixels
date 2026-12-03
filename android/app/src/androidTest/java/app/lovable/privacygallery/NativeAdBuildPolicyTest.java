@@ -73,6 +73,20 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void eitherConsentFormBlocksCachedAndDebugAdPermission() {
+        for (boolean startup : new boolean[]{false, true}) {
+            for (boolean settings : new boolean[]{false, true}) {
+                boolean blocked = NativeAdsPlugin.consentFormBlocksAds(startup, settings);
+                assertEquals(startup || settings, blocked);
+                assertEquals(!blocked, NativeAdsPlugin.effectiveAdPermissionForSnapshot(
+                        false, false, true, blocked));
+                assertEquals(!blocked, NativeAdsPlugin.effectiveAdPermissionForSnapshot(
+                        true, true, false, blocked));
+            }
+        }
+    }
+
+    @Test
     public void deferredStartupFormRequiresForegroundAndCurrentGeneration() {
         assertTrue(NativeAdsPlugin.maySubmitDeferredStartupForm(true, true, true));
         assertFalse(NativeAdsPlugin.maySubmitDeferredStartupForm(true, false, true));

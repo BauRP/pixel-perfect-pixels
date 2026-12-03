@@ -56,7 +56,8 @@ class NativeAdBuildPolicyTest(unittest.TestCase):
         # refusal can revoke a temporary debug-only fallback.
         self.assertIn('effectiveAdPermissionForSnapshot(BuildConfig.USE_TEST_ADS, debugConsentFallback,', plugin)
         self.assertIn('umpAllowsAds != null && effectiveAdPermission(useTestAds, debugFallback,', plugin)
-        self.assertIn('readUmpPermission(), privacyFormOwner.get() != null)', plugin)
+        self.assertIn('readUmpPermission(), isConsentFormBlockingAds())', plugin)
+        self.assertIn('consentFormBlocksAds(startupFormOwnsConsent, privacyFormOwner.get() != null)', plugin)
         self.assertIn('debugConsentFallback = false;', plugin)
         self.assertIn('return umpAllowsAds || (useTestAds && debugFallback);', plugin)
         self.assertIn('GOOGLE_TEST_NATIVE_UNIT', policy)
@@ -76,9 +77,11 @@ class PackagedReleaseManifestTest(unittest.TestCase):
             <meta-data android:name="com.google.android.gms.ads.flag.NATIVE_AD_DEBUGGER_ENABLED" android:value="false"/>
           </application>
         </manifest>"""
-        verify_manifest(xml, "257")
+        verify_manifest(xml, "257", 36)
         target37 = xml.replace('android:targetSdkVersion="36"', 'android:targetSdkVersion="37"')
-        verify_manifest(target37, "257", 37)
+        verify_manifest(target37, "257")
+        with self.assertRaises(ValueError):
+            verify_manifest(xml, "257")
         with self.assertRaises(ValueError):
             verify_manifest(xml, "257", 37)
         with self.assertRaises(ValueError):
@@ -93,7 +96,7 @@ class PackagedReleaseManifestTest(unittest.TestCase):
             ('com.google.android.gms.permission.AD_ID', 'android.permission.MANAGE_EXTERNAL_STORAGE'),
         ):
             with self.subTest(old=old), self.assertRaises(ValueError):
-                verify_manifest(xml.replace(old, new), "257")
+                verify_manifest(xml.replace(old, new), "257", 36)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ AD_APP_ID = "ca-app-pub-9902253594429663~9587409077"
 AD_DEBUGGER = "com.google.android.gms.ads.flag.NATIVE_AD_DEBUGGER_ENABLED"
 
 
-def verify_manifest(xml: str, expected_version: str, target_sdk: int = 36) -> None:
+def verify_manifest(xml: str, expected_version: str, target_sdk: int = 37) -> None:
     if target_sdk not in (36, 37):
         raise ValueError("Unsupported release SDK contract")
     root = ET.fromstring(xml)
@@ -43,7 +43,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
     parser.add_argument("version")
-    parser.add_argument("--target-sdk", type=int, choices=(36, 37), default=36)
+    parser.add_argument("--target-sdk", type=int, choices=(36, 37), default=37)
     args = parser.parse_args()
     verify_manifest(args.manifest.read_text(encoding="utf-8"), args.version, args.target_sdk)
     print("Verified packaged release APK manifest")

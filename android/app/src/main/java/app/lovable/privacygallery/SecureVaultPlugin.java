@@ -1398,9 +1398,10 @@ public class SecureVaultPlugin extends Plugin {
             // Read the still-pending row back before it becomes public.
             // If storage/provider altered even one byte, keep the encrypted
             // original and discard only this incomplete output.
-            if (digest != null) {
+            byte[] expectedDigest = digest == null ? null : digest.digest();
+            if (expectedDigest != null) {
                 try (InputStream stored = resolver.openInputStream(uri)) {
-                    MediaContentVerification.requireMatch(stored, expectedBytes, digest.digest());
+                    MediaContentVerification.requireMatch(stored, expectedBytes, expectedDigest);
                 }
             }
             ContentValues ready = new ContentValues();
@@ -1421,6 +1422,14 @@ public class SecureVaultPlugin extends Plugin {
                     null, null, null)) {
                 if (!MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(cursor, ContentUris.parseId(uri), relative))
                     throw new IOException("MediaStore publication not confirmed");
+            }
+            // A provider can change the stored bytes while making a row
+            // public. Confirm the actual published copy before allowing
+            // the Safe transaction to discard its encrypted original.
+            if (expectedDigest != null) {
+                try (InputStream published = resolver.openInputStream(uri)) {
+                    MediaContentVerification.requireMatch(published, expectedBytes, expectedDigest);
+                }
             }
             return uri;
         } finally {

@@ -25,6 +25,18 @@ public class MediaContentVerificationTest {
         }
     }
 
+    @Test public void validPendingBytesDoNotProvePublishedBytesAreIntact() throws Exception {
+        byte[] original = {1, 2, 3};
+        byte[] expectedDigest = MediaContentVerification.sha256().digest(original);
+        MediaContentVerification.requireMatch(new ByteArrayInputStream(original), 3, expectedDigest);
+        try {
+            MediaContentVerification.requireMatch(new ByteArrayInputStream(new byte[]{1, 2, 4}),
+                    3, expectedDigest);
+            fail("Changed published content accepted");
+        } catch (IOException expected) { }
+        MediaContentVerification.requireMatch(new ByteArrayInputStream(original), 3, expectedDigest);
+    }
+
     @Test public void rejectsUnavailableOrStalledReadback() throws Exception {
         byte[] digest = MediaContentVerification.sha256().digest(new byte[] {1});
         InputStream stalled = new InputStream() {

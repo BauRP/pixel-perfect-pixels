@@ -103,6 +103,8 @@ public class NativeAdsPlugin extends Plugin {
     // An update success and its form completion are separate phases.
     private boolean startupFormSubmitted;
     private boolean startupFormDeferred;
+    // Volatile: bridge reads can run outside the main-thread UMP flow.
+    private volatile boolean startupFormOwnsConsent;
     private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
     private volatile ConsentInformation consentInfo = null;
     private volatile boolean lastPrivacyRequired;
@@ -296,8 +298,12 @@ public class NativeAdsPlugin extends Plugin {
                             || !mayAcceptConsentUpdateCallback(startupFormSubmitted)) return;
                     // Claim the form before invoking UMP, including when it
                     // calls back synchronously or throws after submission.
+                    startupFormOwnsConsent = true;
                     startupFormSubmitted = true;
                     startupFormDeferred = true;
+                    debugConsentFallback = false;
+                    tearDown();
+                    notifyListeners("consentUpdated", consentStatus(), true);
                     submitDeferredStartupForm(activity, generation);
                 },
                 requestError -> {
@@ -318,7 +324,7 @@ public class NativeAdsPlugin extends Plugin {
                 Boolean allowed = readUmpPermission();
                 if (!canUsePendingDebugFallbackForSnapshot(BuildConfig.USE_TEST_ADS,
                         BuildConfig.DEBUG_CONSENT_FALLBACK_MS, consentResolved, allowed,
-                        privacyFormOwner.get() != null)) return;
+                        isConsentFormBlockingAds())) return;
                 Log.w(TAG, "consent unresolved after " + BuildConfig.DEBUG_CONSENT_FALLBACK_MS
                         + " ms — DEBUG fallback: allowing test ad requests");
                 debugConsentFallback = true;
@@ -367,6 +373,7 @@ public class NativeAdsPlugin extends Plugin {
     private void finishStartupConsent() {
         if (startupConsentFinished) return;
         startupConsentFinished = true;
+        startupFormOwnsConsent = false;
         onConsentResolved();
     }
 
@@ -393,7 +400,7 @@ public class NativeAdsPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("required", privacyOptionsRequired());
         Boolean allowed = readUmpPermission();
-        boolean formOpen = privacyFormOwner.get() != null;
+        boolean formOpen = isConsentFormBlockingAds();
         o.put("canRequestAds", effectiveAdPermissionForSnapshot(BuildConfig.USE_TEST_ADS,
                 debugConsentFallback, allowed, formOpen));
         o.put("resolved", allowed != null && consentResolved && !formOpen);
@@ -453,9 +460,17 @@ public class NativeAdsPlugin extends Plugin {
                 umpAllowsAds, privacyFormOpen);
     }
 
+    static boolean consentFormBlocksAds(boolean startupForm, boolean settingsForm) {
+        return startupForm || settingsForm;
+    }
+
+    private boolean isConsentFormBlockingAds() {
+        return consentFormBlocksAds(startupFormOwnsConsent, privacyFormOwner.get() != null);
+    }
+
     private boolean canRequestAds() {
         return effectiveAdPermissionForSnapshot(BuildConfig.USE_TEST_ADS, debugConsentFallback,
-                readUmpPermission(), privacyFormOwner.get() != null);
+                readUmpPermission(), isConsentFormBlockingAds());
     }
 
     // A failed form is not an affirmative consent decision. Release only
@@ -945,6 +960,7 @@ public class NativeAdsPlugin extends Plugin {
     protected void handleOnDestroy() {
         consentGeneration++;
         startupFormDeferred = false;
+        startupFormOwnsConsent = false;
         privacyFormOwner.set(null);
         sdkGate.retireInitialization();
         sdkGate.clear();
