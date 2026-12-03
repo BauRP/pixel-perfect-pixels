@@ -95,6 +95,11 @@ public class NativeAdsPlugin extends Plugin {
     private boolean consentUpdateSubmitted;
     // A debug timeout is not completion of the real UMP startup form.
     private boolean startupConsentFinished;
+    // A single recovery attempt is allowed only after UMP explicitly
+    // reports an update failure, never after an uncertain/missing callback.
+    private long consentGeneration;
+    private boolean consentUpdateFailed;
+    private boolean consentRecoveryUsed;
     private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
     private volatile ConsentInformation consentInfo = null;
     private volatile boolean lastPrivacyRequired;
@@ -197,12 +202,48 @@ public class NativeAdsPlugin extends Plugin {
      * form when required. MobileAds.initialize() runs only once ads may be
      * requested; a previous session's consent lets ads start immediately.
      */
+    static boolean mayRetryConsentUpdate(boolean failed, boolean used, boolean finished,
+            boolean foreground, boolean privacyFormOpen, boolean online, Boolean umpAllowed) {
+        return failed && !used && finished && foreground && !privacyFormOpen && online
+                && Boolean.FALSE.equals(umpAllowed);
+    }
+
+    private void retryFailedConsentUpdate(boolean online) {
+        if (!mayRetryConsentUpdate(consentUpdateFailed, consentRecoveryUsed,
+                startupConsentFinished, activityForeground, privacyFormOwner.get() != null,
+                online, readUmpPermission())) return;
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        consentRecoveryUsed = true;
+        consentUpdateFailed = false;
+        startupConsentFinished = false;
+        consentResolved = false;
+        debugConsentFallback = false;
+        consentUpdateSubmitted = false;
+        notifyListeners("consentUpdated", consentStatus(), true);
+        try {
+            gatherConsent();
+        } catch (RuntimeException unavailable) {
+            // No second replay even if the retry failed synchronously.
+            Log.w(TAG, "Consent recovery unavailable");
+            startupConsentFinished = !consentUpdateSubmitted;
+            if (!canRequestAds()) tearDown();
+            notifyListeners("consentUpdated", consentStatus(), true);
+        }
+    }
+
+    private boolean ownsStartupConsent(Activity activity, long generation) {
+        return generation == consentGeneration && !startupConsentFinished
+                && activity == getActivity() && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
     private void gatherConsent() {
         final Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             consentFlowStarted.set(false);
             return;
         }
+        final long generation = ++consentGeneration;
         consentInfo = UserMessagingPlatform.getConsentInformation(activity);
         ConsentRequestParameters.Builder pb = new ConsentRequestParameters.Builder();
         // Debug-only geography override (BuildConfig values are empty in release).
@@ -220,11 +261,10 @@ public class NativeAdsPlugin extends Plugin {
         consentUpdateSubmitted = true;
         activity.runOnUiThread(() -> consentInfo.requestConsentInfoUpdate(activity, params,
                 () -> {
-                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()
-                            || startupConsentFinished) return;
+                    if (!ownsStartupConsent(activity, generation)) return;
                     try {
                         UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
-                            if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
+                            if (!ownsStartupConsent(activity, generation)) return;
                             if (formError != null) Log.w(TAG, "consent form unavailable");
                             finishStartupConsent();
                         });
@@ -236,8 +276,9 @@ public class NativeAdsPlugin extends Plugin {
                     }
                 },
                 requestError -> {
-                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
+                    if (!ownsStartupConsent(activity, generation)) return;
                     Log.w(TAG, "Consent info update failed");
+                    consentUpdateFailed = true;
                     finishStartupConsent();
                 }));
         if (canRequestAds()) initSdk();
@@ -247,6 +288,7 @@ public class NativeAdsPlugin extends Plugin {
             mainHandler.postDelayed(() -> {
                 // Fallback is ONLY for unresolved UMP in debug. A completed
                 // refusal must never be overturned by a delayed timer.
+                if (!ownsStartupConsent(activity, generation)) return;
                 Boolean allowed = readUmpPermission();
                 if (!canUsePendingDebugFallbackForSnapshot(BuildConfig.USE_TEST_ADS,
                         BuildConfig.DEBUG_CONSENT_FALLBACK_MS, consentResolved, allowed,
@@ -516,6 +558,7 @@ public class NativeAdsPlugin extends Plugin {
         if (key.equals(lastNetKey)) return;
         lastNetKey = key;
         notifyListeners("networkChanged", o);
+        if ("online".equals(o.getString("status"))) retryFailedConsentUpdate(true);
     }
 
     @PluginMethod
@@ -856,6 +899,10 @@ public class NativeAdsPlugin extends Plugin {
         // status before a cached creative can be placed again. Do not start
         // the initial consent flow just because the gallery resumes.
         if (consentFlowStarted.get()) {
+            if (consentUpdateFailed && !consentRecoveryUsed) {
+                try { retryFailedConsentUpdate("online".equals(readNetwork().getString("status"))); }
+                catch (RuntimeException unavailable) { Log.w(TAG, "Consent recovery network unavailable"); }
+            }
             if (!canRequestAds()) tearDown();
             notifyListeners("consentUpdated", consentStatus(), true);
         }
@@ -866,6 +913,7 @@ public class NativeAdsPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        consentGeneration++;
         privacyFormOwner.set(null);
         sdkGate.retireInitialization();
         sdkGate.clear();

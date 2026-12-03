@@ -73,6 +73,19 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void consentRecoveryRequiresExplicitFailureAndOneVisibleOnlineAttempt() {
+        assertTrue(NativeAdsPlugin.mayRetryConsentUpdate(true, false, true, true, false, true, false));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(false, false, true, true, false, true, false));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(true, true, true, true, false, true, false));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(true, false, false, true, false, true, false));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(true, false, true, false, false, true, false));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(true, false, true, true, true, true, false));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(true, false, true, true, false, false, false));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(true, false, true, true, false, true, true));
+        assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(true, false, true, true, false, true, null));
+    }
+
+    @Test
     public void failedUmpReadCannotArmDeferredDebugFallback() {
         assertFalse(NativeAdsPlugin.canUsePendingDebugFallbackForSnapshot(
                 true, 10_000L, false, null, false));

@@ -77,6 +77,12 @@ class PackagedReleaseManifestTest(unittest.TestCase):
           </application>
         </manifest>"""
         verify_manifest(xml, "257")
+        target37 = xml.replace('android:targetSdkVersion="36"', 'android:targetSdkVersion="37"')
+        verify_manifest(target37, "257", 37)
+        with self.assertRaises(ValueError):
+            verify_manifest(xml, "257", 37)
+        with self.assertRaises(ValueError):
+            verify_manifest(target37, "257", 38)
         for old, new in (
             ('android:debuggable="false"', 'android:debuggable="true"'),
             ('android:value="false"', 'android:value="true"'),

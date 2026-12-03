@@ -13,7 +13,7 @@
 //                               dialog covering the whole batch.
 
 import { registerPlugin, Capacitor } from "@capacitor/core";
-import { isPublishedMediaDestination } from "./public-restore-policy";
+import { isPublishedMediaDestination, originalPublicRelativeDirectory } from "./public-restore-policy";
 import { mediaUriForSharing } from "./media-share-uri";
 import { publicMediaRowKey } from "./native-media-normalize";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
@@ -358,8 +358,13 @@ export async function restoreToPublic(opts: {
     // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
     // A bogus bridge reply must never authorize deleting the encrypted copy.
     const expectedCollection = mime.startsWith("video/") ? "video" : "images";
+    // On Android 7–9 the absolute receipt itself identifies the album.
+    // Match the native directory normalization, not just any public path.
+    const expectedAlbum = opts.relativePath?.trim().replace(/\/+$/, "") ||
+      (expectedCollection === "video" ? "Movies" : "Pictures");
     if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes ||
-        (path.startsWith("content://") && path.split("/")[4] !== expectedCollection))
+        (path.startsWith("content://") ? path.split("/")[4] !== expectedCollection :
+          originalPublicRelativeDirectory(path, mime) !== expectedAlbum))
       throw new Error("Android did not confirm a complete published restored file");
     return path;
   });

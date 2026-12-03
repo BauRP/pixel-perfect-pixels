@@ -31,6 +31,14 @@ describe("complete native Safe restore acknowledgement", () => {
     mock.restore.mockResolvedValueOnce({path:"/storage/emulated/0/Movies/clip.mp4",bytesWritten:3});
     await expect(restoreToPublic({...input,mime:"video/mp4"})).resolves.toBe("/storage/emulated/0/Movies/clip.mp4");
   });
+  it("rejects a legacy public receipt in the wrong album", async () => {
+    const {restoreToPublic} = await import("./native-vault");
+    const request = {...input,relativePath:"DCIM/Camera/"};
+    mock.restore.mockResolvedValueOnce({path:"/storage/emulated/0/Pictures/photo.jpg",bytesWritten:3});
+    await expect(restoreToPublic(request)).rejects.toThrow("complete published");
+    mock.restore.mockResolvedValueOnce({path:"/storage/emulated/0/DCIM/Camera/photo.jpg",bytesWritten:3});
+    await expect(restoreToPublic(request)).resolves.toBe("/storage/emulated/0/DCIM/Camera/photo.jpg");
+  });
   it("rejects invalid sizes before calling the native writer", async () => {
     const {restoreToPublic} = await import("./native-vault");
     for (const expectedBytes of [0,-1,NaN,1.5]) {

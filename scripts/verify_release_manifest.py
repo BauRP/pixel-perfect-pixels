@@ -9,13 +9,15 @@ AD_APP_ID = "ca-app-pub-9902253594429663~9587409077"
 AD_DEBUGGER = "com.google.android.gms.ads.flag.NATIVE_AD_DEBUGGER_ENABLED"
 
 
-def verify_manifest(xml: str, expected_version: str) -> None:
+def verify_manifest(xml: str, expected_version: str, target_sdk: int = 36) -> None:
+    if target_sdk not in (36, 37):
+        raise ValueError("Unsupported release SDK contract")
     root = ET.fromstring(xml)
     app = root.find("application")
     sdk = root.find("uses-sdk")
     if root.get("package") != APP_ID or root.get(ANDROID + "versionCode") != expected_version:
         raise ValueError("Packaged application identity or version mismatch")
-    if sdk is None or sdk.get(ANDROID + "minSdkVersion") != "24" or sdk.get(ANDROID + "targetSdkVersion") != "36":
+    if sdk is None or sdk.get(ANDROID + "minSdkVersion") != "24" or sdk.get(ANDROID + "targetSdkVersion") != str(target_sdk):
         raise ValueError("Unexpected production SDK compatibility")
     if app is None or app.get(ANDROID + "debuggable", "false") != "false":
         raise ValueError("Release APK must be non-debuggable")
@@ -41,6 +43,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
     parser.add_argument("version")
+    parser.add_argument("--target-sdk", type=int, choices=(36, 37), default=36)
     args = parser.parse_args()
-    verify_manifest(args.manifest.read_text(encoding="utf-8"), args.version)
+    verify_manifest(args.manifest.read_text(encoding="utf-8"), args.version, args.target_sdk)
     print("Verified packaged release APK manifest")
