@@ -15,6 +15,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Reject unready source before downloading SDK or accessing signing keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_readiness.py
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:

@@ -102,6 +102,34 @@ describe("native scan snapshot and explicit recovery", () => {
 });
 
 describe("restricted gallery access after external permission changes", () => {
+  it("retires cached selected media and an old query before foreground rescan", async () => {
+    mock.check.mockResolvedValue({state:"partial"});
+    const {deviceScan,materializeFile} = await import("./device-scan");
+    const visibility = vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+    try {
+      await deviceScan.scan();
+      const item = deviceScan.getAlbum("DCIM")!.items[0];
+      mock.read.mockResolvedValueOnce({data:"AQID"});
+      await materializeFile(item);
+      let finish!: (value:{items:typeof row[]})=>void;
+      mock.items.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+      const old = deviceScan.scan();
+      await vi.waitFor(()=>expect(mock.items).toHaveBeenCalledTimes(2));
+      visibility.mockReturnValue("hidden");
+      deviceScan.onVisibilityChanged();
+      expect(item.file).toBeNull();
+      expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+      await expect(materializeFile(item)).rejects.toThrow("Media no longer available");
+      finish({items:[row]});
+      await old;
+      expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+      visibility.mockReturnValue("visible");
+      mock.items.mockResolvedValue({items:[{...row,uri:"content://media/external/file/2",name:"new.jpg"}]});
+      await deviceScan.scan();
+      expect(deviceScan.getAlbum("DCIM")?.items.map(i=>i.name)).toEqual(["new.jpg"]);
+    } finally {visibility.mockRestore();}
+  });
+
   it("does not retain an old selected-photo set after a partial refresh fails", async () => {
     mock.check.mockResolvedValue({state:"partial"});
     const {deviceScan,getLastScanResult} = await import("./device-scan");

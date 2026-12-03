@@ -928,6 +928,23 @@ let rescanTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingAfterScan = false;
 
 export const deviceScan = {
+  /** Android may replace selected photos while the gallery is backgrounded
+   * without changing the coarse partial-grant label. Retire the old rows,
+   * thumbnails and any running reads before the next foreground scan.
+   * The normal visible scan restores the current authorized selection. */
+  onVisibilityChanged() {
+    if (typeof document === "undefined") return;
+    if (document.visibilityState === "visible") {
+      deviceScan.requestRescan();
+      return;
+    }
+    if (!Capacitor.isNativePlatform() || state.mediaPermission !== "partial" ||
+        mediaAccessChanging) return;
+    mediaAccessVersion++;
+    dropRemovedThumbnails([]);
+    for (const item of cachedNativeFiles.keys()) releaseNativeFile(item);
+    set({ albums: [] });
+  },
   /** Explicit permission change, initiated by the user's tap. */
   async changeMediaAccess() {
     if (!Capacitor.isNativePlatform() || mediaAccessChanging) return;

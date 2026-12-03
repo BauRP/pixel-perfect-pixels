@@ -118,16 +118,10 @@ jobs:
           test -x android/gradlew || chmod +x android/gradlew
           test -n "${ANDROID_HOME:-}"
 
-      # Verify REAL debug/release BuildConfig values in separately compiled
-      # Android JVM runtimes, without installing or signing a release APK.
-      # Debug device instrumentation tests remain the on-emulator proof.
-      - name: Run compiled debug and release native-ad variant unit tests
-        working-directory: ./android
-        run: |
-          chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest --stacktrace --no-daemon
-
-      - name: Build Android APK
+      # Both native JVM variants remain mandatory. Run them with the
+      # requested APK in one Gradle invocation instead of reconfiguring
+      # the same Android project and starting another daemon.
+      - name: Run debug/release native unit tests and build Android APK
         working-directory: ./android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -141,10 +135,12 @@ jobs:
             # Production: signed, non-debuggable release -> real ad unit, no validator.
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-            ./gradlew :app:assembleRelease --stacktrace --warning-mode all
+            chmod 600 "$ANDROID_KEYSTORE_PATH"
+            trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+            ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease --stacktrace --no-daemon --warning-mode all
           else
             # No signing key configured: debug build -> Google test ads only.
-            ./gradlew :app:assembleDebug --stacktrace --warning-mode all
+            ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug --stacktrace --no-daemon --warning-mode all
           fi
 
       - name: Save APK as GitHub Artifact

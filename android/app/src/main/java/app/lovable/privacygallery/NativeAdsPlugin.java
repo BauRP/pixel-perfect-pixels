@@ -600,9 +600,13 @@ public class NativeAdsPlugin extends Plugin {
     private void emitNetwork() {
         JSObject o = readNetwork();
         String key = o.getString("status") + "/" + o.getString("transport");
-        if (key.equals(lastNetKey)) return;
-        lastNetKey = key;
-        notifyListeners("networkChanged", o);
+        if (!key.equals(lastNetKey)) {
+            lastNetKey = key;
+            notifyListeners("networkChanged", o);
+        }
+        // The first online callback can precede the UMP failure callback.
+        // Later capabilities events with the same network key must still
+        // reach the existing bounded one-attempt recovery admission.
         if ("online".equals(o.getString("status"))) retryFailedConsentUpdate(true);
     }
 

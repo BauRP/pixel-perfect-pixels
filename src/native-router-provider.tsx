@@ -6,6 +6,7 @@ import { useLayoutEffect } from "react";
 import { getRouter } from "./router";
 import { createNativeRouteRetry } from "./lib/native-route-recovery";
 import { hasNativeRecoverySurface } from "./lib/native-startup-state";
+import { deviceScan } from "./lib/device-scan";
 
 const router = getRouter();
 
@@ -27,11 +28,18 @@ export function NativeRouterProvider() {
       });
     });
     const timer = setTimeout(retry.enable, 4500);
+    // Retire selected-media access from any native screen, including
+    // settings, Safe and the viewer. Visible scans remain route-owned.
+    const retireHiddenSelection = () => {
+      if (document.visibilityState === "hidden") deviceScan.onVisibilityChanged();
+    };
+    document.addEventListener("visibilitychange", retireHiddenSelection);
     document.addEventListener("visibilitychange", retry.check);
     window.addEventListener("pageshow", retry.check);
     return () => {
       clearTimeout(timer);
       retry.stop();
+      document.removeEventListener("visibilitychange", retireHiddenSelection);
       document.removeEventListener("visibilitychange", retry.check);
       window.removeEventListener("pageshow", retry.check);
     };
