@@ -181,8 +181,25 @@ public class NativeAdsPlugin extends Plugin {
             reportAdFailure(-1001, "SDK_INIT_FAILED");
     }
 
-    /** Reports a recoverable SDK failure so JS can retry with normal backoff. */
+    /** A missed UMP event must never turn a privacy block into ad backoff. */
+    static boolean permitsFailureBackoff(JSObject snapshot) {
+        return snapshot != null && Boolean.TRUE.equals(snapshot.opt("canRequestAds"));
+    }
+
+    private boolean retireBlockedAdRequest(JSObject snapshot) {
+        if (permitsFailureBackoff(snapshot)) return false;
+        tearDown();
+        notifyListeners("consentUpdated", snapshot, true);
+        return true;
+    }
+
+    /** Reports a recoverable SDK failure only under current consent. */
     private void reportAdFailure(int code, String reason) {
+        reportAdFailure(code, reason, false);
+    }
+
+    private void reportAdFailure(int code, String reason, boolean noFill) {
+        if (retireBlockedAdRequest(consentStatus())) return;
         loading = false;
         activeLoader = null;
         activeLoaderStartedAt = 0;
@@ -190,7 +207,7 @@ public class NativeAdsPlugin extends Plugin {
         JSObject error = new JSObject();
         error.put("code", code);
         error.put("message", reason);
-        error.put("noFill", false);
+        error.put("noFill", noFill);
         notifyListeners("adFailed", error);
     }
 
@@ -739,11 +756,7 @@ public class NativeAdsPlugin extends Plugin {
                     reportAdFailure(-1002, "ACTIVITY_UNAVAILABLE");
                     return;
                 }
-                if (!canRequestAds()) {
-                    loading = false;
-                    notifyListeners("consentUpdated", consentStatus(), true);
-                    return;
-                }
+                if (retireBlockedAdRequest(consentStatus())) return;
                 try {
                     AdLoader loader = new AdLoader.Builder(current, adId)
                             .forNativeAd(ad -> {
@@ -784,16 +797,9 @@ public class NativeAdsPlugin extends Plugin {
                                 @Override
                                 public void onAdFailedToLoad(LoadAdError error) {
                                     if (!requestEpoch.isCurrent(token)) return;
-                                    loading = false;
-                                    activeLoader = null;
-                                    activeLoaderStartedAt = 0;
-                                    requestEpoch.invalidate();
                                     Log.w(TAG, "native ad failed: " + error.getCode() + " " + error.getMessage());
-                                    JSObject ev = new JSObject();
-                                    ev.put("code", error.getCode());
-                                    ev.put("message", error.getMessage());
-                                    ev.put("noFill", error.getCode() == AdRequest.ERROR_CODE_NO_FILL);
-                                    notifyListeners("adFailed", ev);
+                                    reportAdFailure(error.getCode(), error.getMessage(),
+                                            error.getCode() == AdRequest.ERROR_CODE_NO_FILL);
                                 }
                             })
                             .withNativeAdOptions(new NativeAdOptions.Builder()

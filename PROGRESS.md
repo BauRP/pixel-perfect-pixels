@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №353 SUCCESS; SDK37 №286 SUCCESS, 95/95 runtime tests, blank=0, wrong_foreground=0. Matrix №311: API24/34/36/37 and AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 running at review. Current deletion confirmation and consent snapshot package pending CI.
+> APK №354 SUCCESS; SDK37 №287 SUCCESS on parent 509453d46db204d2d7e034d746c3596a5e5372da. Matrix №312: API24/26/34/36/37 PASS; Google29/30/33 and AOSP29/30/33 FAIL. Current Android10 receipt and consent failure package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -23,13 +23,13 @@
 - 6\. 🟢 **Системная навигация** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 7\. 🟢 **Просмотр и редактор** · **100%** · 🟢 +0,5 п.п. (возврат после PASS №286)
+- 7\. 🟢 **Просмотр и редактор** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 8\. Удаление и восстановление · **99,9%** · 🟢 +0,2 п.п.
+- 8\. Удаление и восстановление · **100%** · 🟢 +0,1 п.п. (реализация; CI pending)
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 9\. Реклама и UMP · **98,8%** · 🟢 +0,4 п.п.
+- 9\. Реклама и UMP · **99,1%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
 - 10\. Стабильность запуска · **94%** · 0
@@ -39,13 +39,37 @@
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 96,32%; предыдущий: 96,22%; прирост +0,10 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 8/11 по реализации, 7/11 зелёных. Общий детальный индекс: 96,35%; предыдущий: 96,32%; прирост +0,04 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
 
-**Текущий учёт реализации:** пакет «Bind post-confirmation deletion to original grants and serialize privacy snapshots». Просмотр и редактор +0,5 п.п. — возврат ранее снятого зелёного статуса после фактического PASS №286/№311 API37, не повторное начисление ранее учтённой реализации. Удаление/восстановление +0,2 п.п. за привязку post-consent absence verification Android11+ к исходному grant fingerprint (а не новому разрешению), сохранение confirmed prior receipts, regression checks. Реклама/UMP +0,4 п.п. за retirement stale native creative/request прямо в authoritative consent snapshot, serialization settings privacy requirement read with UMP ownership and Activity identity check for queued placement. Остальные 0. Среднее 1059,5/11 = 96,31818% (96,32%), прирост 1,1/11 = 0,10 п.п., из них 0,5 п.п. восстановление viewer и 0,6 п.п. новая реализация по отдельным направлениям. Семь зелёных направлений; удаление 99,9% не зелёное до подтверждения нового кода. CI отдельно.
+**Текущий учёт реализации:** пакет «Bind Android10 absence receipts and route ad failures through current consent» (родительский SHA 509453d46db204d2d7e034d746c3596a5e5372da; точный SHA пакета — коммит с этой записью). Удаление/восстановление +0,1 п.п. за распространение исходного grant fingerprint на fallback-проверку отсутствия Android10 после одобренного delete, когда provider вернул 0; завершение реализации 100%, без зелёного статуса до адресного PASS нового пакета. Реклама/UMP +0,3 п.п. за единый текущий consent snapshot перед ошибками SDK/loader/no-fill и отложенным запуском: запрет или неизвестное разрешение отменяет запрос, публикует consentUpdated вместо adFailed и не запускает backoff. Остальные 0. Среднее 1059,9/11 = 96,354545% (96,35%), прирост 0,4/11 = 0,03636 п.п. (+0,04). Семь зелёных направлений, один 100% pending. CI отдельно.
+
+> **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
+
+**Пункт №3. Чтение AGENTS2.md**
+
+Если правила не менялись, использовать уже известные инструкции. Не перечитывать весь документ заново.
+
+**Пункт №5. Чтение PROGRESS.md**
+
+Читать только актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.
+
+**Пункт №6. Чтение ARCHITECTURE.md**
+
+Читать только описание той части приложения, над которой предстоит работать.
+
+Сверять актуальность правил по версии файла; при изменении или отсутствии известных инструкций прочитать необходимые правила. Использовать доступное ограниченное чтение по диапазонам строк, а не загружать весь неизменившийся документ для получения сводки. AGENTS.md Lovable учитывать и не изменять. Полное техническое получение файла, когда оно необходимо исключительно для безопасного сохранения документации и истории, не является повторным изучением истории.
+
+- Этап 1, 80/20. Android10 approved row fallback absence verification binds original grant, preserving confirmed receipts and rejecting changed grants. Native SDK failures and no-fill share a fail-closed consent gate; blocked deferred requests retire their generation, SDK pending request and creative, then report consent rather than retry. Added two focused native policy regressions. No SDK, permissions, encryption, storage format, ad IDs, signing, design or main changes. Structural edit assertions only; local Android execution unavailable; new CI pending.
+- [APK №354](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47145740064) SUCCESS; [SDK37 №287](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47145740025) compile/runtime SUCCESS; signed RC skipped. [Matrix №312](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47145740089) exact pair producer and API24/26/34/36/37 PASS, Google29/30/33 and AOSP29/30/33 FAIL. API29 logs: 96 tests, 9 failures, blank=6, wrong_foreground=0; repeated DOM CALLBACK_TIMEOUT, no new causal fix. Do not repeat GPU/reload changes without new evidence. Signed release remains gated by exact-source full matrix and SDK37 checkpoint; credentials unverified.
+- Next: confirm deletion acceptance and green status on current package; finish UMP recovery/consent scenarios, Android17 remaining criteria and causal P0 comparison. Personal-device testing excluded from programming debt; no passive waiting. AGENTS2.md unchanged.
+
+> **2026-12-03 — preceding post-confirmation grant and serialized privacy snapshot package (archive):**
+>
+> **Текущий учёт реализации:** пакет «Bind post-confirmation deletion to original grants and serialize privacy snapshots». Просмотр и редактор +0,5 п.п. — возврат ранее снятого зелёного статуса после фактического PASS №286/№311 API37, не повторное начисление ранее учтённой реализации. Удаление/восстановление +0,2 п.п. за привязку post-consent absence verification Android11+ к исходному grant fingerprint (а не новому разрешению), сохранение confirmed prior receipts, regression checks. Реклама/UMP +0,4 п.п. за retirement stale native creative/request прямо в authoritative consent snapshot, serialization settings privacy requirement read with UMP ownership and Activity identity check for queued placement. Остальные 0. Среднее 1059,5/11 = 96,31818% (96,32%), прирост 1,1/11 = 0,10 п.п., из них 0,5 п.п. восстановление viewer и 0,6 п.п. новая реализация по отдельным направлениям. Семь зелёных направлений; удаление 99,9% не зелёное до подтверждения нового кода. CI отдельно.
 
 > **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
 

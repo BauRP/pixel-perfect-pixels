@@ -825,7 +825,7 @@ public class SecureVaultPlugin extends Plugin {
                     if (pendingDeleteCall == call && Android10DeleteContinuation.canExecuteApprovedRow(
                             true, approvedGrantMask, mediaGrantMask(), pendingMediaCall != null)) {
                         removed = getContext().getContentResolver().delete(uri, null, null) > 0;
-                        if (!removed) removed = !mediaExists(uri);
+                        if (!removed) removed = !mediaExists(uri, approvedGrantMask);
                     }
                 } catch (Exception ignored) { /* not confirmed */ }
                 final boolean confirmed = removed;

@@ -73,6 +73,19 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void onlyExplicitCurrentConsentPermitsAdFailureBackoff() {
+        com.getcapacitor.JSObject snapshot = new com.getcapacitor.JSObject();
+        assertFalse(NativeAdsPlugin.permitsFailureBackoff(null));
+        assertFalse(NativeAdsPlugin.permitsFailureBackoff(snapshot));
+        snapshot.put("canRequestAds", false);
+        assertFalse(NativeAdsPlugin.permitsFailureBackoff(snapshot));
+        snapshot.put("canRequestAds", "true");
+        assertFalse(NativeAdsPlugin.permitsFailureBackoff(snapshot));
+        snapshot.put("canRequestAds", true);
+        assertTrue(NativeAdsPlugin.permitsFailureBackoff(snapshot));
+    }
+
+    @Test
     public void activeConsentFormIsPendingRatherThanFinalRefusal() {
         assertEquals("CONSENT_PENDING", NativeAdsPlugin.blockedConsentReason(false, true, true));
         assertEquals("CONSENT_PENDING", NativeAdsPlugin.blockedConsentReason(null, true, false));

@@ -48,6 +48,15 @@ public class MediaAccessPolicyTest {
         assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(null, 0, false));
     }
 
+    @Test public void android10ApprovedRowAbsenceCannotBorrowAnotherFullGrant() {
+        int legacy = MediaAccessPolicy.LEGACY;
+        assertTrue(MediaAccessPolicy.canVerifyConfirmedDeletion(legacy, legacy, false));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(legacy,
+                legacy | MediaAccessPolicy.ALL_FILES, false));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(legacy, 0, false));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(legacy, legacy, true));
+    }
+
     @Test public void deletionAbsenceRequiresUnchangedFullAccess() {
         int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
         assertTrue(MediaAccessPolicy.canConfirmAbsence(full, 3, full, 3, false));
