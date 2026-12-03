@@ -102,6 +102,7 @@ public class NativeAdsPlugin extends Plugin {
     private boolean consentRecoveryUsed;
     // An update success and its form completion are separate phases.
     private boolean startupFormSubmitted;
+    private boolean startupFormDeferred;
     private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
     private volatile ConsentInformation consentInfo = null;
     private volatile boolean lastPrivacyRequired;
@@ -243,6 +244,28 @@ public class NativeAdsPlugin extends Plugin {
                 && activity == getActivity() && !activity.isFinishing() && !activity.isDestroyed();
     }
 
+    static boolean maySubmitDeferredStartupForm(boolean deferred, boolean foreground, boolean ownsGeneration) {
+        return deferred && foreground && ownsGeneration;
+    }
+
+    private void submitDeferredStartupForm(Activity activity, long generation) {
+        if (activity == null || !maySubmitDeferredStartupForm(
+                startupFormDeferred, activityForeground, ownsStartupConsent(activity, generation))) return;
+        // Consume before calling UMP; synchronous callback or exception
+        // cannot cause the same form to be submitted again on resume.
+        startupFormDeferred = false;
+        try {
+            UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
+                if (!ownsStartupConsent(activity, generation)) return;
+                if (formError != null) Log.w(TAG, "consent form unavailable");
+                finishStartupConsent();
+            });
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "Consent form unavailable");
+            finishStartupConsent();
+        }
+    }
+
     private void gatherConsent() {
         final Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
@@ -251,6 +274,7 @@ public class NativeAdsPlugin extends Plugin {
         }
         final long generation = ++consentGeneration;
         startupFormSubmitted = false;
+        startupFormDeferred = false;
         consentInfo = UserMessagingPlatform.getConsentInformation(activity);
         ConsentRequestParameters.Builder pb = new ConsentRequestParameters.Builder();
         // Debug-only geography override (BuildConfig values are empty in release).
@@ -273,18 +297,8 @@ public class NativeAdsPlugin extends Plugin {
                     // Claim the form before invoking UMP, including when it
                     // calls back synchronously or throws after submission.
                     startupFormSubmitted = true;
-                    try {
-                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
-                            if (!ownsStartupConsent(activity, generation)) return;
-                            if (formError != null) Log.w(TAG, "consent form unavailable");
-                            finishStartupConsent();
-                        });
-                    } catch (RuntimeException unavailable) {
-                        // UMP did not show a form. No synthetic grant, no
-                        // duplicate form attempt and no ad-failure backoff.
-                        Log.w(TAG, "Consent form unavailable");
-                        finishStartupConsent();
-                    }
+                    startupFormDeferred = true;
+                    submitDeferredStartupForm(activity, generation);
                 },
                 requestError -> {
                     if (!ownsStartupConsent(activity, generation)
@@ -300,7 +314,7 @@ public class NativeAdsPlugin extends Plugin {
             mainHandler.postDelayed(() -> {
                 // Fallback is ONLY for unresolved UMP in debug. A completed
                 // refusal must never be overturned by a delayed timer.
-                if (!ownsStartupConsent(activity, generation)) return;
+                if (!ownsStartupConsent(activity, generation) || startupFormDeferred) return;
                 Boolean allowed = readUmpPermission();
                 if (!canUsePendingDebugFallbackForSnapshot(BuildConfig.USE_TEST_ADS,
                         BuildConfig.DEBUG_CONSENT_FALLBACK_MS, consentResolved, allowed,
@@ -914,6 +928,7 @@ public class NativeAdsPlugin extends Plugin {
         // status before a cached creative can be placed again. Do not start
         // the initial consent flow just because the gallery resumes.
         if (consentFlowStarted.get()) {
+            submitDeferredStartupForm(getActivity(), consentGeneration);
             if (consentUpdateFailed && !consentRecoveryUsed) {
                 try { retryFailedConsentUpdate("online".equals(readNetwork().getString("status"))); }
                 catch (RuntimeException unavailable) { Log.w(TAG, "Consent recovery network unavailable"); }
@@ -929,6 +944,7 @@ public class NativeAdsPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         consentGeneration++;
+        startupFormDeferred = false;
         privacyFormOwner.set(null);
         sdkGate.retireInitialization();
         sdkGate.clear();

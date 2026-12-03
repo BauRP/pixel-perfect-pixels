@@ -1,8 +1,8 @@
-name: Android 17 API 37 isolated build
+name: Android 17 API 37 release and runtime checkpoint
 
-# Keep the production APK on the verified SDK 36 until this job passes.
-# Compile with API 37 in a temporary CI checkout, NEVER modify main or
-# commit the temporary SDK bump.
+# API37 migration verified in run 278. Check the committed production
+# toolchain without temporary source edits; keep the release-shaped and
+# runtime checkpoint separate from the ordinary APK workflow.
 on:
   push:
     # A PROGRESS.md update is mandatory after every user request. Do not
@@ -38,42 +38,9 @@ jobs:
           cache: gradle
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - name: Install official Android 17 SDK and temporarily configure API 37
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager --list | grep -E 'android-37|build-tools;37' | tee android37-available.txt || true
-          # Official Google SDK manager publishes API 37 as android-37.0
-          # (confirmed in CI #41345294671), not android-37.
-          sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0'
-          test -s "$ANDROID_HOME/platforms/android-37.0/android.jar"
-          # AGP 8.13.0 (production) does not support the 37.0 SDK identifier.
-          # Official API 37 support requires AGP >=9.1.1. Upgrade AGP and
-          # its Gradle wrapper only in this disposable CI checkout.
-          sed -i "s/gradle:8.13.0/gradle:9.2.0/" android/build.gradle
-          sed -i 's/gradle-8.13-bin.zip/gradle-9.4.1-bin.zip/' android/gradle/wrapper/gradle-wrapper.properties
-          # services.gradle.org currently redirects the 9.4.1 ZIP to a
-          # GitHub release endpoint returning intermittent HTTP 504 in CI.
-          # The official Gradle distributions CDN serves the same release,
-          # without the flaky GitHub-release redirect. This is restricted to
-          # the disposable API37 checkout, not production SDK/Gradle.
-          sed -i 's#services.gradle.org/distributions/#downloads.gradle.org/distributions/#' android/gradle/wrapper/gradle-wrapper.properties
-          sed -i 's/compileSdkVersion = 36/compileSdkVersion = 37/' android/variables.gradle
-          sed -i 's/targetSdkVersion = 36/targetSdkVersion = 37/' android/variables.gradle
-          # Capacitor Filesystem uses the legacy Kotlin Android plugin;
-          # opt out of AGP 9 built-in Kotlin/new DSL in this probe only.
-          # AGP 9 enables host tests only for the tested (debug) build
-          # type by default. Preserve mandatory release unit tests.
-          printf '%s\n' 'android.builtInKotlin=false' 'android.newDsl=false' 'android.onlyEnableUnitTestForTheTestedBuildType=false' >> android/gradle.properties
-          grep -Fxq 'android.onlyEnableUnitTestForTheTestedBuildType=false' android/gradle.properties
-          grep -Fxq 'android.builtInKotlin=false' android/gradle.properties
-          grep -Fxq 'android.newDsl=false' android/gradle.properties
-          grep -q "gradle:9.2.0" android/build.gradle
-          grep -q 'gradle-9.4.1-bin.zip' android/gradle/wrapper/gradle-wrapper.properties
-          grep -q 'compileSdkVersion = 37' android/variables.gradle
-          grep -q 'targetSdkVersion = 37' android/variables.gradle
-          echo 'Temporary API 37 + AGP 9.2 / Gradle 9.4.1 configured; release SDK 36 unchanged.'
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+      - name: Verify committed production API37 configuration
+        run: python3 scripts/check_android_compat.py
       - name: Build Android 17-compatible debug APK
         run: |
           # Match the successfully verified APK workflow. The repository's

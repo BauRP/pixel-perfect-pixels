@@ -12,14 +12,17 @@ def check(label, pattern, source):
 
 for label,pattern in (
     ("Android 7 minSdk 24", r"^\s*minSdkVersion\s*=\s*24\b"),
-    ("Stable compileSdk 36", r"^\s*compileSdkVersion\s*=\s*36\b"),
-    ("Stable targetSdk 36", r"^\s*targetSdkVersion\s*=\s*36\b"),
+    ("Production compileSdk 37", r"^\s*compileSdkVersion\s*=\s*37\b"),
+    ("Production targetSdk 37", r"^\s*targetSdkVersion\s*=\s*37\b"),
     ("Kotlin 2.2.20", r"kotlin_version\s*=\s*'2\.2\.20'"),
 ):
     check(label,pattern,"android/variables.gradle")
-check("Android Gradle plugin 8.13",r"com\.android\.tools\.build:gradle:8\.13\.0","android/build.gradle")
-check("Gradle wrapper 8.13",r"gradle-8\.13-bin\.zip","android/gradle/wrapper/gradle-wrapper.properties")
-check("CI Android SDK 36",r"platforms;android-36",".github/workflows/build.yml")
+check("Android Gradle plugin 9.2",r"com\.android\.tools\.build:gradle:9\.2\.0","android/build.gradle")
+check("Gradle wrapper 9.4.1",r"gradle-9\.4\.1-bin\.zip","android/gradle/wrapper/gradle-wrapper.properties")
+for workflow in ("build.yml", "android-device-smoke.yml", "android-api37-probe.yml", "signed-release-candidate.yml"):
+    check("CI Android SDK 37: " + workflow, r"platforms;android-37\.0 build-tools;37\.0\.0", ".github/workflows/" + workflow)
+for setting in ("android.builtInKotlin", "android.newDsl", "android.onlyEnableUnitTestForTheTestedBuildType"):
+    check("AGP9 compatibility: " + setting, r"^" + re.escape(setting) + r"=false$", "android/gradle.properties")
 check("CI runs SDK guard",r"python3 scripts/check_android_compat\.py",".github/workflows/build.yml")
 check("Native insets registered",r"registerPlugin\(SystemInsetsPlugin\.class\)","android/app/src/main/java/app/lovable/privacygallery/MainActivity.java")
 check("Native https origin",r'androidScheme:\s*"https"',"capacitor.config.ts")
@@ -53,4 +56,4 @@ for name in ("SecureVaultPlugin", "NativeAdsPlugin", "SystemInsetsPlugin"):
 print("OK: all three local Capacitor plugins register before the bridge starts")
 for permission in ("READ_MEDIA_IMAGES","READ_MEDIA_VIDEO","READ_MEDIA_VISUAL_USER_SELECTED","READ_EXTERNAL_STORAGE"):
     check(permission,r"android\.permission\."+permission+r"\b","android/app/src/main/AndroidManifest.xml")
-print("Minimum API 24, build/target API 36. Android 17 and devices unverified.")
+print("Minimum API 24, build/target API 37. Runtime compatibility requires separate evidence.")

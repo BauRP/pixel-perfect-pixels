@@ -73,6 +73,14 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void deferredStartupFormRequiresForegroundAndCurrentGeneration() {
+        assertTrue(NativeAdsPlugin.maySubmitDeferredStartupForm(true, true, true));
+        assertFalse(NativeAdsPlugin.maySubmitDeferredStartupForm(true, false, true));
+        assertFalse(NativeAdsPlugin.maySubmitDeferredStartupForm(true, true, false));
+        assertFalse(NativeAdsPlugin.maySubmitDeferredStartupForm(false, true, true));
+    }
+
+    @Test
     public void startupUpdateCallbacksCannotOverlapSubmittedForm() {
         assertTrue(NativeAdsPlugin.mayAcceptConsentUpdateCallback(false));
         assertFalse(NativeAdsPlugin.mayAcceptConsentUpdateCallback(true));

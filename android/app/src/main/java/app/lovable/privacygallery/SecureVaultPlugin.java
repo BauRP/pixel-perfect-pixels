@@ -667,6 +667,10 @@ public class SecureVaultPlugin extends Plugin {
                     if (PublicMediaDeletionPolicy.isUnindexedMediaFile(legacy)
                             && legacy.equals(file.getCanonicalPath())
                             && findLegacyDeletionRow(legacy) == -1L
+                            // The provider lookup can block. Revalidate the
+                            // path after it returns, not only before it.
+                            && legacy.equals(file.getCanonicalPath())
+                            && PublicMediaDeletionPolicy.isUnindexedMediaFile(legacy)
                             && MediaAccessPolicy.canUseDeletionSelection(selectionGrants, selectionEpoch,
                                     mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground)) {
                         removed = file.isFile() && file.delete();
