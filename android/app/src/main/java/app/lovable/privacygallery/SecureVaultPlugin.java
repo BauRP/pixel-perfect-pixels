@@ -803,12 +803,15 @@ public class SecureVaultPlugin extends Plugin {
         final PluginCall call = pendingDeleteCall;
         final Activity owner = getActivity();
         final int index = pendingAndroid10Index;
-        if (resultCode != Activity.RESULT_OK || owner == null ||
-                owner.isFinishing() || owner.isDestroyed()) {
+        if (!Android10DeleteContinuation.canExecuteApprovedRow(
+                resultCode == Activity.RESULT_OK, pendingDeleteGrantMask,
+                mediaGrantMask(), pendingMediaCall != null)
+                || owner == null || owner.isFinishing() || owner.isDestroyed()) {
             completeAndroid10DeleteStep(owner, call, index, false, false);
             return;
         }
         final Uri uri = pendingDeleteUris.get(index);
+        final int approvedGrantMask = pendingDeleteGrantMask;
         pendingDeleteVerifying = true;
         // Android 10 grants access to one row at a time. Execute only this
         // approved delete off the Activity thread; never queue later rows.
@@ -817,8 +820,13 @@ public class SecureVaultPlugin extends Plugin {
                 if (pendingDeleteCall != call) return;
                 boolean removed = false;
                 try {
-                    removed = getContext().getContentResolver().delete(uri, null, null) > 0;
-                    if (!removed) removed = !mediaExists(uri);
+                    // The worker may start after another permission dialog
+                    // or grant change. Never use the stale approved row then.
+                    if (pendingDeleteCall == call && Android10DeleteContinuation.canExecuteApprovedRow(
+                            true, approvedGrantMask, mediaGrantMask(), pendingMediaCall != null)) {
+                        removed = getContext().getContentResolver().delete(uri, null, null) > 0;
+                        if (!removed) removed = !mediaExists(uri);
+                    }
                 } catch (Exception ignored) { /* not confirmed */ }
                 final boolean confirmed = removed;
                 owner.runOnUiThread(() ->

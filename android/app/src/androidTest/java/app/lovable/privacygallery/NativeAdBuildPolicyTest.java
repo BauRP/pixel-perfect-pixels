@@ -103,6 +103,14 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void synchronousFailureDoesNotReplayAmbiguousOrRecoveryRequests() {
+        assertTrue(NativeAdsPlugin.mayRestartUnsubmittedConsent(false, false));
+        assertFalse(NativeAdsPlugin.mayRestartUnsubmittedConsent(true, false));
+        assertFalse(NativeAdsPlugin.mayRestartUnsubmittedConsent(false, true));
+        assertFalse(NativeAdsPlugin.mayRestartUnsubmittedConsent(true, true));
+    }
+
+    @Test
     public void startupUpdateCallbacksCannotOverlapSubmittedForm() {
         assertTrue(NativeAdsPlugin.mayAcceptConsentUpdateCallback(false));
         assertFalse(NativeAdsPlugin.mayAcceptConsentUpdateCallback(true));

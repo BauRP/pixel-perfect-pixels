@@ -139,15 +139,8 @@ public class NativeAdsPlugin extends Plugin {
             try {
                 gatherConsent();
             } catch (RuntimeException unavailable) {
-                // An unavailable optional UMP service must not crash the
-                // Activity or strand the once-per-session admission guard.
-                // Retry admission only if no UMP request was submitted.
-                if (!consentUpdateSubmitted) consentFlowStarted.set(false);
-                debugConsentFallback = false;
-                consentResolved = false;
                 Log.w(TAG, "Consent initialization unavailable");
-                if (!canRequestAds()) tearDown();
-                notifyListeners("consentUpdated", consentStatus(), true);
+                retireFailedConsentStartup(false);
             }
         });
     }
@@ -229,12 +222,31 @@ public class NativeAdsPlugin extends Plugin {
         try {
             gatherConsent();
         } catch (RuntimeException unavailable) {
-            // No second replay even if the retry failed synchronously.
             Log.w(TAG, "Consent recovery unavailable");
-            startupConsentFinished = !consentUpdateSubmitted;
-            if (!canRequestAds()) tearDown();
-            notifyListeners("consentUpdated", consentStatus(), true);
+            retireFailedConsentStartup(true);
         }
+    }
+
+    static boolean mayRestartUnsubmittedConsent(boolean submitted, boolean recoveryUsed) {
+        return !submitted && !recoveryUsed;
+    }
+
+    private void retireFailedConsentStartup(boolean recoveryUsed) {
+        // An exception after submission is ambiguous: do not launch another
+        // update, but retire callbacks and timers from this failed attempt.
+        // The settings form must not remain blocked for the entire session.
+        consentGeneration++;
+        startupFormDeferred = false;
+        startupFormOwnsConsent = false;
+        startupConsentFinished = true;
+        debugConsentFallback = false;
+        consentResolved = false;
+        consentUpdateFailed = false;
+        if (mayRestartUnsubmittedConsent(consentUpdateSubmitted, recoveryUsed)) {
+            consentFlowStarted.set(false);
+        }
+        if (!canRequestAds()) tearDown();
+        notifyListeners("consentUpdated", consentStatus(), true);
     }
 
     static boolean mayAcceptConsentUpdateCallback(boolean formSubmitted) {
@@ -275,6 +287,7 @@ public class NativeAdsPlugin extends Plugin {
             return;
         }
         final long generation = ++consentGeneration;
+        startupConsentFinished = false;
         startupFormSubmitted = false;
         startupFormDeferred = false;
         consentInfo = UserMessagingPlatform.getConsentInformation(activity);
