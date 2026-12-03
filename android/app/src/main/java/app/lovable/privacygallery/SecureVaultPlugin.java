@@ -564,7 +564,14 @@ public class SecureVaultPlugin extends Plugin {
             }
             // The same raw URI is returned to JS, preventing mismatched
             // gallery removals after system confirmation.
-            Uri uri = contentUri ? Uri.parse(original) : findMediaUri(publicPath);
+            long legacyRow = contentUri ? 0L : findLegacyDeletionRow(publicPath);
+            if (!contentUri && legacyRow == 0L) {
+                failed.add(original); // unknown or ambiguous, never raw-file fallback
+                continue;
+            }
+            Uri uri = contentUri ? Uri.parse(original) : legacyRow > 0L
+                    ? ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), legacyRow)
+                    : null;
             if (uri != null && !PublicMediaDeletionPolicy.isPublicMediaUri(uri)) {
                 failed.add(original);
                 continue;
@@ -577,7 +584,7 @@ public class SecureVaultPlugin extends Plugin {
                             call.reject("Duplicate resolved media target");
                             return;
                         }
-                        legacyFiles.put(original, publicPath);
+                        legacyFiles.put(original, key.substring("file:".length()));
                         continue;
                     }
                 }
@@ -587,14 +594,12 @@ public class SecureVaultPlugin extends Plugin {
             // The scanner keeps its original /file/ URI as the stable ID.
             // Resolve the actual photo/video collection for scoped deletion,
             // retaining the original ID in the receipt sent back to JS.
-            if (uri.getPathSegments().size() == 3) {
-                Uri typed = resolveTypedMediaUri(resolver, uri);
-                if (typed == null) {
-                    failed.add(original);
-                    continue;
-                }
-                uri = typed;
+            Uri typed = resolveTypedMediaUri(resolver, uri);
+            if (typed == null) {
+                failed.add(original);
+                continue;
             }
+            uri = typed;
             String key = PublicMediaDeletionPolicy.resolvedTargetKey(uri, null);
             if (key == null) {
                 failed.add(original);
@@ -613,11 +618,13 @@ public class SecureVaultPlugin extends Plugin {
                 boolean removed = false;
                 try {
                     // Revalidate immediately before touching a legacy file.
-                    if (PublicMediaDeletionPolicy.isUnindexedMediaFile(legacy)) {
-                        File file = new File(legacy);
+                    File file = new File(legacy);
+                    if (PublicMediaDeletionPolicy.isUnindexedMediaFile(legacy)
+                            && legacy.equals(file.getCanonicalPath())
+                            && findLegacyDeletionRow(legacy) == -1L) {
                         removed = file.isFile() && file.delete();
                     }
-                } catch (RuntimeException ignored) { /* not confirmed */ }
+                } catch (IOException | RuntimeException ignored) { /* not confirmed */ }
                 (removed ? deleted : failed).add(original);
                 continue;
             }
@@ -702,11 +709,15 @@ public class SecureVaultPlugin extends Plugin {
     private List<String> pendingFailedPaths;
 
     private Uri resolveTypedMediaUri(ContentResolver resolver, Uri uri) {
-        try (Cursor cursor = resolver.query(uri,
+        Uri filesUri = PublicMediaDeletionPolicy.filesMediaUri(uri);
+        if (filesUri == null) return null;
+        try (Cursor cursor = resolver.query(filesUri,
                 new String[] { MediaStore.Files.FileColumns.MEDIA_TYPE },
                 null, null, null)) {
-            if (cursor == null || !cursor.moveToFirst()) return null;
-            return PublicMediaDeletionPolicy.typedMediaUri(uri, cursor.getInt(0));
+            if (cursor == null || !cursor.moveToFirst() || cursor.isNull(0)) return null;
+            int mediaType = cursor.getInt(0);
+            if (cursor.moveToNext()) return null;
+            return PublicMediaDeletionPolicy.typedMediaUri(uri, mediaType);
         } catch (Exception ignored) {
             return null;
         }
@@ -875,6 +886,27 @@ public class SecureVaultPlugin extends Plugin {
             if (c != null && c.moveToFirst()) return c.getString(0);
         } catch (Exception ignored) {}
         return null;
+    }
+
+    /** Destructive lookup must not treat restricted/failed queries as empty.
+     * Search original and canonical spellings without choosing the first row. */
+    private long findLegacyDeletionRow(String absPath) {
+        if (!PublicMediaDeletionPolicy.isPublicLegacyFile(absPath)) return 0L;
+        try {
+            if (!"granted".equals(mediaPermissionState())) return 0L;
+            String canonical = new File(absPath).getCanonicalPath();
+            String data = MediaStore.MediaColumns.DATA;
+            try (Cursor cursor = getContext().getContentResolver().query(
+                    MediaStore.Files.getContentUri("external"),
+                    new String[]{MediaStore.MediaColumns._ID},
+                    data + "=? OR " + data + "=?",
+                    new String[]{absPath, canonical}, null)) {
+                return MediaStoreCursorPolicy.uniqueDeletionRowId(cursor,
+                        "granted".equals(mediaPermissionState()));
+            }
+        } catch (IOException | RuntimeException unavailable) {
+            return 0L;
+        }
     }
 
     private Uri findMediaUri(String absPath) {

@@ -15,6 +15,16 @@ final class MediaStoreCursorPolicy {
         return !fullReadAccess || cursor == null || cursor.moveToFirst();
     }
 
+    // -1: confirmed empty, 0: unknown/ambiguous, positive: exactly one row.
+    // Unknown access or duplicate matches never authorize raw deletion.
+    static long uniqueDeletionRowId(Cursor cursor, boolean fullReadAccess) {
+        if (!fullReadAccess || cursor == null) return 0L;
+        if (!cursor.moveToFirst()) return -1L;
+        if (cursor.isNull(0)) return 0L;
+        long id = cursor.getLong(0);
+        return id > 0L && !cursor.moveToNext() ? id : 0L;
+    }
+
     /** Corrupt OEM rows are discarded individually, not treated as proof
      * the entire gallery is empty. ContentUris requires a positive row ID. */
     static boolean isValidMediaRow(long id, String name) {

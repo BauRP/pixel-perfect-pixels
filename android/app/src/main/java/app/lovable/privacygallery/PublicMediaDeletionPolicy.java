@@ -52,6 +52,15 @@ final class PublicMediaDeletionPolicy {
         }
     }
 
+    /** Resolve typed input through the underlying Files row, preserving volume. */
+    static Uri filesMediaUri(Uri uri) {
+        if (!isPublicMediaUri(uri)) return null;
+        List<String> s = uri.getPathSegments();
+        return new Uri.Builder().scheme("content").authority("media")
+                .appendPath(s.get(0)).appendPath("file")
+                .appendPath(s.get(s.size() - 1)).build();
+    }
+
     /** MediaStore.Files addresses are used by the scanner. Resolve the
      * provider's actual media type before requesting Android's consent.
      * Never convert a document or unknown type into a photo/video URI. */

@@ -28,6 +28,24 @@ public class MediaStoreCursorPolicyTest {
         }
         assertTrue(MediaStoreCursorPolicy.isPresentOrUnknown(null, true));
     }
+    @Test public void legacyDeletionLookupDistinguishesAbsentUnknownAndUnique() {
+        assertEquals(0L, MediaStoreCursorPolicy.uniqueDeletionRowId(null, true));
+        try (MatrixCursor cursor = new MatrixCursor(new String[] { "_id" })) {
+            assertEquals(0L, MediaStoreCursorPolicy.uniqueDeletionRowId(cursor, false));
+            assertEquals(-1L, MediaStoreCursorPolicy.uniqueDeletionRowId(cursor, true));
+            cursor.addRow(new Object[] { 17L });
+            assertEquals(0L, MediaStoreCursorPolicy.uniqueDeletionRowId(cursor, false));
+            assertEquals(17L, MediaStoreCursorPolicy.uniqueDeletionRowId(cursor, true));
+            cursor.addRow(new Object[] { 18L });
+            assertEquals(0L, MediaStoreCursorPolicy.uniqueDeletionRowId(cursor, true));
+        }
+        for (Object bad : new Object[] { null, 0L, -7L }) {
+            try (MatrixCursor cursor = new MatrixCursor(new String[] { "_id" })) {
+                cursor.addRow(new Object[] { bad });
+                assertEquals(0L, MediaStoreCursorPolicy.uniqueDeletionRowId(cursor, true));
+            }
+        }
+    }
     @Test public void rejectsOnlyCorruptMediaRows() {
         assertFalse(MediaStoreCursorPolicy.isValidMediaRow(0L, "photo.jpg"));
         assertFalse(MediaStoreCursorPolicy.isValidMediaRow(-3L, "photo.jpg"));
