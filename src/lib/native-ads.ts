@@ -818,7 +818,8 @@ const Consent = NativeAds as unknown as ConsentPlugin;
 const readPrivacySnapshot = createBoundedSnapshotReader(() => Consent.getPrivacyOptionsStatus(), 5000);
 
 let privacyRequired = false;
-let privacyRead: { token: number } | null = null;
+const privacyVisibility = createAsyncSnapshotGate();
+let privacyRead: { token: number; visibility: number } | null = null;
 let privacyFormInFlight = false;
 const privacyListeners = new Set<() => void>();
 function setPrivacyRequired(v: boolean) {
@@ -831,17 +832,21 @@ function watchPrivacy(event?: Event) {
   if (!isNativeAdSupported()) return;
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
   const token = privacyFreshness.capture();
-  // Only a later visible lifecycle event may retire an obsolete read. The
-  // form's own follow-up must not immediately issue a parallel request.
-  if (privacyRead && (!event || privacyRead.token === token)) return;
+  const visibility = privacyVisibility.capture();
+  // The form's own follow-up must not issue a parallel request. A later
+  // visible lifecycle can retire the previous screen's read.
+  if (privacyRead && (!event ||
+      (privacyRead.token === token && privacyRead.visibility === visibility))) return;
   if (event && privacyFormInFlight) return;
-  const read = { token };
+  const read = { token, visibility };
   privacyRead = read;
   // A legacy bridge can throw synchronously before returning a Promise.
   // The same cleanup must release its read guard for the next lifecycle.
   try {
     void readPrivacySnapshot().then((r) => {
-      if (privacyFreshness.isCurrent(token) && typeof r?.required === "boolean")
+      if (privacyFreshness.isCurrent(token) && privacyVisibility.isCurrent(visibility) &&
+          (typeof document === "undefined" || document.visibilityState !== "hidden") &&
+          typeof r?.required === "boolean")
         setPrivacyRequired(r.required);
     }).catch(() => { /* retry on focus or next settings visit */ })
       .finally(() => { if (privacyRead === read) privacyRead = null; });
@@ -850,13 +855,21 @@ function watchPrivacy(event?: Event) {
   }
 }
 
+function onPrivacyVisibility(event: Event) {
+  if (document.visibilityState === "hidden") {
+    privacyVisibility.advance();
+    return;
+  }
+  watchPrivacy(event);
+}
+
 function subscribePrivacy(cb: () => void) {
   const first = privacyListeners.size === 0;
   privacyListeners.add(cb);
   if (first && typeof window !== "undefined") {
     window.addEventListener("focus", watchPrivacy);
     window.addEventListener("pageshow", watchPrivacy);
-    document.addEventListener("visibilitychange", watchPrivacy);
+    document.addEventListener("visibilitychange", onPrivacyVisibility);
     watchPrivacy();
   }
   return () => {
@@ -864,7 +877,11 @@ function subscribePrivacy(cb: () => void) {
     if (privacyListeners.size === 0 && typeof window !== "undefined") {
       window.removeEventListener("focus", watchPrivacy);
       window.removeEventListener("pageshow", watchPrivacy);
-      document.removeEventListener("visibilitychange", watchPrivacy);
+      document.removeEventListener("visibilitychange", onPrivacyVisibility);
+      // An unmounted Settings screen cannot publish a late snapshot into
+      // a later visit. The physical native reader keeps its existing cap.
+      privacyVisibility.advance();
+      privacyRead = null;
     }
   };
 }

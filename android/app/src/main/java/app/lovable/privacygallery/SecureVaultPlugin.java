@@ -742,11 +742,13 @@ public class SecureVaultPlugin extends Plugin {
 
     private boolean mediaExists(Uri uri) {
         // Selected-media access can hide an existing row without deleting it.
-        boolean fullReadAccess = "granted".equals(mediaPermissionState());
-        try (Cursor cursor = getContext().getContentResolver().query(
-                uri, new String[] { MediaStore.MediaColumns._ID }, null, null, null)) {
-            return MediaStoreCursorPolicy.isPresentOrUnknown(
-                    cursor, fullReadAccess && "granted".equals(mediaPermissionState()));
+        try {
+            boolean fullReadAccess = "granted".equals(mediaPermissionState());
+            try (Cursor cursor = getContext().getContentResolver().query(
+                    uri, new String[] { MediaStore.MediaColumns._ID }, null, null, null)) {
+                return MediaStoreCursorPolicy.isPresentOrUnknown(
+                        cursor, fullReadAccess && "granted".equals(mediaPermissionState()));
+            }
         } catch (Exception error) {
             // Inaccessible is not proof of deletion: avoid a false success.
             return true;

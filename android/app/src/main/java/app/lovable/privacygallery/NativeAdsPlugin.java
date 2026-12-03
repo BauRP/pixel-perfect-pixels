@@ -91,6 +91,7 @@ public class NativeAdsPlugin extends Plugin {
     private final NativeAdSdkGate sdkGate = new NativeAdSdkGate();
     private static final long SDK_INIT_TIMEOUT_MS = 35_000L;
     private final AtomicBoolean consentFlowStarted = new AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
     private ConsentInformation consentInfo = null;
     /** True once the consent info request for this session has completed (success or error). */
     private volatile boolean consentResolved = false;
@@ -293,26 +294,40 @@ public class NativeAdsPlugin extends Plugin {
 
     @PluginMethod
     public void showPrivacyOptionsForm(final PluginCall call) {
-        ensureConsentFlow();
         final Activity activity = getActivity();
-        if (activity == null) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             call.reject("NO_ACTIVITY");
             return;
         }
+        // The native side also owns admission, including a WebView reload
+        // while the previous JS call still has an open UMP form.
+        if (!privacyFormOwner.compareAndSet(null, call)) {
+            call.reject("PRIVACY_FORM_IN_PROGRESS");
+            return;
+        }
         activity.runOnUiThread(() -> {
+            if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) {
+                privacyFormOwner.compareAndSet(call, null);
+                call.reject("NO_ACTIVITY");
+                return;
+            }
             try {
+                ensureConsentFlow();
                 UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> {
+                    // Reject a stale/double callback without changing the
+                    // newer activity's UMP state.
+                    if (!privacyFormOwner.compareAndSet(call, null)) return;
+                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
                     if (formError != null) {
                         Log.w(TAG, "privacy options form unavailable");
                         call.reject("PRIVACY_FORM_UNAVAILABLE");
                         return;
                     }
                     onConsentResolved();
-                    // Resolve with the same complete UMP state as the event.
-                    // JS need not issue another bridge call after form close.
                     call.resolve(consentStatus());
                 });
             } catch (RuntimeException ignored) {
+                privacyFormOwner.compareAndSet(call, null);
                 call.reject("PRIVACY_FORM_UNAVAILABLE");
             }
         });
@@ -713,6 +728,7 @@ public class NativeAdsPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        privacyFormOwner.set(null);
         sdkGate.clear();
         loading = false;
         mainHandler.removeCallbacksAndMessages(null);

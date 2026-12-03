@@ -1340,3 +1340,32 @@ it("retires old network snapshots across background and foreground without start
     await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
   }finally{stop();}
 });
+
+
+it("retires a privacy settings snapshot across a hidden screen and a new visit",async()=>{
+  let old!:(value:{required:boolean})=>void;
+  mock.privacyStatus.mockImplementationOnce(()=>new Promise(resolve=>{old=resolve;}));
+  const {usePrivacyOptionsRequired}=await import("./native-ads");
+  const hook=renderHook(()=>usePrivacyOptionsRequired());
+  const visibility=vi.spyOn(document,"visibilityState","get");
+  try{
+    visibility.mockReturnValue("hidden");
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    mock.privacyStatus.mockResolvedValue({required:true});
+    visibility.mockReturnValue("visible");
+    await act(async()=>document.dispatchEvent(new Event("visibilitychange")));
+    expect(hook.result.current).toBe(true);
+    await act(async()=>{old({required:false});});
+    expect(hook.result.current).toBe(true);
+    let retired!:(value:{required:boolean})=>void;
+    mock.privacyStatus.mockImplementationOnce(()=>new Promise(resolve=>{retired=resolve;}));
+    act(()=>window.dispatchEvent(new Event("focus")));
+    hook.unmount();
+    mock.privacyStatus.mockResolvedValue({required:true});
+    const next=renderHook(()=>usePrivacyOptionsRequired());
+    try{
+      await act(async()=>{retired({required:false});});
+      expect(next.result.current).toBe(true);
+    }finally{next.unmount();}
+  }finally{visibility.mockRestore();hook.unmount();}
+});
