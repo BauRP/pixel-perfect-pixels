@@ -833,6 +833,7 @@ public class SecureVaultPlugin extends Plugin {
         }
         Runnable worker = () -> {
             Bitmap bmp = null;
+            String failure = null;
             try {
                 if (base64 != null && !base64.isEmpty()) {
                     bmp = decodeWallpaper(() -> PublicMediaStreams.fromBase64(base64));
@@ -846,22 +847,27 @@ public class SecureVaultPlugin extends Plugin {
                     }
                 }
                 if (bmp == null) {
-                    call.reject("Image could not be decoded");
-                    return;
+                    failure = "Image could not be decoded";
+                } else {
+                    WallpaperManager wm = WallpaperManager.getInstance(getContext());
+                    int flags = WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK;
+                    if ("home".equals(target)) flags = WallpaperManager.FLAG_SYSTEM;
+                    else if ("lock".equals(target)) flags = WallpaperManager.FLAG_LOCK;
+                    wm.setBitmap(bmp, null, true, flags);
                 }
-                WallpaperManager wm = WallpaperManager.getInstance(getContext());
-                int flags = WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK;
-                if ("home".equals(target)) flags = WallpaperManager.FLAG_SYSTEM;
-                else if ("lock".equals(target)) flags = WallpaperManager.FLAG_LOCK;
-                wm.setBitmap(bmp, null, true, flags);
+            } catch (Throwable error) {
+                failure = "Wallpaper failed";
+            } finally {
+                try { if (bmp != null) bmp.recycle(); }
+                finally { WALLPAPER_BUSY.set(false); }
+            }
+            // JS may immediately try a fallback or the next wallpaper. The
+            // previous native worker must have released its guard first.
+            if (failure != null) call.reject(failure);
+            else {
                 JSObject ret = new JSObject();
                 ret.put("success", true);
                 call.resolve(ret);
-            } catch (Throwable error) {
-                call.reject("Wallpaper failed");
-            } finally {
-                if (bmp != null) bmp.recycle();
-                WALLPAPER_BUSY.set(false);
             }
         };
         try { new Thread(worker, "NovaWallpaper").start(); }
@@ -1168,6 +1174,59 @@ public class SecureVaultPlugin extends Plugin {
         }
     }
 
+    // A shared native guard covers restore and edited export even if a
+    // WebView is recreated. Do not queue full base64 strings or report
+    // success before verification, publication and resource cleanup.
+    private static final java.util.concurrent.atomic.AtomicBoolean PUBLIC_WRITE_BUSY =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    private void writePublicFileAsync(PluginCall call, String base64, String name,
+            String mime, String relative, long expectedBytes) {
+        if (!PUBLIC_WRITE_BUSY.compareAndSet(false, true)) {
+            call.reject("Public media write already running");
+            return;
+        }
+        Runnable worker = () -> {
+            String savedPath = null;
+            boolean complete = false;
+            try (InputStream bytes = PublicMediaStreams.fromBase64(base64)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Uri collection = mime.startsWith("video/")
+                            ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                    savedPath = writePublishedMedia(collection, name, mime, relative,
+                            bytes, expectedBytes).toString();
+                } else {
+                    File dir = PublicMediaWritePolicy.legacyPublicDirectory(
+                            Environment.getExternalStorageDirectory(), relative);
+                    File output = PublicMediaStreams.writeLegacy(dir, name, bytes, expectedBytes);
+                    savedPath = output.getAbsolutePath();
+                    registerLegacyPublicMedia(output, mime);
+                }
+                complete = true;
+            } catch (Exception error) {
+                // If publication already completed, an input close error
+                // cannot roll back that durable file or justify a duplicate.
+                if (!complete) Log.w("GalleryMedia", "Public media write failed");
+            } finally {
+                PUBLIC_WRITE_BUSY.set(false);
+            }
+            if (!complete || savedPath == null) {
+                call.reject("Public media write failed");
+                return;
+            }
+            JSObject ret = new JSObject();
+            ret.put("path", savedPath);
+            ret.put("bytesWritten", expectedBytes);
+            call.resolve(ret);
+        };
+        try { new Thread(worker, "NovaGalleryPublicMediaWrite").start(); }
+        catch (RuntimeException error) {
+            PUBLIC_WRITE_BUSY.set(false);
+            call.reject("Public media worker unavailable");
+        }
+    }
+
     // ── restore a decrypted Safe file back to public storage ─────────────
     /**
      * Writes decrypted bytes back into the user's public media collection at
@@ -1206,36 +1265,7 @@ public class SecureVaultPlugin extends Plugin {
             return;
         }
 
-        // Stream rather than materializing a second complete decoded array.
-
-        // Android photo/video writes may take seconds. Keep the WebView UI
-        // responsive and resolve the same Capacitor call from a worker, as
-        // already done for native wallpaper operations.
-        final String restoreName = name;
-        final String restoreDirectory = relative;
-        new Thread(() -> {
-        try (InputStream bytes = PublicMediaStreams.fromBase64(base64)) {
-            String savedPath;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Uri collection = mime.startsWith("video/")
-                        ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                        : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-                savedPath = writePublishedMedia(collection, restoreName, mime, restoreDirectory, bytes, expectedBytes).toString();
-            } else {
-                File dir = PublicMediaWritePolicy.legacyPublicDirectory(
-                        Environment.getExternalStorageDirectory(), restoreDirectory);
-                File output = PublicMediaStreams.writeLegacy(dir, restoreName, bytes, expectedBytes);
-                savedPath = output.getAbsolutePath();
-                registerLegacyPublicMedia(output, mime);
-            }
-            JSObject ret = new JSObject();
-            ret.put("path", savedPath);
-            if (expectedBytes >= 0) ret.put("bytesWritten", expectedBytes);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("restore failed");
-        }
-        }, "NovaGalleryMediaRestore").start();
+        writePublicFileAsync(call, base64, name, mime, relative, expectedBytes);
     }
 
     // ── save an edited image back to public storage ──────────────────────
@@ -1247,11 +1277,11 @@ public class SecureVaultPlugin extends Plugin {
     public void saveImage(PluginCall call) {
         String base64 = call.getString("base64");
         String name = call.getString("name", "nova_edit_" + System.currentTimeMillis() + ".jpg");
-        String mime = call.getString("mime", "image/jpeg");
+        String mime = call.getString("mime", "image/jpeg").toLowerCase(java.util.Locale.ROOT);
         final long expectedBytes;
         try {
             expectedBytes = RestoreLengthPolicy.requirePositiveLength(call.getData().opt("expectedBytes"));
-            if (!mime.matches("(?i)image/[a-z0-9][a-z0-9.+-]*"))
+            if (!PublicMediaWritePolicy.isMediaMime(mime) || !mime.startsWith("image/"))
                 throw new IllegalArgumentException("Invalid image type");
         } catch (IllegalArgumentException invalid) {
             call.reject("Invalid edited image");
@@ -1261,32 +1291,7 @@ public class SecureVaultPlugin extends Plugin {
             call.reject("base64 is required");
             return;
         }
-        // Stream rather than materializing a second complete decoded array.
-        // File writes are blocking even with fixed-size decode buffers.
-        // Keep Android's UI/Chromium bridge responsive during large exports.
-        new Thread(() -> {
-        try (InputStream bytes = PublicMediaStreams.fromBase64(base64)) {
-            String savedPath;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                savedPath = writePublishedMedia(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        name, mime, Environment.DIRECTORY_PICTURES + "/NovaGallery",
-                        bytes, expectedBytes).toString();
-            } else {
-                File dir = PublicMediaWritePolicy.legacyPublicDirectory(
-                        Environment.getExternalStorageDirectory(),
-                        Environment.DIRECTORY_PICTURES + "/NovaGallery");
-                File output = PublicMediaStreams.writeLegacy(dir, name, bytes, expectedBytes);
-                savedPath = output.getAbsolutePath();
-                registerLegacyPublicMedia(output, mime);
-            }
-            JSObject ret = new JSObject();
-            ret.put("path", savedPath);
-            ret.put("bytesWritten", expectedBytes);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("save failed");
-        }
-        }, "NovaGalleryMediaSave").start();
+        writePublicFileAsync(call, base64, name, mime,
+                Environment.DIRECTORY_PICTURES + "/NovaGallery", expectedBytes);
     }
 }

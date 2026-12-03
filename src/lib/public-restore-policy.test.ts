@@ -29,3 +29,14 @@ describe("Safe restored file publication receipts", () => {
     ]) expect(isPublishedMediaDestination(path)).toBe(false);
   });
 });
+
+
+it("rejects volume roots and incomplete legacy paths while retaining OEM storage aliases",()=>{
+  for(const path of ["/storage/emulated","/storage/emulated/0","/storage/emulated/0/DCIM",
+    "/storage/emulated/legacy/DCIM/a.jpg","/storage/1234-5678","/storage/1234-5678/Pictures",
+    "/sdcard/Pictures","/mnt/sdcard/Movies","/storage/self/primary","/sdcard/ /a.jpg"])
+    expect(isPublishedMediaDestination(path)).toBe(false);
+  for(const path of ["/storage/1234-5678/DCIM/a.jpg","/storage/sdcard0/Pictures/a",
+    "/storage/self/primary/DCIM/a.jpg","/storage/emulated/10/Movies/clip.mp4"])
+    expect(isPublishedMediaDestination(path)).toBe(true);
+});

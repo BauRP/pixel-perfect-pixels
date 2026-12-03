@@ -132,3 +132,30 @@ it("validates and normalizes the restored media MIME before public writing",asyn
   await expect(restoreToPublic({...input,mime:"VIDEO/MP4"})).resolves.toBe(video);
   expect(mock.restore).toHaveBeenLastCalledWith({...input,mime:"video/mp4"});
 });
+
+
+it("prevents overlapping public restore and edit writes and releases the guard after a failed receipt",async()=>{
+  const {restoreToPublic,saveEditedImage}=await import("./native-vault");
+  let finish!:(receipt:{path:string;bytesWritten:number})=>void;
+  mock.restore.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const pending=restoreToPublic(input);
+  await expect(saveEditedImage("AQI=","edited.jpg")).rejects.toThrow("already running");
+  await expect(restoreToPublic(input)).rejects.toThrow("already running");
+  expect(mock.restore).toHaveBeenCalledTimes(1);
+  expect(mock.save).not.toHaveBeenCalled();
+  finish({path:"/storage/emulated/0/DCIM",bytesWritten:3});
+  await expect(pending).rejects.toThrow("complete published");
+  mock.save.mockResolvedValueOnce({path,bytesWritten:2});
+  expect(await saveEditedImage("AQI=","edited.jpg","IMAGE/JPEG")).toBe(path);
+  expect(mock.save).toHaveBeenLastCalledWith({base64:"AQI=",name:"edited.jpg",mime:"image/jpeg",expectedBytes:2});
+});
+
+it("releases the public writer after a native exception and rejects whitespace MIME",async()=>{
+  const {restoreToPublic,saveEditedImage}=await import("./native-vault");
+  await expect(saveEditedImage("AQI=","edited.jpg","image/jpeg\n")).rejects.toThrow("Invalid edited");
+  expect(mock.save).not.toHaveBeenCalled();
+  mock.save.mockRejectedValueOnce(Error("storage unavailable"));
+  await expect(saveEditedImage("AQI=","edited.jpg")).rejects.toThrow("storage unavailable");
+  mock.restore.mockResolvedValueOnce({path,bytesWritten:3});
+  expect(await restoreToPublic(input)).toBe(path);
+});

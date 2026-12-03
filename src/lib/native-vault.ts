@@ -243,19 +243,33 @@ function compactBase64Length(base64: string): number | null {
 }
 
 /** Persist an edited image (base64) into public storage; returns its path. */
+// Both operations create public files. Never overlap heavyweight bridge
+// payloads, or retry a write whose native commit may already have succeeded.
+let publicMediaWriteInFlight = false;
+async function withPublicMediaWrite<T>(write: () => Promise<T>): Promise<T> {
+  if (publicMediaWriteInFlight) throw new Error("Public media write already running");
+  publicMediaWriteInFlight = true;
+  try { return await write(); }
+  finally { publicMediaWriteInFlight = false; }
+}
+
 export async function saveEditedImage(
   base64: string, name: string, mime = "image/jpeg",
 ): Promise<string> {
   if (!isNative()) return "";
   const expectedBytes = compactBase64Length(base64);
-  if (expectedBytes === null || !/^image\/[a-z0-9][a-z0-9.+-]*$/i.test(mime))
+  const normalizedMime = typeof mime === "string" ? mime.toLowerCase() : "";
+  if (expectedBytes === null || /\s/.test(normalizedMime) ||
+      !/^image\/[a-z0-9][a-z0-9.+-]*$/.test(normalizedMime))
     throw new Error("Invalid edited image data");
-  const res = await SecureVault.saveImage({ base64, name, mime, expectedBytes });
-  const path = res?.path;
-  if (!isPublishedMediaDestination(path) || res?.bytesWritten !== expectedBytes ||
-      (path.startsWith("content://") && path.split("/")[4] !== "images"))
-    throw new Error("Android did not confirm a complete published edited image");
-  return path;
+  return withPublicMediaWrite(async () => {
+    const res = await SecureVault.saveImage({ base64, name, mime: normalizedMime, expectedBytes });
+    const path = res?.path;
+    if (!isPublishedMediaDestination(path) || res?.bytesWritten !== expectedBytes ||
+        (path.startsWith("content://") && path.split("/")[4] !== "images"))
+      throw new Error("Android did not confirm a complete published edited image");
+    return path;
+  });
 }
 
 /**
@@ -334,13 +348,15 @@ export async function restoreToPublic(opts: {
   const mime = typeof opts.mime === "string" ? opts.mime.toLowerCase() : "";
   if (/\s/.test(mime) || !/^(?:image|video)\/[a-z0-9][a-z0-9.+-]*$/.test(mime))
     throw new Error("Invalid restored media type");
-  const res = await SecureVault.restoreFile({...opts, mime});
-  const path = res?.path;
-  // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
-  // A bogus bridge reply must never authorize deleting the encrypted copy.
-  const expectedCollection = mime.startsWith("video/") ? "video" : "images";
-  if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes ||
-      (path.startsWith("content://") && path.split("/")[4] !== expectedCollection))
-    throw new Error("Android did not confirm a complete published restored file");
-  return path;
+  return withPublicMediaWrite(async () => {
+    const res = await SecureVault.restoreFile({...opts, mime});
+    const path = res?.path;
+    // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
+    // A bogus bridge reply must never authorize deleting the encrypted copy.
+    const expectedCollection = mime.startsWith("video/") ? "video" : "images";
+    if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes ||
+        (path.startsWith("content://") && path.split("/")[4] !== expectedCollection))
+      throw new Error("Android did not confirm a complete published restored file");
+    return path;
+  });
 }
