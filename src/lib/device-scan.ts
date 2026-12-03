@@ -713,8 +713,9 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
     }
     // A narrower grant must never leave previously authorized thumbnails
     // on screen if the following MediaStore query fails.
-    if ((st === "partial" && state.mediaPermission === "granted") || st === "denied" ||
-        (st === "prompt" && (state.mediaPermission === "granted" || state.mediaPermission === "partial"))) {
+    if (((state.mediaPermission === "granted" || state.mediaPermission === "partial") &&
+         st !== state.mediaPermission) || st === "denied") {
+      mediaAccessNeedsRefresh = true;
       dropRemovedThumbnails([]);
       set({ albums: [], mediaPermission: st });
     } else set({ mediaPermission: st });
@@ -755,6 +756,7 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
   if ((response?.permissionChanged !== undefined && typeof response.permissionChanged !== "boolean") ||
       (response?.permissionChanged === true && !isMediaPermissionState(response.permissionState)) ||
       (response?.permissionState !== undefined && !isMediaPermissionState(response.permissionState))) {
+    mediaAccessNeedsRefresh = true;
     dropRemovedThumbnails([]);
     set({ albums: [], mediaPermission: "unknown" });
     throw new Error("Invalid MediaStore permission receipt");
@@ -762,11 +764,12 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
   if (response?.permissionState !== undefined) {
     const reported = response.permissionState;
     if (response.permissionChanged === true || reported !== state.mediaPermission) {
-      const narrowed = reported !== "granted";
-      if (narrowed) {
-        dropRemovedThumbnails([]);
-        set({ albums: [], mediaPermission: reported });
-      } else set({ mediaPermission: reported });
+      // Native can report an access/lifecycle change while the coarse
+      // permission label remains full. Retire old row objects and their
+      // pending/cached bytes even in that case; a fresh index must replace them.
+      mediaAccessNeedsRefresh = true;
+      dropRemovedThumbnails([]);
+      set({ albums: [], mediaPermission: reported });
       return { status: reported === "denied" ? "permission_denied" : "unavailable",
         albums: [], errors: ["media permission changed during query"], roots: [] };
     }

@@ -933,6 +933,10 @@ export async function showPrivacyOptions(): Promise<boolean> {
           const consent = await readConsentSnapshot();
           if (consentFreshness.isCurrent(token)) onConsent(consent);
         } catch { /* remain consent-pending until an authoritative update */ }
+      } else if (state === "CONSENT_PENDING") {
+        // An opening event is newer but not final. A legacy/incomplete
+        // closing receipt still needs the same bounded reconciliation.
+        void refreshPendingConsent();
       }
     }
     watchPrivacy();

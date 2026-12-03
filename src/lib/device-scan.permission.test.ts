@@ -574,3 +574,32 @@ it("keeps old full-grant bytes inaccessible when explicit reselect succeeds but 
   const current = deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
   await expect(materializeFile(current)).resolves.toBeInstanceOf(File);
 });
+
+it.each(["same-full-receipt", "partial-to-full-check"] as const)("retires old row bytes after %s access change", async mode => {
+  mock.check.mockResolvedValue({state:mode === "same-full-receipt" ? "granted" : "partial"});
+  const {deviceScan,materializeFile} = await import("./device-scan");
+  await deviceScan.scan();
+  const original = deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  mock.read.mockResolvedValueOnce({data:"AQID"});
+  await materializeFile(original);
+  let finish!: (value:{data:string}) => void;
+  mock.read.mockImplementationOnce(() => new Promise(resolve => {finish=resolve;}));
+  const pending = expect(materializeFile(original,{fresh:true})).rejects.toThrow("Media no longer available");
+  await vi.waitFor(() => expect(mock.read).toHaveBeenCalledTimes(2));
+  mock.check.mockResolvedValue({state:"granted"});
+  if (mode === "same-full-receipt")
+    mock.items.mockResolvedValueOnce({items:[],permissionState:"granted",permissionChanged:true});
+  else mock.items.mockRejectedValueOnce(new Error("provider unavailable"));
+  await deviceScan.scan();
+  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+  expect(original.file).toBeNull();
+  await deviceScan.scan();
+  const current = deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  expect(current).not.toBe(original);
+  finish({data:"AQID"});
+  await pending;
+  await expect(materializeFile(original)).rejects.toThrow("Media no longer available");
+  mock.read.mockResolvedValueOnce({data:"BAUG"});
+  await expect(materializeFile(current)).resolves.toBeInstanceOf(File);
+});
