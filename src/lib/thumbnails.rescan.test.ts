@@ -11,6 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const photo = (id: string, url: string, mtime = 1): ScannedItem => ({
@@ -56,8 +57,8 @@ describe("thumbnail rescans and deletion lifecycle", () => {
     const { getThumb, dropThumbnails } = await import("./thumbnails");
     const item = { ...photo("item", "blob:gallery-owned"), file: new File(["a"], "photo.jpg") };
     const pending = getThumb(item);
-    await Promise.resolve(); // start async image decode
-    expect(create).toHaveBeenCalledTimes(1);
+    // Observe the actual decoder admission, not an assumed microtask count.
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     dropThumbnails(["item"]);
     finish(bitmap);
     expect(await pending).toBe(item.url);

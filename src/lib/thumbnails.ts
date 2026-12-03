@@ -102,10 +102,11 @@ function waitForVideoEvent(video: HTMLVideoElement, eventName: string, limitMs: 
   });
 }
 
-function boundedCanvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+let activeCanvasEncodes = 0;
+export function boundedCanvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   // Older WebViews can decode images and draw canvas without canvas.toBlob.
   // Our previews are at most 256px, so a small PNG fallback is safe here.
-  if (typeof canvas.toBlob !== "function") {
+  if (typeof canvas.toBlob !== "function" || activeCanvasEncodes >= 2) {
     const data = canvas.toDataURL("image/png");
     if (!data.startsWith("data:image/png;base64,")) return Promise.reject(new Error("thumbnail encoding failed"));
     const binary = atob(data.slice("data:image/png;base64,".length));
@@ -113,14 +114,24 @@ function boundedCanvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return Promise.resolve(new Blob([bytes], { type: "image/png" }));
   }
+  activeCanvasEncodes++;
   return new Promise<Blob>((resolve, reject) => {
     let finished = false;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      activeCanvasEncodes--;
+    };
     const timer = setTimeout(() => {
       finished = true;
       reject(new Error("thumbnail encoding timeout"));
     }, 4000);
     try {
       canvas.toBlob((blob) => {
+        // The native browser encoder may complete after the UI deadline.
+        // Release its physical slot exactly once and discard late output.
+        release();
         if (finished) return;
         finished = true;
         clearTimeout(timer);
@@ -128,6 +139,7 @@ function boundedCanvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
         else reject(new Error("toBlob failed"));
       }, "image/webp", 0.72);
     } catch (error) {
+      release();
       finished = true;
       clearTimeout(timer);
       reject(error);
@@ -181,7 +193,10 @@ export async function readBoundedBitmap(file: File): Promise<ImageBitmap | null>
   activeBitmapDecodes++;
   let expired = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const work = Promise.resolve().then(() => createImageBitmap(file)).then(bitmap => {
+  let physical: Promise<ImageBitmap>;
+  try { physical = Promise.resolve(createImageBitmap(file)); }
+  catch { activeBitmapDecodes--; return null; }
+  const work = physical.then(bitmap => {
     if (expired) {
       bitmap.close?.();
       return null;

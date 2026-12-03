@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createSingleFlightRefresh, createSystemBarRefresh } from "./single-flight-refresh";
+import { createBoundedSnapshotReader, createSingleFlightRefresh, createSystemBarRefresh } from "./single-flight-refresh";
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -72,4 +72,27 @@ it("keeps native navigation appearance responsive while an optional status bar c
   finish();
   await tick();
   expect(optional).toHaveBeenCalledTimes(2);
+});
+
+
+it("retires a missing native snapshot callback without unlimited outstanding bridge reads",async()=>{
+  vi.useFakeTimers();
+  try{
+    let late!:(value:number)=>void;
+    const read=vi.fn().mockImplementationOnce(()=>new Promise<number>(resolve=>{late=resolve;}))
+      .mockImplementationOnce(()=>new Promise<number>(()=>{})).mockResolvedValueOnce(24);
+    const snapshot=createBoundedSnapshotReader<number>(read,5000);
+    const first=snapshot().catch(()=>null);
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(await first).toBeNull();
+    const second=snapshot().catch(()=>null);
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(await second).toBeNull();
+    await expect(snapshot()).rejects.toThrow("busy");
+    expect(read).toHaveBeenCalledTimes(2);
+    late(99);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await snapshot()).toBe(24);
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
 });

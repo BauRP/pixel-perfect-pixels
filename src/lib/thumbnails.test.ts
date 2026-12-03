@@ -239,3 +239,40 @@ it("bounds stalled offscreen encoders and releases their physical slot only afte
   expect(await boundedOffscreenBlob(canvas)).toBe(blob);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+
+it("keeps stalled HTML canvas callbacks physically bounded and falls back to small PNG",async()=>{
+  vi.useFakeTimers();
+  const {boundedCanvasBlob}=await import("./thumbnails");
+  let late!:(blob:Blob|null)=>void;
+  const encoded=new Blob(["poster"]);
+  const toBlob=vi.fn().mockImplementationOnce(cb=>{late=cb;})
+    .mockImplementationOnce(()=>{}).mockImplementationOnce(cb=>cb(encoded));
+  const toDataURL=vi.fn(()=> "data:image/png;base64,AQID");
+  const canvas={toBlob,toDataURL} as unknown as HTMLCanvasElement;
+  const first=boundedCanvasBlob(canvas).catch(()=>null);
+  const second=boundedCanvasBlob(canvas).catch(()=>null);
+  await vi.advanceTimersByTimeAsync(4001);
+  expect(await first).toBeNull();
+  expect(await second).toBeNull();
+  expect((await boundedCanvasBlob(canvas)).size).toBe(3);
+  expect(toBlob).toHaveBeenCalledTimes(2);
+  expect(toDataURL).toHaveBeenCalledTimes(1);
+  late(encoded); late(encoded);
+  expect(await boundedCanvasBlob(canvas)).toBe(encoded);
+  expect(toBlob).toHaveBeenCalledTimes(3);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("releases physical bitmap capacity if an older browser throws synchronously",async()=>{
+  const {readBoundedBitmap}=await import("./thumbnails");
+  const bitmap={close:vi.fn()} as unknown as ImageBitmap;
+  const decode=vi.fn().mockImplementationOnce(()=>{throw Error("unsupported");})
+    .mockImplementationOnce(()=>{throw Error("unsupported");})
+    .mockResolvedValueOnce(bitmap);
+  vi.stubGlobal("createImageBitmap",decode);
+  const file=new File(["photo"],"photo.jpg");
+  expect(await readBoundedBitmap(file)).toBeNull();
+  expect(await readBoundedBitmap(file)).toBeNull();
+  expect(await readBoundedBitmap(file)).toBe(bitmap);
+});

@@ -680,8 +680,11 @@ function start(): Promise<void> {
 export function activateNativeAdSlot(): () => void {
   screenActive += 1;
   if (isNativeAdSupported()) {
-    if (screenActive === 1 && typeof document !== "undefined")
+    if (screenActive === 1 && typeof document !== "undefined") {
       document.addEventListener("visibilitychange", onAdVisibilityChange);
+      // A WebView restored from its page cache may not emit visibilitychange.
+      window.addEventListener("pageshow", resumeVisibleAds);
+    }
     if (hasMeasuredGalleryLayout()) {
       if (started) resumeVisibleAds();
       else startAdsAfterLayout();
@@ -693,7 +696,10 @@ export function activateNativeAdSlot(): () => void {
     released = true;
     screenActive = Math.max(0, screenActive - 1);
     if (screenActive === 0) {
-      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onAdVisibilityChange);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onAdVisibilityChange);
+        window.removeEventListener("pageshow", resumeVisibleAds);
+      }
       if (isNativeAdSupported()) hideNativeAd();
       bootReadyCancel?.();
       bootReadyCancel = null;

@@ -1108,3 +1108,21 @@ it("refreshes the UMP settings entry on pageshow and removes the listener after 
   await Promise.resolve();
   expect(mock.privacyStatus).toHaveBeenCalledTimes(calls);
 });
+
+
+it("recovers pending UMP consent when the gallery page returns and detaches on unmount",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.getConsentStatus.mockResolvedValue({required:false,resolved:true,canRequestAds:true});
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+  }finally{stop();}
+  const reads=mock.getConsentStatus.mock.calls.length;
+  const netReads=mock.getNetworkState.mock.calls.length;
+  window.dispatchEvent(new Event("pageshow"));
+  await Promise.resolve();
+  expect(mock.getConsentStatus).toHaveBeenCalledTimes(reads);
+  expect(mock.getNetworkState).toHaveBeenCalledTimes(netReads);
+});

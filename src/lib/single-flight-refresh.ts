@@ -45,3 +45,25 @@ export function createSystemBarRefresh(
   const legacyRefresh = createSingleFlightRefresh(legacyStatusBar);
   return () => { nativeRefresh(); legacyRefresh(); };
 }
+
+
+/** Read-only native calls can lose their callback after activity recreation.
+ * Release the logical deadline while capping physical unanswered requests.
+ * Never use this for writes or commands with side effects. */
+export function createBoundedSnapshotReader<T>(
+  read: () => Promise<T>, deadlineMs: number, physicalLimit = 2,
+): () => Promise<T> {
+  let outstanding = 0;
+  return async () => {
+    if (outstanding >= physicalLimit) throw new Error("native snapshot busy");
+    outstanding++;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const operation = Promise.resolve().then(read).finally(() => { outstanding--; });
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("native snapshot timeout")), deadlineMs);
+      });
+      return await Promise.race([operation, deadline]);
+    } finally { if (timer !== undefined) clearTimeout(timer); }
+  };
+}

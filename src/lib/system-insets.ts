@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { createSingleFlightRefresh } from "./single-flight-refresh";
+import { createBoundedSnapshotReader, createSingleFlightRefresh } from "./single-flight-refresh";
 import { normalizeSystemInsets, fitInsetsToViewport, isMeasuredViewport, isTrustedNativeInsetsSnapshot, type RawSystemInsets } from "./insets-math";
 
 type Insets = RawSystemInsets & { measured?: boolean };
@@ -105,10 +105,13 @@ export function initSystemInsets(): void {
   // The Android 10 WebView trace previously showed a burst of parallel
   // getInsets callbacks while the first React frame was still unpainted.
   // Never have more than one native read active or one queued follow-up.
+  // Only read-only snapshots may be retired on timeout. A late result
+  // cannot update CSS and at most two native callbacks can be outstanding.
+  const readSnapshot = createBoundedSnapshotReader(() => nativeInsets.getInsets(), 5000);
   const refresh = createSingleFlightRefresh(async () => {
     const versionAtRequest = pushedVersion;
     try {
-      const snapshot = await nativeInsets.getInsets();
+      const snapshot = await readSnapshot();
       if (versionAtRequest === pushedVersion) apply(snapshot);
     } catch {
       // Activity recreation can reject an obsolete call. We will obtain a

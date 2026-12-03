@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №312 SUCCESS (522/522 Vitest), предыдущий пакет подтверждён и учтён один раз. Новый пакет bounded WebView bitmap/encoder / system theme recovery / legacy MediaScanner сохранён, прирост только после CI.
+> APK №313 FAIL (524/525 Vitest), устранена ошибка порядка вызовов bitmap/rescan; новый пакет bounded HTML canvas / native snapshot recovery / UMP pageshow сохранён. Прирост №313 и нового пакета только после CI. Последний подтверждённый APK №312.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -13,13 +13,13 @@
 - 3\. 🟢 **Галерея и сканирование** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 4\. Производительность и память · **97,5%** · 🟢 +1%
+- 4\. Производительность и память · **97,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
 - 5\. Стабильность запуска · **93%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 6\. Альбомы и отправка · **92,5%** · 🟢 +0,5%
+- 6\. Альбомы и отправка · **92,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
 - 7\. Настройки, языки, темы · **92%** · 0
@@ -28,7 +28,7 @@
 - 8\. Системная навигация · **85,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 9\. Удаление и восстановление · **83,5%** · 🟢 +0,5%
+- 9\. Удаление и восстановление · **83,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
 - 10\. Реклама и UMP · **81%** · 0
@@ -38,13 +38,15 @@
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 3/11. Общий детальный индекс: 85,91%; предыдущий: 85,73%; прирост +0,18 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 3/11. Общий детальный индекс: 85,91%; предыдущий: 85,91%; прирост 0,00 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), исправление №313 и bounded HTML canvas / native snapshot recovery / UMP pageshow.** [Build №313](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46910581572) FAIL на `43f9efff6b620ba5261dcbca3e0d023df84c07b1`: 74/75 suites, 524/525 Vitest; thumbnails.rescan.test.ts ожидал createImageBitmap после единственного microtask, а новый bounded decoder отложил вызов. Вызов физического decoder запускается непосредственно с обработкой synchronous throw и release; тест ожидает фактический admission, сохраняет проверку drop, late generated URL revoke и bitmap.close. Новый код: physical cap 2 HTML canvas callbacks (даже после timeout), small PNG fallback, duplicate callback release guard; read-only native insets snapshot deadline 5s and physical cap 2, latest queued read can recover without accepting late response, no change to trusted measurement/boot handshake. Gallery ad slot resumes on pageshow, same UMP/native admission checks, removes event on unmount. Five new Vitest cases; new/previous packages uncredited until successful CI. API37 №246 SUCCESS compile only; matrix №271 FAIL: Google API24/34/36 and AOSP33 SUCCESS, Google API29/30/33 and AOSP29/30 FAIL, API26 cancelled; previous API24 crash not reproduced. Last verified APK №312 (522/522). Signed release skipped. Overall confirmed 85,91% unchanged. No main, SDK, permission policy, crypto/PIN, storage format, ad ID or visual design changes. AGENTS2 unchanged. Local device tests excluded from software backlog. Next: confirm package, finish remaining memory and file operations; continue navigation/ads/startup without unverified renderer workaround.
+>
 > **2026-12-02 — этап 1 (80/20), подтверждение №312 и bounded WebView bitmap/encoder / system theme recovery / legacy MediaScanner.** [Build №312](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46904358845) SUCCESS на `84afb848abe61871e2364c05931c2e19f8a190e5`: 75/75 suites, 522/522 Vitest, обе Gradle сборки SUCCESS; [APK №312](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-312-a1/app-debug.apk) + SHA256 опубликованы. API37 №245 SUCCESS compile only; signed release skipped; матрица №269 FAIL: Google API26/34/36, AOSP33 SUCCESS; Google API29/30/33, AOSP29/30 FAIL; API24 instrumentation aborted System has crashed, no app crashes recorded, root cause unconfirmed; №270 in_progress при сверке. Пакет №312 начислен однократно: память 96,5→97,5 (stream wallpaper / cover thumbnails), альбомы 92→92,5 (covers), удаление 83→83,5 (MIME admission); индекс 85,73→85,91%. Новый код: browser createImageBitmap deadline 8s and physical cap 2, late bitmap closed; fallback legacy decoder; offscreen encoder deadline 4s with physical cap 2, HTML canvas fallback, synchronous canvas/source error clears timers. System theme retries initial missing matchMedia only at focus/pageshow/visible and retires callbacks on cleanup. Legacy API24–28 file registration uses MediaScannerConnection, no file URI broadcast; durable verified public file receipt remains valid independently of asynchronous indexing, no claim indexing is complete. 3 new Vitest cases. New package uncredited until CI; no local device checks. Android10–13 renderer root cause, Android17 runtime and signed release unresolved; main, SDK, visual design, permissions, schema, crypto/PIN, ad IDs unchanged; AGENTS2 unchanged. Next: confirm current CI, prioritize remaining file operations/navigation/ad/launch; avoid repeating failed workaround without evidence.
 >
 > **2026-12-02 — этап 1 (80/20), подтверждение №311 и stream wallpaper / lightweight album covers / restore MIME admission.** [Build №311](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/46902566209) SUCCESS на `5392582cf86b38811b4a84e93e8b3f59054dcad1`: 75/75 suites, 518/518 Vitest, обе Gradle сборки SUCCESS; [APK №311](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-311-a1/app-debug.apk) и SHA256 опубликованы. Timeout regression исправлен; API37 №244 SUCCESS compile only; матрица №269 pending при сверке; signed release skipped. Пакеты №309–311 учтены однократно: память 95→96,5 (legacy images + native video posters + source-aware lazy tiles), запуск 92,5→93 (legacy observer fallback), настройки 91,5→92 (theme listener retirement), навигация 85→85,5 (independent system bar refresh), реклама 79,5→81 (ad lifecycle retirement, log isolation, UMP pageshow). Индекс 85,32→85,73%. Новый пакет: обложки фотоальбомов используют существующий bounded thumbnail cache only on intersection, original lazy image fallback if observer unavailable or expired poster; видео-иконки и дизайн неизменны. Wallpaper content URI, file and base64 decoded via two closed input streams, sample size bounded by 2560px, recycled bitmap, native and JS single-flight guards cover fallback; generic errors. Restore MIME validated and normalized on both sides before public writing; unrecognized media is rejected without discarding encrypted original. 4 new Vitest + 2 JVM cases; новый пакет ожидает CI, проценты не начислены. Known Android10–13 renderer root cause, API37 runtime and signed release unresolved. No main, SDK, visual design, permission policy, schema, crypto/PIN or ad ID changes; AGENTS2 unchanged. Next: verify new package, continue remaining file, system navigation, advertising and startup development; manual device tests outside software backlog.
