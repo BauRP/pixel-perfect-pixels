@@ -29,12 +29,27 @@ final class PublicMediaDeletionPolicy {
         java.util.HashSet<String> rows = new java.util.HashSet<>();
         for (String path : paths) {
             Uri uri = path == null ? null : Uri.parse(path);
-            if (!isPublicMediaUri(uri)) continue;
-            List<String> segments = uri.getPathSegments();
-            String key = segments.get(0) + "/" + segments.get(segments.size() - 1);
-            if (!rows.add(key)) return false;
+            String key = resolvedTargetKey(uri, null);
+            if (key != null && !rows.add(key)) return false;
         }
         return true;
+    }
+
+    /** Compare the resolved provider row or canonical legacy file, not
+     * the input spelling. A legacy path may resolve to a URI already in the
+     * same selection. Reject that alias before any destructive operation. */
+    static String resolvedTargetKey(Uri uri, String legacyPath) {
+        if (uri != null) {
+            if (!isPublicMediaUri(uri)) return null;
+            List<String> segments = uri.getPathSegments();
+            return "row:" + segments.get(0) + "/" + segments.get(segments.size() - 1);
+        }
+        if (!isUnindexedMediaFile(legacyPath)) return null;
+        try {
+            return "file:" + new File(legacyPath).getCanonicalPath();
+        } catch (IOException | SecurityException ignored) {
+            return null;
+        }
     }
 
     /** MediaStore.Files addresses are used by the scanner. Resolve the

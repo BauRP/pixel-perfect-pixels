@@ -66,6 +66,23 @@ public class PublicMediaDeletionPolicyTest {
                 "content://media/external_primary/video/media/18")));
     }
 
+    @Test public void resolvedTargetsCollapseAliasesWithoutMergingVolumes() {
+        Uri indexed = Uri.parse("content://media/external/file/17");
+        Uri typed = Uri.parse("content://media/external/images/media/17");
+        assertEquals(PublicMediaDeletionPolicy.resolvedTargetKey(indexed, null),
+                PublicMediaDeletionPolicy.resolvedTargetKey(typed, null));
+        assertNotEquals(PublicMediaDeletionPolicy.resolvedTargetKey(indexed, null),
+                PublicMediaDeletionPolicy.resolvedTargetKey(
+                        Uri.parse("content://media/external_primary/images/media/17"), null));
+        String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+        String first = PublicMediaDeletionPolicy.resolvedTargetKey(null, root + "/DCIM/a.jpg");
+        assertNotNull(first);
+        assertEquals(first, PublicMediaDeletionPolicy.resolvedTargetKey(null, root + "/DCIM/./a.jpg"));
+        assertNull(PublicMediaDeletionPolicy.resolvedTargetKey(null, root + "/Android/data/app/a.jpg"));
+        assertNull(PublicMediaDeletionPolicy.resolvedTargetKey(
+                Uri.parse("content://private.app/files/17"), null));
+    }
+
     @Test public void legacyFallbackOnlyAcceptsPublicPhotoAndVideoNames() {
         String root = Environment.getExternalStorageDirectory().getAbsolutePath();
         assertTrue(PublicMediaDeletionPolicy.isUnindexedMediaFile(root + "/DCIM/a.JPG"));

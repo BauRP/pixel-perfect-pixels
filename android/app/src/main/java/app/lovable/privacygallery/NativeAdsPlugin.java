@@ -91,6 +91,9 @@ public class NativeAdsPlugin extends Plugin {
     private final NativeAdSdkGate sdkGate = new NativeAdSdkGate();
     private static final long SDK_INIT_TIMEOUT_MS = 35_000L;
     private final AtomicBoolean consentFlowStarted = new AtomicBoolean(false);
+    // Main-thread admission: after handing control to UMP, never replay
+    // an uncertain request just because an optional follow-up throws.
+    private boolean consentUpdateSubmitted;
     private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
     private ConsentInformation consentInfo = null;
     /** True once the consent info request for this session has completed (success or error). */
@@ -120,7 +123,19 @@ public class NativeAdsPlugin extends Plugin {
         final Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!consentFlowStarted.compareAndSet(false, true)) return;
-        activity.runOnUiThread(this::gatherConsent);
+        activity.runOnUiThread(() -> {
+            try {
+                gatherConsent();
+            } catch (RuntimeException unavailable) {
+                // An unavailable optional UMP service must not crash the
+                // Activity or strand the once-per-session admission guard.
+                // Retry admission only if no UMP request was submitted.
+                if (!consentUpdateSubmitted) consentFlowStarted.set(false);
+                debugConsentFallback = false;
+                consentResolved = false;
+                Log.w(TAG, "Consent initialization unavailable");
+            }
+        });
     }
 
     /**
@@ -187,13 +202,26 @@ public class NativeAdsPlugin extends Plugin {
             pb.setConsentDebugSettings(db.build());
         }
         ConsentRequestParameters params = pb.build();
+        consentUpdateSubmitted = true;
         activity.runOnUiThread(() -> consentInfo.requestConsentInfoUpdate(activity, params,
-                () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
-                    if (formError != null) Log.w(TAG, "consent form: " + formError.getMessage());
-                    onConsentResolved();
-                }),
+                () -> {
+                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
+                    try {
+                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
+                            if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
+                            if (formError != null) Log.w(TAG, "consent form unavailable");
+                            onConsentResolved();
+                        });
+                    } catch (RuntimeException unavailable) {
+                        // UMP did not show a form. No synthetic grant, no
+                        // duplicate form attempt and no ad-failure backoff.
+                        Log.w(TAG, "Consent form unavailable");
+                        onConsentResolved();
+                    }
+                },
                 requestError -> {
-                    Log.w(TAG, "consent info update failed: " + requestError.getMessage());
+                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
+                    Log.w(TAG, "Consent info update failed");
                     onConsentResolved();
                 }));
         if (consentInfo.canRequestAds()) initSdk();

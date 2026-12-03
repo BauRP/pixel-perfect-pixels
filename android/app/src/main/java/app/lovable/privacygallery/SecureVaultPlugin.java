@@ -544,6 +544,12 @@ public class SecureVaultPlugin extends Plugin {
         List<PendingIntent> android10Requests = new ArrayList<>();
         ContentResolver resolver = getContext().getContentResolver();
 
+        // Resolve the whole batch before touching any original. Raw URI
+        // admission alone cannot see a legacy path that resolves to the
+        // same MediaStore row, or two spellings of one unindexed file.
+        java.util.Map<String, Uri> resolvedUris = new java.util.LinkedHashMap<>();
+        java.util.Map<String, String> legacyFiles = new java.util.HashMap<>();
+        java.util.Set<String> resolvedTargets = new java.util.HashSet<>();
         for (String original : paths) {
             if (original == null || original.length() == 0) continue;
             // Never send delete requests to arbitrary content providers or
@@ -564,17 +570,18 @@ public class SecureVaultPlugin extends Plugin {
                 continue;
             }
             if (uri == null) {
-                if (Build.VERSION.SDK_INT <= 28 &&
-                        PublicMediaDeletionPolicy.isUnindexedMediaFile(publicPath)) {
-                    File file = new File(publicPath);
-                    if (file.isFile() && file.delete()) {
-                        deleted.add(original);
-                    } else {
-                        failed.add(original);
+                if (Build.VERSION.SDK_INT <= 28) {
+                    String key = PublicMediaDeletionPolicy.resolvedTargetKey(null, publicPath);
+                    if (key != null) {
+                        if (!resolvedTargets.add(key)) {
+                            call.reject("Duplicate resolved media target");
+                            return;
+                        }
+                        legacyFiles.put(original, publicPath);
+                        continue;
                     }
-                } else {
-                    failed.add(original);
                 }
+                failed.add(original);
                 continue;
             }
             // The scanner keeps its original /file/ URI as the stable ID.
@@ -588,6 +595,34 @@ public class SecureVaultPlugin extends Plugin {
                 }
                 uri = typed;
             }
+            String key = PublicMediaDeletionPolicy.resolvedTargetKey(uri, null);
+            if (key == null) {
+                failed.add(original);
+                continue;
+            }
+            if (!resolvedTargets.add(key)) {
+                call.reject("Duplicate resolved media target");
+                return;
+            }
+            resolvedUris.put(original, uri);
+        }
+
+        for (String original : paths) {
+            String legacy = legacyFiles.get(original);
+            if (legacy != null) {
+                boolean removed = false;
+                try {
+                    // Revalidate immediately before touching a legacy file.
+                    if (PublicMediaDeletionPolicy.isUnindexedMediaFile(legacy)) {
+                        File file = new File(legacy);
+                        removed = file.isFile() && file.delete();
+                    }
+                } catch (RuntimeException ignored) { /* not confirmed */ }
+                (removed ? deleted : failed).add(original);
+                continue;
+            }
+            Uri uri = resolvedUris.get(original);
+            if (uri == null) continue; // rejected in preflight
             try {
                 if (resolver.delete(uri, null, null) > 0) {
                     deleted.add(original);
