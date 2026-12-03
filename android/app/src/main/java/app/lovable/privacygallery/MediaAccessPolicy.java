@@ -29,6 +29,14 @@ final class MediaAccessPolicy {
                 && isSameAccess(before, beforeEpoch, after, afterEpoch, permissionDialogOpen, foreground);
     }
 
+    /** A returned confirmation must not let a new grant impersonate the
+     * original selection. Direct deletes have no separate dialog fingerprint. */
+    static boolean canVerifyConfirmedDeletion(Integer originalGrants, int currentGrants,
+                                               boolean permissionDialogOpen) {
+        return !permissionDialogOpen && "granted".equals(grantedState(currentGrants))
+                && (originalGrants == null || originalGrants == currentGrants);
+    }
+
     /** A missing row is deletion evidence only under stable full access.
      * Unlike thumbnails, system deletion verification may run before resume. */
     static boolean canConfirmAbsence(int before, long beforeEpoch, int after, long afterEpoch,

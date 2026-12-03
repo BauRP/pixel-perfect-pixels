@@ -875,11 +875,15 @@ public class SecureVaultPlugin extends Plugin {
     }
 
     private boolean mediaExists(Uri uri) {
+        return mediaExists(uri, null);
+    }
+
+    private boolean mediaExists(Uri uri, Integer originalGrants) {
         // Selected-media access can hide an existing row without deleting it.
         try {
             long epoch = mediaAccessEpoch.get();
             int grants = mediaGrantMask();
-            if (!"granted".equals(MediaAccessPolicy.grantedState(grants)) || pendingMediaCall != null)
+            if (!MediaAccessPolicy.canVerifyConfirmedDeletion(originalGrants, grants, pendingMediaCall != null))
                 return true;
             try (Cursor cursor = getContext().getContentResolver().query(
                     uri, new String[] { MediaStore.MediaColumns._ID }, null, null, null)) {
@@ -913,6 +917,7 @@ public class SecureVaultPlugin extends Plugin {
             return;
         }
         final PluginCall call = plugin.pendingDeleteCall;
+        final int originalGrants = plugin.pendingDeleteGrantMask;
         final List<String> deleted = plugin.pendingAlreadyDeleted != null
                 ? new ArrayList<>(plugin.pendingAlreadyDeleted) : new ArrayList<>();
         final List<String> failed = plugin.pendingFailedPaths != null
@@ -937,7 +942,9 @@ public class SecureVaultPlugin extends Plugin {
             new Thread(() -> {
                 for (int i = 0; i < paths.size(); i++) {
                     if (plugin.pendingDeleteCall != call) return;
-                    boolean removed = !plugin.mediaExists(uris.get(i));
+                    // The system may have performed deletion, but a changed
+                    // read grant cannot prove the original row is absent.
+                    boolean removed = !plugin.mediaExists(uris.get(i), originalGrants);
                     (removed ? deleted : failed).add(paths.get(i));
                 }
                 owner.runOnUiThread(() -> plugin.finishVerifiedDelete(owner, call, deleted, failed));

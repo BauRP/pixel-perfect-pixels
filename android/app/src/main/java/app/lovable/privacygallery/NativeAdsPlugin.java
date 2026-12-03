@@ -446,7 +446,12 @@ public class NativeAdsPlugin extends Plugin {
         // release form ownership, so JS never observes a torn grant/status.
         mainHandler.post(() -> {
             ensureConsentFlow();
-            call.resolve(consentStatus());
+            JSObject snapshot = consentStatus();
+            // This authoritative read can be the first evidence of a lost
+            // permission event. Do not leave a stale native creative alive.
+            if (!snapshot.optBoolean("canRequestAds", false) && (nativeAd != null || loading))
+                tearDown();
+            call.resolve(snapshot);
         });
     }
 
@@ -503,10 +508,12 @@ public class NativeAdsPlugin extends Plugin {
 
     @PluginMethod
     public void getPrivacyOptionsStatus(final PluginCall call) {
-        ensureConsentFlow();
-        JSObject r = new JSObject();
-        r.put("required", privacyOptionsRequired());
-        call.resolve(r);
+        mainHandler.post(() -> {
+            ensureConsentFlow();
+            JSObject r = new JSObject();
+            r.put("required", privacyOptionsRequired());
+            call.resolve(r);
+        });
     }
 
     @PluginMethod
@@ -843,7 +850,8 @@ public class NativeAdsPlugin extends Plugin {
         activity.runOnUiThread(() -> {
             JSObject res = new JSObject();
             discardExpiredAd();
-            if (!activityForeground || activity.isFinishing() || activity.isDestroyed()) {
+            if (activity != getActivity() || !activityForeground
+                    || activity.isFinishing() || activity.isDestroyed()) {
                 if (clipFrame != null) clipFrame.setVisibility(View.GONE);
                 res.put("shown", false);
                 res.put("reason", "HIDDEN");

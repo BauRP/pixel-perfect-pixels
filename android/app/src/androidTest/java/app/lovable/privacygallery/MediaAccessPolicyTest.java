@@ -37,6 +37,17 @@ public class MediaAccessPolicyTest {
         assertFalse(MediaAccessPolicy.canUseDeletionSelection(0, 2, 0, 2, false, true));
     }
 
+    @Test public void confirmationCannotBorrowAChangedReadGrant() {
+        int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
+        assertTrue(MediaAccessPolicy.canVerifyConfirmedDeletion(full, full, false));
+        assertTrue(MediaAccessPolicy.canVerifyConfirmedDeletion(null, full, false));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(full, full, true));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(full, MediaAccessPolicy.SELECTED, false));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(MediaAccessPolicy.SELECTED, full, false));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(full, full | MediaAccessPolicy.ALL_FILES, false));
+        assertFalse(MediaAccessPolicy.canVerifyConfirmedDeletion(null, 0, false));
+    }
+
     @Test public void deletionAbsenceRequiresUnchangedFullAccess() {
         int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
         assertTrue(MediaAccessPolicy.canConfirmAbsence(full, 3, full, 3, false));
