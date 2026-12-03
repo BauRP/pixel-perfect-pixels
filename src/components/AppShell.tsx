@@ -281,6 +281,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     window.addEventListener("focus", schedule);
     return () => {
       disposed = true;
+      publishLayout.dispose();
       if (watchdog !== undefined) clearInterval(watchdog);
       if (pendingRetry !== undefined) clearTimeout(pendingRetry);
       if (paintFallbackTimer !== undefined) clearTimeout(paintFallbackTimer);

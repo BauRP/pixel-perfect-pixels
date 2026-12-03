@@ -112,3 +112,76 @@ it("notifies the frame only after a real asynchronous acknowledgement", async ()
   expect(rejected).not.toHaveBeenCalled();
   expect(retry.isAcknowledged(evidence)).toBe(false);
 });
+
+
+describe("lost native layout acknowledgements", () => {
+  it("retires a lost reply and accepts only the new measured geometry", async () => {
+    vi.useFakeTimers();
+    try {
+      let finishOld!: () => void;
+      let finishNew!: () => void;
+      const send = vi.fn()
+        .mockImplementationOnce(() => new Promise<void>(resolve => { finishOld = resolve; }))
+        .mockImplementationOnce(() => new Promise<void>(resolve => { finishNew = resolve; }));
+      const notify = vi.fn();
+      const publish = createLayoutSignalPublisher(send, 10_000, () => Date.now(), notify, 5000);
+      const changed = {...evidence, viewportHeight: 640};
+      expect(publish(evidence)).toBe(true);
+      expect(publish(changed)).toBe(false);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(publish.isAcknowledged(evidence)).toBe(false);
+      expect(publish(changed)).toBe(true);
+      finishOld();
+      await Promise.resolve();
+      expect(notify).not.toHaveBeenCalled();
+      expect(publish.isAcknowledged(evidence)).toBe(false);
+      expect(publish.isAcknowledged(changed)).toBe(false);
+      finishNew();
+      await Promise.resolve();
+      expect(publish.isAcknowledged(changed)).toBe(true);
+      expect(notify).toHaveBeenCalledTimes(1);
+      publish.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+  it("caps unanswered bridge messages and resumes only when a physical slot frees", async () => {
+    vi.useFakeTimers();
+    try {
+      let finishOld!: () => void;
+      const send = vi.fn()
+        .mockImplementationOnce(() => new Promise<void>(resolve => { finishOld = resolve; }))
+        .mockImplementationOnce(() => new Promise<void>(() => {}))
+        .mockResolvedValue(undefined);
+      const publish = createLayoutSignalPublisher(send, 10_000, () => Date.now(), undefined, 5000);
+      expect(publish(evidence)).toBe(true);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(publish(evidence)).toBe(true);
+      await vi.advanceTimersByTimeAsync(5000);
+      for (let i=0;i<30;i++) expect(publish(evidence)).toBe(false);
+      expect(send).toHaveBeenCalledTimes(2);
+      finishOld();
+      await Promise.resolve();
+      expect(publish.isAcknowledged(evidence)).toBe(false);
+      expect(publish(evidence)).toBe(true);
+      await Promise.resolve();
+      expect(publish.isAcknowledged(evidence)).toBe(true);
+      publish.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+  it("discards pending acknowledgements and timers on frame disposal", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const send = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+      const notify = vi.fn();
+      const publish = createLayoutSignalPublisher(send, 10_000, () => Date.now(), notify);
+      expect(publish(evidence)).toBe(true);
+      publish.dispose();
+      finish();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(publish(evidence)).toBe(false);
+      expect(publish.isAcknowledged(evidence)).toBe(false);
+      expect(notify).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+});

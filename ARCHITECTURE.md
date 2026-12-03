@@ -62,6 +62,10 @@ Existing Safe origPath can contain a relative MediaStore path or a legacy absolu
 
 NativeAdSdkGate now owns initialization tokens separately from AdLoader request epochs. A timeout or Activity destruction retires the attempt before retry; stale success/failure callbacks cannot mutate a newer gate or consume its pending request. Worker startup failure releases the current initialization. Native load admission checks current foreground Activity before acknowledging a request; deferred startRequest revalidates original Activity ownership and foreground before actual SDK load. A late fill from a replaced Activity is destroyed; existing in-flight cache semantics on background remain unchanged. UMP authority, release/test units, backoff and placement remain intact. Two native policy regression tests; integration pending CI.
 
+### Bounded layout acknowledgement recovery (2026-12-03)
+
+The layout evidence publisher previously held its single-flight guard forever when a native callback disappeared. The API29 matrix reports missing safe layout and blank frames; this proves neither that the callback was lost in every scenario nor that this is the sole cause. Retire the logical flight after 5s, keep at most two physical unanswered messages per frame, and accept only the current flight's actual acknowledgement of exact evidence. The existing bounded geometry watchdog may send a fresh measurement when a slot is available; no automatic replay of an old payload, new reload, GPU switch, or fabricated readiness. Dispose the publisher with the measured frame. Existing native geometry validation and mandatory screenshot/runtime gates stay unchanged. Three targeted regression tests; comparison against the same API29/30/33 scenarios required before closing P0.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

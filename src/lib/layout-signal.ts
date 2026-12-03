@@ -3,50 +3,67 @@ import type { GalleryLayoutEvidence } from "./gallery-geometry";
 export type NativeLayoutSignal = GalleryLayoutEvidence & { layoutIssue: string };
 
 /**
- * The native watchdog needs fresh evidence when the layout changes, but a
- * stable frame should not send identical Capacitor callbacks every time an
- * observer or watchdog checks its geometry. A slow repeat allows a transient
- * bridge error to recover without requiring a viewport change.
+ * Coalesce layout evidence and acknowledge only a real native reply.
+ * This particular command reports measurements; it never changes media,
+ * permissions or user data. A lost reply can retire one logical flight,
+ * but at most two physical messages may remain unanswered per frame.
+ * The existing layout watchdog supplies fresh measurements, not a replay
+ * of the old payload. No timer can declare a layout ready.
  */
 export function createLayoutSignalPublisher(
   publish: (signal: NativeLayoutSignal) => void | Promise<void>,
   repeatAfterMs = 10_000,
   clock: () => number = () => Date.now(),
   onAcknowledged?: () => void,
+  acknowledgementDeadlineMs = 5_000,
 ): ((signal: NativeLayoutSignal) => boolean) & {
   isAcknowledged: (signal: NativeLayoutSignal) => boolean;
+  dispose: () => void;
 } {
   let lastSignature: string | null = null;
   let lastSentAt = Number.NEGATIVE_INFINITY;
-  let inFlight = false;
+  let disposed = false;
+  let outstanding = 0;
+  let flight: { timer?: ReturnType<typeof setTimeout> } | null = null;
+  const forget = () => {
+    lastSignature = null;
+    lastSentAt = Number.NEGATIVE_INFINITY;
+  };
   const send = (signal: NativeLayoutSignal): boolean => {
-    if (inFlight) return false;
+    if (disposed || flight !== null || outstanding >= 2) return false;
     const signature = JSON.stringify(signal);
     const now = clock();
-    if (signature === lastSignature && now - lastSentAt < repeatAfterMs) {
-      return false;
-    }
-    // A Capacitor Promise resolving, not merely invoking the proxy, is
-    // evidence that native code received the measurement. Never flood a
-    // stalled bridge; the existing bounded watchdog will try the latest
-    // geometry again after this request completes or rejects.
+    if (signature === lastSignature && now - lastSentAt < repeatAfterMs) return false;
+    // A synchronous throw retains the previous retry behavior. No flight
+    // is acquired until the bridge actually returns a promise.
     const result = publish(signal);
     if (result !== undefined) {
-      inFlight = true;
-      void Promise.resolve(result).then(() => {
+      const lease: { timer?: ReturnType<typeof setTimeout> } = {};
+      flight = lease;
+      outstanding++;
+      lease.timer = setTimeout(() => {
+        if (flight !== lease) return;
+        flight = null;
+        forget();
+        // No new command here: the existing bounded watchdog measures
+        // the actual current DOM and may send it if a physical slot is free.
+      }, acknowledgementDeadlineMs);
+      const settle = (acknowledged: boolean) => {
+        outstanding--;
+        if (lease.timer !== undefined) clearTimeout(lease.timer);
+        // A late reply from a retired flight must never unlock or
+        // acknowledge the newer geometry, including after unmount.
+        if (disposed || flight !== lease) return;
+        flight = null;
+        if (!acknowledged) {
+          forget();
+          return;
+        }
         lastSignature = signature;
         lastSentAt = clock();
-      }, () => {
-        lastSignature = null;
-        lastSentAt = Number.NEGATIVE_INFINITY;
-      }).finally(() => {
-        inFlight = false;
-        // Re-measure the current frame promptly, not the old submitted
-        // geometry. Rejection must not create an immediate retry loop.
-        if (lastSignature === signature) {
-          try { onAcknowledged?.(); } catch { /* observer may be disposed */ }
-        }
-      });
+        try { onAcknowledged?.(); } catch { /* observer may be disposed */ }
+      };
+      void Promise.resolve(result).then(() => settle(true), () => settle(false));
     } else {
       lastSignature = signature;
       lastSentAt = now;
@@ -55,6 +72,12 @@ export function createLayoutSignalPublisher(
   };
   return Object.assign(send, {
     isAcknowledged: (signal: NativeLayoutSignal) =>
-      !inFlight && lastSignature === JSON.stringify(signal),
+      !disposed && flight === null && lastSignature === JSON.stringify(signal),
+    dispose: () => {
+      disposed = true;
+      if (flight?.timer !== undefined) clearTimeout(flight.timer);
+      flight = null;
+      forget();
+    },
   });
 }

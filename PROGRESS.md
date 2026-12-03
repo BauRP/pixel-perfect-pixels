@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №336 SUCCESS: 584/584 Vitest, Java/Gradle PASS. API37 №269 compile PASS, runtime in progress. Новый пакет SDK init callback/foreground pending CI. P0 запуска открыт.
+> APK №337 SUCCESS; API37 №269 SUCCESS 73/73, blank=0; API37 №270 runtime pending. P0 Android10–13: bounded layout acknowledgement recovery pending CI.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -28,7 +28,7 @@
 - 8\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 9\. Удаление и восстановление · **92%** · 0
+- 9\. Удаление и восстановление · **93%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 10\. Реклама и UMP · **89,5%** · 0
@@ -38,15 +38,22 @@
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,32%; предыдущий: 92,32%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,41%; предыдущий: 92,32%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 > **Читать эту сводку первой после графика.** Она заменяет только устаревшие оперативные указания в исторических разделах §0/§10, не удаляет историю. Правила — AGENTS2.md §8.4; технический контракт CI — ARCHITECTURE.md, раздел «Оптимизация процесса сборки и выпуска». Сверять SHA и новые CI до работы, обновлять эту сводку при каждом запросе, не добавлять сюда длинную историю.
 
-- Этап 1, 80/20. Основной пакет рекламы: отдельная generation ownership для каждой MobileAds initialization attempt в NativeAdSdkGate. После timeout/Activity destroy старый success/failure callback не может объявить новый SDK ready, сбросить новую инициализацию или удалить её pending load. Ошибка создания worker освобождает admission; успешный текущий init выполняет только текущий pending request. Native load admission и отложенный SDK start дополнительно требуют текущую Activity и foreground; поздний fill от уничтоженной/сменившейся Activity уничтожается. Уже начатая загрузка при уходе в фон может завершиться в кэш, но не показывается автоматически. Два native regression tests, ad IDs, UMP permission, backoff, формат Native Advanced и SDK не менялись. Новый CI pending.
-- [APK №336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052568) SUCCESS, 81/81 suites, 584/584 Vitest, compiled debug/release JVM and Gradle PASS, signed RC skipped. [API37 №269](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052518) compile PASS, runtime still running; предыдущий restore album/publication пакет ждёт native regression. Последний подтверждённый isolated API37 №268 72/72, blank=0. Готовность 92,32%, 7/11, прирост 0; проценты не начислять повторно или до результата.
-- P0: №293 exact SDK36 pair PASS; Google29/30/33 + AOSP29/30 FAIL, API26/34/36 + AOSP33 PASS; API24 in progress. Причина blank Android10–13 не установлена, прежние GPU/reload обходы не повторять. Full matrix не PASS, SDK36 duplication не отключать. №294 queued. Следующий шаг: подтвердить restore и новый ad lifecycle пакет; затем remaining UMP/deletion, адресный P0 route/layout/bridge experiment, production SDK37 and signed release gates. Личные устройства вне программного долга. AGENTS2/AGENTS/main без изменений, PROGRESS/ARCHITECTURE updated.
+- Этап 1, 80/20, адресный P0 пакет. №293 Google API29 job 144121410108: blank=6, no app crashes, system baseline/resize painted, route_without_safe_layout=13, native_bridge_undefined=7, layout_ready=1. Доказанный дефект кода: layout-signal publisher навсегда удерживал inFlight при потерянном callback; существующий watchdog не мог отправить актуальную геометрию. Гипотеза: потеря layout acknowledgement мешает завершению startup handshake на старых WebView (не доказанная первопричина blank). Новый publisher retires logical flight after 5s, caps physical unanswered messages at 2, ignores retired replies, only actual current reply acknowledges exact geometry, disposes timer/lease on unmount. Existing bounded watchdog supplies fresh DOM evidence; no automatic replay/reload, no GPU change, no fake readiness or skipped safe-area checks. Three Vitest regressions (old/new reply, physical cap, dispose). Новый CI pending; сравнить exact API29/30/33 outcomes and native layout evidence against №293. Не объявлять P0 закрытым по unit test.
+- [APK №336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052568) SUCCESS 584/584 Vitest; [API37 №269](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052518) SUCCESS 73/73 including publicationRequiresExactUniqueVisibleRow, blank=0 wrong_foreground=0. Учтён предыдущий пакет original album/publication один раз: deletion/restore 93% (+1 п.п.), общий 92,41% (+0,09 п.п.), 7/11. [APK №337](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47071487029) SUCCESS, signed RC skipped; [API37 №270](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47071486980) compile PASS, runtime ещё выполнялась. Ad lifecycle прирост не начислять до native result.
+- №293 Google29/30/33 + AOSP29/30 FAIL, API26/34/36/AOSP33 PASS, API24 ещё выполнялась. №294 cancelled; №295 pending. SDK36 pair provenance подтверждён, full matrix not PASS, duplicate build elimination not enabled. Next: compare P0 hypothesis with real CI; confirm previous AdMob init package and finish remaining agreed deletion/UMP, production SDK37, signed release gates. AGENTS2/AGENTS/main unchanged; PROGRESS/ARCHITECTURE updated; owner device checks excluded from code debt.
+
+> **2026-12-03 — предыдущий кодовый пакет (архив):**
+>
+> - Этап 1, 80/20. Основной пакет рекламы: отдельная generation ownership для каждой MobileAds initialization attempt в NativeAdSdkGate. После timeout/Activity destroy старый success/failure callback не может объявить новый SDK ready, сбросить новую инициализацию или удалить её pending load. Ошибка создания worker освобождает admission; успешный текущий init выполняет только текущий pending request. Native load admission и отложенный SDK start дополнительно требуют текущую Activity и foreground; поздний fill от уничтоженной/сменившейся Activity уничтожается. Уже начатая загрузка при уходе в фон может завершиться в кэш, но не показывается автоматически. Два native regression tests, ad IDs, UMP permission, backoff, формат Native Advanced и SDK не менялись. Новый CI pending.
+> - [APK №336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052568) SUCCESS, 81/81 suites, 584/584 Vitest, compiled debug/release JVM and Gradle PASS, signed RC skipped. [API37 №269](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052518) compile PASS, runtime still running; предыдущий restore album/publication пакет ждёт native regression. Последний подтверждённый isolated API37 №268 72/72, blank=0. Готовность 92,32%, 7/11, прирост 0; проценты не начислять повторно или до результата.
+> - P0: №293 exact SDK36 pair PASS; Google29/30/33 + AOSP29/30 FAIL, API26/34/36 + AOSP33 PASS; API24 in progress. Причина blank Android10–13 не установлена, прежние GPU/reload обходы не повторять. Full matrix не PASS, SDK36 duplication не отключать. №294 queued. Следующий шаг: подтвердить restore и новый ad lifecycle пакет; затем remaining UMP/deletion, адресный P0 route/layout/bridge experiment, production SDK37 and signed release gates. Личные устройства вне программного долга. AGENTS2/AGENTS/main без изменений, PROGRESS/ARCHITECTURE updated.
+> 
 
 > **2026-12-03 — предыдущий кодовый пакет (архив):**
 >
