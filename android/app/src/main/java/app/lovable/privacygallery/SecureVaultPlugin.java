@@ -1397,9 +1397,10 @@ public class SecureVaultPlugin extends Plugin {
             // Only the exact visible row confirms publication. Otherwise
             // retain the encrypted source and the potentially public copy.
             try (Cursor cursor = resolver.query(uri,
-                    new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_PENDING },
+                    new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_PENDING,
+                            MediaStore.MediaColumns.RELATIVE_PATH },
                     null, null, null)) {
-                if (!MediaStoreCursorPolicy.isConfirmedPublished(cursor, ContentUris.parseId(uri)))
+                if (!MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(cursor, ContentUris.parseId(uri), relative))
                     throw new IOException("MediaStore publication not confirmed");
             }
             return uri;

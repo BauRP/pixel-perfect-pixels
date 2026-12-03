@@ -852,6 +852,13 @@ public class NativeAdsPlugin extends Plugin {
         activityForeground = true;
         // A failed initial connectivity registration may recover on resume.
         registerNetworkCallback();
+        // UMP may change while JS is suspended. Refresh its authoritative
+        // status before a cached creative can be placed again. Do not start
+        // the initial consent flow just because the gallery resumes.
+        if (consentFlowStarted.get()) {
+            if (!canRequestAds()) tearDown();
+            notifyListeners("consentUpdated", consentStatus(), true);
+        }
         // Do not show automatically: the current gallery slot must send
         // fresh bounds after navigation or foreground restoration.
         discardExpiredAd();

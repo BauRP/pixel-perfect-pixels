@@ -80,6 +80,22 @@ public class MediaStoreCursorPolicyTest {
             }
         }
     }
+    @Test public void publicationRequiresOriginalAlbum() {
+        for (String actual : new String[]{"DCIM/Camera", "DCIM/Camera/", "Pictures", null,
+                "DCIM/Camera//", "DCIM/Camera2"}) {
+            try (MatrixCursor cursor = new MatrixCursor(new String[]{"_id", "is_pending", "relative_path"})) {
+                cursor.addRow(new Object[]{7L, 0, actual});
+                assertEquals("DCIM/Camera".equals(actual) || "DCIM/Camera/".equals(actual),
+                        MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(cursor, 7, "DCIM/Camera"));
+            }
+        }
+        try (MatrixCursor cursor = new MatrixCursor(new String[]{"_id", "is_pending", "relative_path"})) {
+            cursor.addRow(new Object[]{7L, 0, "DCIM/Camera/"});
+            cursor.addRow(new Object[]{7L, 0, "DCIM/Camera/"});
+            assertFalse(MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(cursor, 7, "DCIM/Camera"));
+        }
+    }
+
     @Test public void destructiveTypeLookupRequiresExactUniqueRow() {
         assertEquals(0, MediaStoreCursorPolicy.uniqueMediaType(null, 17));
         try (MatrixCursor cursor = new MatrixCursor(new String[] {"_id", "media_type"})) {

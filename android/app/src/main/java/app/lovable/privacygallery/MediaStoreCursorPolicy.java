@@ -50,6 +50,19 @@ final class MediaStoreCursorPolicy {
                 && !cursor.moveToNext();
     }
 
+    /** A public row in a different album is not a successful restore receipt.
+     * MediaStore may append one trailing slash to RELATIVE_PATH. */
+    static boolean isConfirmedPublishedInAlbum(Cursor cursor, long expectedId, String expectedAlbum) {
+        if (expectedId <= 0 || expectedAlbum == null || expectedAlbum.isEmpty()
+                || cursor == null || !cursor.moveToFirst() || cursor.isNull(0)
+                || cursor.isNull(1) || cursor.isNull(2)
+                || cursor.getLong(0) != expectedId || cursor.getInt(1) != 0)
+            return false;
+        String actual = cursor.getString(2);
+        return (expectedAlbum.equals(actual) || (expectedAlbum + "/").equals(actual))
+                && !cursor.moveToNext();
+    }
+
     /** Corrupt OEM rows are discarded individually, not treated as proof
      * the entire gallery is empty. ContentUris requires a positive row ID. */
     static boolean isValidMediaRow(long id, String name) {
