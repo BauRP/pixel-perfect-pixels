@@ -915,9 +915,21 @@ public class SecureVaultPlugin extends Plugin {
         final String name = call.getString("name", "share_" + System.currentTimeMillis());
         final String mime = call.getString("mime", "*/*");
         final String title = call.getString("title", "Share");
-        if ((base64 == null || base64.isEmpty()) && (path == null || path.isEmpty())) {
-            call.reject("path or base64 is required");
-            return;
+        final long expectedBytes;
+        if (call.getData().has("base64")) {
+            try {
+                if (base64 == null || base64.isEmpty()) throw new IllegalArgumentException();
+                expectedBytes = RestoreLengthPolicy.requirePositiveLength(call.getData().opt("expectedBytes"));
+            } catch (IllegalArgumentException invalid) {
+                call.reject("Invalid share data");
+                return;
+            }
+        } else {
+            expectedBytes = -1L;
+            if (path == null || path.isEmpty()) {
+                call.reject("path or base64 is required");
+                return;
+            }
         }
         // A decrypted Safe video can be hundreds of MB. Decode/copy in small
         // chunks off the Android UI thread, using a distinct private directory
@@ -929,7 +941,7 @@ public class SecureVaultPlugin extends Plugin {
                 final Uri uri;
                 String effectiveMime = mime;
                 if (base64 != null && !base64.isEmpty()) {
-                    staged = PrivateShareStaging.stageBase64(cacheRoot, name, base64);
+                    staged = PrivateShareStaging.stageBase64(cacheRoot, name, base64, expectedBytes);
                     uri = providerUri(staged);
                 } else if (path.startsWith("content://")) {
                     // Single-photo shares use the same public URI and access

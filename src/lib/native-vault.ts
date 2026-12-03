@@ -39,7 +39,7 @@ export interface SecureVaultPlugin {
   }): Promise<{ success: boolean }>;
   saveImage(options: { base64: string; name?: string; mime?: string; expectedBytes: number }): Promise<{ path: string; bytesWritten?: number }>;
   shareFile(options: {
-    path?: string; base64?: string; name?: string; mime?: string; title?: string;
+    path?: string; base64?: string; name?: string; mime?: string; title?: string; expectedBytes?: number;
   }): Promise<{ success: boolean }>;
   shareMediaUris(options: { uris: string[]; title: string;
     mime?: "image/*" | "video/*" | "*/*" }): Promise<{ success: boolean }>;
@@ -282,11 +282,12 @@ export async function shareNative(opts: {
 }): Promise<boolean> {
   if (!isNative() || nativeShareInFlight) return false;
   // Explicit decoded exports cannot silently fall back to another source.
-  if (opts.base64 !== undefined && compactBase64Length(opts.base64) === null) return false;
+  const expectedBytes = opts.base64 === undefined ? undefined : compactBase64Length(opts.base64);
+  if (expectedBytes === null) return false;
   if (opts.base64 === undefined && !opts.path) return false;
   nativeShareInFlight = true;
   try {
-    const res = await SecureVault.shareFile(opts);
+    const res = await SecureVault.shareFile(expectedBytes === undefined ? opts : {...opts, expectedBytes});
     return res?.success === true;
   } catch { return false; }
   finally { nativeShareInFlight = false; }

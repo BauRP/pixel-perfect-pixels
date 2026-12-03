@@ -289,3 +289,32 @@ it("expires waiting media reads without starting them or releasing an active nat
     expect(vi.getTimerCount()).toBe(0);
   }finally{vi.useRealTimers();}
 });
+
+
+it("retires timed-out active reads without reusing physical slots or caching late bytes",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  vi.useFakeTimers();
+  try{
+    const pending:Array<(value:{data:string})=>void>=[];
+    native.readFile.mockImplementation(()=>new Promise(resolve=>pending.push(resolve)));
+    const media=item(4);
+    const first=materializeFile(media);
+    const second=materializeFile({...item(4),id:"second"},{fresh:true});
+    const rejected=[first,second].map(p=>expect(p).rejects.toThrow("Media read timed out"));
+    await vi.advanceTimersByTimeAsync(120001);
+    await Promise.all(rejected);
+    expect(media.file).toBeNull();
+    const retry=materializeFile(media);
+    expect(native.readFile).toHaveBeenCalledTimes(2);
+    pending[0]({data:"AQIDBA=="});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(native.readFile).toHaveBeenCalledTimes(3);
+    expect(media.file).toBeNull();
+    pending[1]({data:"AQIDBA=="});
+    pending[2]({data:"BQYHCA=="});
+    const file=await retry;
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array([5,6,7,8]));
+    expect(media.file).toBe(file);
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});

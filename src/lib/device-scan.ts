@@ -182,8 +182,10 @@ function retainNativeFile(item: ScannedItem, file: File) {
 
 export async function materializeFile(item: ScannedItem, options?: { fresh?: boolean; assertCurrent?: () => void }): Promise<File> {
   const fresh = options?.fresh === true && !!item.nativeUri;
+  let readExpired = false;
   // A caller-specific Safe session must never cancel a shared preview read.
   const assertCurrent = () => {
+    if (readExpired) throw new Error("Media read timed out");
     if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
     if (fresh) options?.assertCurrent?.();
   };
@@ -201,9 +203,22 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   if (!item.nativeUri) {
     throw new Error("Cannot read this file — no native URI available");
   }
-  const task = withNativeMaterialization(async (): Promise<File> => {
+  let rejectDeadline!: (error: Error) => void;
+  const deadline = new Promise<never>((_resolve, reject) => { rejectDeadline = reject; });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const physical = withNativeMaterialization(async (): Promise<File> => {
   // Queued work may have lost permission or its Safe session before admission.
   assertCurrent();
+  // Start the logical deadline only after admission. Large/unknown media
+  // get more time; a late response cannot decode, cache or authorize a move.
+  // The physical slot is retained until the real operation settles.
+  const readLimit = item.size > 0 && Number.isFinite(item.size)
+    ? Math.min(600_000, 120_000 + Math.floor(item.size / (1024 * 1024)) * 1000)
+    : 600_000;
+  timer = setTimeout(() => {
+    readExpired = true;
+    rejectDeadline(new Error("Media read timed out"));
+  }, readLimit);
   const res = await Filesystem.readFile({ path: item.nativeUri! });
   // Reject obsolete permission or Safe session before allocating a copy.
   assertCurrent();
@@ -241,6 +256,9 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
     retainNativeFile(item, file);
   }
   return file;
+  });
+  const task = Promise.race([physical, deadline]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
   });
   // A Safe move must read the original row without reusing a cached preview.
   // A cloned row would evade permission invalidation and LRU cleanup.

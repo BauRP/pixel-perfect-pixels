@@ -186,7 +186,7 @@ export function ensureLangResolved(): Lang {
     if (previous !== null && previous !== stored) emit();
     return stored;
   }
-  const detected = detectDeviceLang();
+  const detected = provisionalLang ?? detectDeviceLang();
   setLang(detected);
   return detected;
 }
@@ -208,7 +208,12 @@ function onLangStorage(event?: StorageEvent) {
 }
 
 function recoverLanguageRead() {
-  if (languageReadPending) onLangStorage();
+  if (!languageReadPending) return;
+  // A failed initial read is not the same as an external storage change.
+  // Once storage becomes readable, finish first-launch resolution: a
+  // genuinely empty preference keeps the detected language, not English.
+  if (provisionalLang !== null && sessionLang === null) ensureLangResolved();
+  else onLangStorage();
 }
 
 function recoverLanguageOnVisible() {

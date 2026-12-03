@@ -77,6 +77,23 @@ public class PrivateShareStagingTest {
         } finally { remove(root); }
     }
 
+    @Test public void exactShareLengthRejectsIncompleteOrExcessBytesWithoutLeavingCopies() throws Exception {
+        File root = newCacheRoot();
+        try {
+            for (long expectedLength : new long[]{2L, 4L}) {
+                try {
+                    PrivateShareStaging.stageBase64(root, "photo.jpg", "AQID", expectedLength);
+                    fail("Wrong share length accepted");
+                } catch (java.io.IOException expected) { }
+                File[] entries = new File(root, "shared").listFiles();
+                assertNotNull(entries);
+                assertEquals(0, entries.length);
+            }
+            File correct = PrivateShareStaging.stageBase64(root, "photo.jpg", "AQID", 3L);
+            assertArrayEquals(new byte[]{1, 2, 3}, contents(correct));
+        } finally { remove(root); }
+    }
+
     @Test public void expirationKeepsRecentExportsAndRemovesOnlyOldCopies() throws Exception {
         File root = newCacheRoot();
         try {

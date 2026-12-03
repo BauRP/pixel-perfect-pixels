@@ -27,6 +27,13 @@ final class PrivateShareStaging {
         }
     }
 
+    static File stageBase64(File cacheRoot, String name, String encoded, long expectedBytes) throws IOException {
+        if (expectedBytes <= 0) throw new IOException("Invalid share length");
+        try (InputStream media = PublicMediaStreams.fromBase64(encoded)) {
+            return stage(cacheRoot, name, media, expectedBytes);
+        }
+    }
+
     static File stageFile(File cacheRoot, String name, File source) throws IOException {
         long length = source.length();
         if (length <= 0) throw new IOException("Empty media");

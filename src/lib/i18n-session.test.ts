@@ -129,3 +129,24 @@ it("recovers an unreadable startup language when the app becomes visible without
     expect(save).not.toHaveBeenCalled();
   }finally{visibility.mockRestore();hook.unmount();}
 });
+
+
+it("finishes first-launch detection when previously unreadable storage is genuinely empty",async()=>{
+  vi.resetModules();
+  let blocked=true,stored:string|null=null;
+  const save=vi.fn((_key:string,value:string)=>{stored=value;});
+  vi.stubGlobal("localStorage",{getItem:()=>{if(blocked)throw Error("unavailable");return stored;},setItem:save});
+  const locales=vi.spyOn(navigator,"languages","get").mockReturnValue(["kk-KZ"]);
+  const {ensureLangResolved,useLang}=await import("./i18n");
+  expect(ensureLangResolved()).toBe("kk");
+  const hook=renderHook(()=>useLang());
+  try{
+    expect(save).not.toHaveBeenCalled();
+    blocked=false;
+    act(()=>window.dispatchEvent(new Event("pageshow")));
+    expect(hook.result.current[0]).toBe("kk");
+    expect(stored).toBe("kk");
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.getAttribute("dir")).toBe("ltr");
+  }finally{hook.unmount();locales.mockRestore();}
+});

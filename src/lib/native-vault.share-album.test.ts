@@ -127,6 +127,7 @@ it("rejects empty or malformed explicit share bytes before opening Android choos
   mock.shareFile.mockResolvedValueOnce({success:true});
   expect(await shareNative({base64:"AQID",name:"photo.jpg",mime:"image/jpeg"})).toBe(true);
   expect(mock.shareFile).toHaveBeenCalledTimes(1);
+  expect(mock.shareFile).toHaveBeenCalledWith({base64:"AQID",name:"photo.jpg",mime:"image/jpeg",expectedBytes:3});
 });
 
 it("does not send an album under a conflicting photo or video type",async()=>{

@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №316 SUCCESS (538/538 Vitest), пакет №316 подтверждён и учтён один раз. Новый пакет chunked Blob materialization / bounded waiting queue / recoverable native listeners сохранён, прирост после CI.
+> APK №317 failure при сверке; прирост не начислен. Новый пакет active read deadline / initial locale recovery / exact share length сохранён, новый CI отдельно.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -13,7 +13,7 @@
 - 3\. 🟢 **Галерея и сканирование** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 4\. Производительность и память · **99,5%** · 🟢 +0,5%
+- 4\. Производительность и память · **99,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
 - 5\. Стабильность запуска · **93%** · 0
@@ -28,7 +28,7 @@
 - 8\. Системная навигация · **86,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 9\. Удаление и восстановление · **85,5%** · 🟢 +1%
+- 9\. Удаление и восстановление · **85,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 10\. Реклама и UMP · **82,5%** · 0
@@ -38,13 +38,15 @@
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 3/11. Общий детальный индекс: 86,59%; предыдущий: 86,45%; прирост +0,14 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 3/11. Общий детальный индекс: 86,59%; предыдущий: 86,59%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), active media read deadline / first-launch locale recovery / exact private share length.** Родительский SHA `dd4cc8e9d872c07eea356971bf0796768383d39b`, [Build №317](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47029713299) failure при сверке. Последний подробно подтверждённый APK №316 (538/538), прирост №317 и нового пакета после подтверждения. API37 №250 SUCCESS compile only; matrix №275 pending at initial check, prior №274 cancelled. New native media reads have size-aware 120s–600s logical deadline starting at physical admission; late result cannot allocate/cache or authorize Safe move, slots remain occupied until physical settle; waiting queue cap and expiry unchanged. First-launch locale recovery distinguishes unreadable initial storage from a later external event; empty recovered preference preserves detected language, saves only after successful read; valid stored choice wins, LTR invariant. Explicit decrypted share now supplies exact decoded byte length to native staging; positive length required, rejects truncated/excess output with existing cleanup and digest checks; no silent fallback from invalid explicit bytes to path. Two new Vitest cases, existing share test strengthened, one Android instrumentation case added. No local device test execution claimed. Index 86,59%, current new code uncredited. Main, SDK, crypto/PIN, storage schema, permission policy, ad IDs and design unchanged; AGENTS2 unchanged. Full bridge base64 still required; both lost physical read slots cannot be recovered until settlement/process restart; no synthetic success. Android10–13 startup root cause, API37 runtime and signed release unresolved. Manual device acceptance excluded. Next: verify current CI, close remaining memory work based on evidence; continue release blockers, navigation, ads and file operations.
+>
 > **2026-12-03 — этап 1 (80/20), подтверждение №316 и chunked Blob materialization / bounded waiting queue / recoverable native listeners.** [Build №316](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47028947666) SUCCESS на `02225538fab5dab6c1bab5641ba59c0eeaafa9e9`: 76/76 suites, 538/538 Vitest, обе Gradle сборки SUCCESS; [APK №316](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-316-a1/app-debug.apk) и SHA256 опубликованы. API37 №249 SUCCESS compile only, signed candidate skipped. Матрица №273 cancelled, №274 pending, №272 при сверке: Google29/30/33 и AOSP29/30 FAIL, Google34/36 и AOSP33 SUCCESS, API24/26 in_progress; причина P0 запуска не установлена. №316 учтён однократно: память 99→99,5 (serialized public write and wallpaper cleanup), удаление 84,5→85,5 (verified public receipt and shared writer). Индекс 86,45→86,59%. Новый код: file materialization uses bounded decoded Blob chunks, no full contiguous JS decoded array, retains exact length/padding and session checks, clears each mutable chunk, drops Blob references on cancellation; whole bridge base64 still required, browser backing allocation implementation-dependent. Waiting queue max16, 60s waiting deadline before I/O; active physical reads not abandoned or retried, two-slot cap preserved. Recoverable native listener registrations for system insets and optional ad App lifecycle: 5s acknowledgement deadline, max2 outstanding, old callbacks retired, late handles removed individually, visible lifecycle retries; no synthetic insets or consent. Seven new Vitest cases, uncredited pending CI. Main, SDK, storage schema, crypto/PIN, permission policy, ad IDs and visual design unchanged. AGENTS2 unchanged. Manual device tests outside software backlog. Next: verify package and complete remaining actual memory/navigation/ads/file work; use new startup evidence, no speculative renderer changes.
 >
 > **2026-12-03 — этап 1 (80/20), подтверждение №315 и public write serialization / legacy receipt admission / wallpaper release.** [Build №315](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47028253584) SUCCESS на `267a92ada3a6b542f6a8f1e1bfb6d844916c66a7`: 76/76 suites, 535/535 Vitest, обе Gradle сборки SUCCESS; [APK №315](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-315-a1/app-debug.apk) и SHA256 опубликованы. API37 №248 SUCCESS compile only; signed candidate skipped; matrix №273 pending при сверке, №272 in_progress. №313 failure устранён на накопленном SHA №315; №314 отдельно не объявлен SUCCESS. Пакеты №313–315 начислены однократно: память 97,5→99 (bounded bitmap/canvas + native read/decode), альбомы 92,5→93 (read capacity), настройки 92→92,5 (theme recovery), навигация 85,5→86,5 (bounded snapshot), удаление 83,5→84,5 (legacy scanner and fresh size preflight), реклама 81→82,5 (pageshow and bounded read recovery). Индекс 85,91→86,45%. Новый код: shared JS/native single-flight public restore/export write; reject overlap before publication, no timeout/retry of side effects, preserve checked digest/length and legacy scanner. Common worker releases guard before reply and handles start failure; exact legacy path rejects volume roots/incomplete directory paths, keeps OEM aliases; save MIME normalized and validated; wallpaper guard released before acknowledgement/fallback. Three new Vitest regressions. Новый пакет uncredited pending CI; no claim native device results. Full native File bridge still not streaming, root cause Android10–13 unresolved, runtime API37 and signed candidate not confirmed. Main, SDK, permission policy, storage schema, crypto/PIN, ad IDs and visual design unchanged. AGENTS2 unchanged. Manual device acceptance outside software backlog. Next: finish remaining memory/restore and navigation/ads; target startup with new evidence, not repetitive diagnostics.
