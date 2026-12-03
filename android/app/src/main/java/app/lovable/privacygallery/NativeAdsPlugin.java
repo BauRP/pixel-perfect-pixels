@@ -93,6 +93,8 @@ public class NativeAdsPlugin extends Plugin {
     // Main-thread admission: after handing control to UMP, never replay
     // an uncertain request just because an optional follow-up throws.
     private boolean consentUpdateSubmitted;
+    // A debug timeout is not completion of the real UMP startup form.
+    private boolean startupConsentFinished;
     private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
     private ConsentInformation consentInfo = null;
     /** True once the consent info request for this session has completed (success or error). */
@@ -215,24 +217,25 @@ public class NativeAdsPlugin extends Plugin {
         consentUpdateSubmitted = true;
         activity.runOnUiThread(() -> consentInfo.requestConsentInfoUpdate(activity, params,
                 () -> {
-                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
+                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()
+                            || startupConsentFinished) return;
                     try {
                         UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
                             if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
                             if (formError != null) Log.w(TAG, "consent form unavailable");
-                            onConsentResolved();
+                            finishStartupConsent();
                         });
                     } catch (RuntimeException unavailable) {
                         // UMP did not show a form. No synthetic grant, no
                         // duplicate form attempt and no ad-failure backoff.
                         Log.w(TAG, "Consent form unavailable");
-                        onConsentResolved();
+                        finishStartupConsent();
                     }
                 },
                 requestError -> {
                     if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
                     Log.w(TAG, "Consent info update failed");
-                    onConsentResolved();
+                    finishStartupConsent();
                 }));
         if (consentInfo.canRequestAds()) initSdk();
         // Debug/test builds only: if UMP never resolves (emulator, no message configured),
@@ -267,6 +270,16 @@ public class NativeAdsPlugin extends Plugin {
     private boolean privacyOptionsRequired() {
         return consentInfo != null && consentInfo.getPrivacyOptionsRequirementStatus()
                 == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+    }
+
+    private void finishStartupConsent() {
+        if (startupConsentFinished) return;
+        startupConsentFinished = true;
+        onConsentResolved();
+    }
+
+    static boolean canOpenPrivacyOptions(boolean realStartupFinished, boolean privacyFormOpen) {
+        return realStartupFinished && !privacyFormOpen;
     }
 
     private void onConsentResolved() {
@@ -359,15 +372,19 @@ public class NativeAdsPlugin extends Plugin {
             call.reject("NO_ACTIVITY");
             return;
         }
-        // The native side also owns admission, including a WebView reload
-        // while the previous JS call still has an open UMP form.
-        if (!privacyFormOwner.compareAndSet(null, call)) {
-            call.reject("PRIVACY_FORM_IN_PROGRESS");
-            return;
-        }
         activity.runOnUiThread(() -> {
             if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) {
-                failPrivacyForm(call, "NO_ACTIVITY");
+                call.reject("NO_ACTIVITY");
+                return;
+            }
+            // Never launch a second UMP form during the real startup flow.
+            ensureConsentFlow();
+            if (!canOpenPrivacyOptions(startupConsentFinished, privacyFormOwner.get() != null)) {
+                call.reject(startupConsentFinished ? "PRIVACY_FORM_IN_PROGRESS" : "CONSENT_STARTUP_IN_PROGRESS");
+                return;
+            }
+            if (!privacyFormOwner.compareAndSet(null, call)) {
+                call.reject("PRIVACY_FORM_IN_PROGRESS");
                 return;
             }
             try {
@@ -377,7 +394,6 @@ public class NativeAdsPlugin extends Plugin {
                 debugConsentFallback = false;
                 notifyListeners("consentUpdated", consentStatus(), true);
                 tearDown();
-                ensureConsentFlow();
                 UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> {
                     // Reject a stale/double callback without changing the
                     // newer activity's UMP state.

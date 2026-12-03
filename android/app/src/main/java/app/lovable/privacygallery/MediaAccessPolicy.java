@@ -23,6 +23,11 @@ final class MediaAccessPolicy {
 
     static boolean isSameAccess(int before, long beforeEpoch, int after, long afterEpoch,
                                 boolean permissionDialogOpen) {
-        return before == after && beforeEpoch == afterEpoch && !permissionDialogOpen;
+        return isSameAccess(before, beforeEpoch, after, afterEpoch, permissionDialogOpen, true);
+    }
+
+    static boolean isSameAccess(int before, long beforeEpoch, int after, long afterEpoch,
+                                boolean permissionDialogOpen, boolean foreground) {
+        return foreground && before == after && beforeEpoch == afterEpoch && !permissionDialogOpen;
     }
 }

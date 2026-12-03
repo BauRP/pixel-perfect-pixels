@@ -43,6 +43,14 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void privacyOptionsCannotOverlapRealStartupOrAnExistingForm() {
+        assertFalse(NativeAdsPlugin.canOpenPrivacyOptions(false, false));
+        assertFalse(NativeAdsPlugin.canOpenPrivacyOptions(false, true));
+        assertFalse(NativeAdsPlugin.canOpenPrivacyOptions(true, true));
+        assertTrue(NativeAdsPlugin.canOpenPrivacyOptions(true, false));
+    }
+
+    @Test
     public void privacyFormCannotAcquireDelayedDebugFallback() {
         assertFalse(NativeAdsPlugin.canUsePendingDebugFallback(
                 true, 10_000L, false, false, true));

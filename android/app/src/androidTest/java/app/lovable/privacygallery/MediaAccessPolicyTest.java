@@ -20,6 +20,13 @@ public class MediaAccessPolicyTest {
         assertEquals("granted", MediaAccessPolicy.grantedState(MediaAccessPolicy.ALL_FILES));
     }
 
+    @Test public void backgroundAndReselectionEpochCannotPublishOldMedia() {
+        int selected = MediaAccessPolicy.SELECTED;
+        assertFalse(MediaAccessPolicy.isSameAccess(selected, 8, selected, 8, false, false));
+        assertFalse(MediaAccessPolicy.isSameAccess(selected, 8, selected, 10, false, true));
+        assertTrue(MediaAccessPolicy.isSameAccess(selected, 10, selected, 10, false, true));
+    }
+
     @Test public void identicalPartialLabelsDoNotAuthorizeOldScanOrThumbnail() {
         assertFalse(MediaAccessPolicy.isSameAccess(MediaAccessPolicy.IMAGES, 4,
                 MediaAccessPolicy.VIDEOS, 4, false));

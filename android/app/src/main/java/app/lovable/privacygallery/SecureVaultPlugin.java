@@ -68,6 +68,7 @@ public class SecureVaultPlugin extends Plugin {
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
     private volatile PluginCall pendingMediaCall = null;
     private final java.util.concurrent.atomic.AtomicLong mediaAccessEpoch = new java.util.concurrent.atomic.AtomicLong();
+    private volatile boolean mediaForeground = true;
 
     public static final int DELETE_REQUEST_CODE = 7311;
     private static final String VAULT_DIR = "nova_vault";
@@ -208,7 +209,23 @@ public class SecureVaultPlugin extends Plugin {
     }
 
     @Override
+    protected void handleOnPause() {
+        mediaForeground = false;
+        mediaAccessEpoch.incrementAndGet();
+        super.handleOnPause();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        // Selected media can change outside our dialog without changing grant bits.
+        mediaAccessEpoch.incrementAndGet();
+        mediaForeground = true;
+        super.handleOnResume();
+    }
+
+    @Override
     protected void handleOnDestroy() {
+        mediaForeground = false;
         // An old Activity must not leave a static pending permission call
         // that blocks the next bridge after rotation/manual boot recovery.
         if (instance == this) instance = null;
@@ -240,7 +257,7 @@ public class SecureVaultPlugin extends Plugin {
             int beforeGrants = mediaGrantMask();
             String beforePermission = mediaPermissionState(beforeGrants);
             JSArray items = new JSArray();
-            if (pendingMediaCall != null ||
+            if (!mediaForeground || pendingMediaCall != null ||
                     (!"granted".equals(beforePermission) && !"partial".equals(beforePermission))) {
                 JSObject result = new JSObject();
                 result.put("items", items);
@@ -307,7 +324,7 @@ public class SecureVaultPlugin extends Plugin {
                 String afterPermission = mediaPermissionState(afterGrants);
                 boolean permissionChanged = !beforePermission.equals(afterPermission) ||
                         !MediaAccessPolicy.isSameAccess(beforeGrants, beforeEpoch,
-                                afterGrants, mediaAccessEpoch.get(), pendingMediaCall != null);
+                                afterGrants, mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground);
                 JSObject result = new JSObject();
                 // A query started with a wider grant must never publish that
                 // result after the OS reports a narrower grant.
@@ -385,7 +402,7 @@ public class SecureVaultPlugin extends Plugin {
                 long beforeEpoch = mediaAccessEpoch.get();
                 int beforeGrants = mediaGrantMask();
                 String before = mediaPermissionState(beforeGrants);
-                if (pendingMediaCall != null || (!"granted".equals(before) && !"partial".equals(before)))
+                if (!mediaForeground || pendingMediaCall != null || (!"granted".equals(before) && !"partial".equals(before)))
                     throw new SecurityException("Media access unavailable");
                 ContentResolver resolver = getContext().getContentResolver();
                 if (modern) {
@@ -421,7 +438,7 @@ public class SecureVaultPlugin extends Plugin {
                         || bytes.size() <= 0 || bytes.size() > 262144
                         || cancellation.isCanceled() ||
                         !MediaAccessPolicy.isSameAccess(beforeGrants, beforeEpoch, mediaGrantMask(),
-                                mediaAccessEpoch.get(), pendingMediaCall != null))
+                                mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground))
                     throw new IOException("Thumbnail unavailable");
                 JSObject result = new JSObject();
                 result.put("supported", true);
@@ -1317,7 +1334,7 @@ public class SecureVaultPlugin extends Plugin {
                 : MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE;
         if (!uri.equals(PublicMediaDeletionPolicy.typedMediaUri(uri, expectedType)))
             throw new IOException("Unexpected MediaStore publication URI");
-        boolean published = false;
+        boolean publicationAttempted = false;
         try {
             java.security.MessageDigest digest = expectedBytes > 0
                     ? MediaContentVerification.sha256() : null;
@@ -1338,12 +1355,16 @@ public class SecureVaultPlugin extends Plugin {
             }
             ContentValues ready = new ContentValues();
             ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            if (resolver.update(uri, ready, null, null) < 1)
-                throw new IOException("MediaStore publish failed");
-            // The provider acknowledged publication. From here on, do not
-            // delete the now-public file if the confirmation query fails:
-            // keep both copies instead of risking destruction of media.
-            published = true;
+            // Once publication is attempted, a zero count or exception
+            // cannot prove that the provider did not commit the update.
+            publicationAttempted = true;
+            try {
+                resolver.update(uri, ready, null, null);
+            } catch (RuntimeException uncertain) {
+                Log.w("GalleryMedia", "MediaStore publication reply unavailable");
+            }
+            // Only the exact visible row confirms publication. Otherwise
+            // retain the encrypted source and the potentially public copy.
             try (Cursor cursor = resolver.query(uri,
                     new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_PENDING },
                     null, null, null)) {
@@ -1352,7 +1373,7 @@ public class SecureVaultPlugin extends Plugin {
             }
             return uri;
         } finally {
-            if (!published) {
+            if (MediaStoreCursorPolicy.mayDiscardIncompleteWrite(publicationAttempted)) {
                 try { resolver.delete(uri, null, null); }
                 catch (Exception ignored) {
                     Log.w("GalleryMedia", "Could not discard incomplete media row");

@@ -35,6 +35,11 @@ final class MediaStoreCursorPolicy {
         return !cursor.moveToNext() ? type : 0;
     }
 
+    /** A lost publication response is not evidence that the row stayed private. */
+    static boolean mayDiscardIncompleteWrite(boolean publicationAttempted) {
+        return !publicationAttempted;
+    }
+
     /** A successful update count alone is not proof that a pending row
      * actually became public. Require the exact row and explicit pending=0.
      */
