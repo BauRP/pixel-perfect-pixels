@@ -63,7 +63,10 @@ jobs:
           sed -i 's/targetSdkVersion = 36/targetSdkVersion = 37/' android/variables.gradle
           # Capacitor Filesystem uses the legacy Kotlin Android plugin;
           # opt out of AGP 9 built-in Kotlin/new DSL in this probe only.
-          printf '%s\n' 'android.builtInKotlin=false' 'android.newDsl=false' >> android/gradle.properties
+          # AGP 9 enables host tests only for the tested (debug) build
+          # type by default. Preserve mandatory release unit tests.
+          printf '%s\n' 'android.builtInKotlin=false' 'android.newDsl=false' 'android.onlyEnableUnitTestForTheTestedBuildType=false' >> android/gradle.properties
+          grep -Fxq 'android.onlyEnableUnitTestForTheTestedBuildType=false' android/gradle.properties
           grep -Fxq 'android.builtInKotlin=false' android/gradle.properties
           grep -Fxq 'android.newDsl=false' android/gradle.properties
           grep -q "gradle:9.2.0" android/build.gradle

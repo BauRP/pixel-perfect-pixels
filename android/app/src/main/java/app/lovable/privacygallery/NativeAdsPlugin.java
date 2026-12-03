@@ -100,6 +100,8 @@ public class NativeAdsPlugin extends Plugin {
     private long consentGeneration;
     private boolean consentUpdateFailed;
     private boolean consentRecoveryUsed;
+    // An update success and its form completion are separate phases.
+    private boolean startupFormSubmitted;
     private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
     private volatile ConsentInformation consentInfo = null;
     private volatile boolean lastPrivacyRequired;
@@ -232,6 +234,10 @@ public class NativeAdsPlugin extends Plugin {
         }
     }
 
+    static boolean mayAcceptConsentUpdateCallback(boolean formSubmitted) {
+        return !formSubmitted;
+    }
+
     private boolean ownsStartupConsent(Activity activity, long generation) {
         return generation == consentGeneration && !startupConsentFinished
                 && activity == getActivity() && !activity.isFinishing() && !activity.isDestroyed();
@@ -244,6 +250,7 @@ public class NativeAdsPlugin extends Plugin {
             return;
         }
         final long generation = ++consentGeneration;
+        startupFormSubmitted = false;
         consentInfo = UserMessagingPlatform.getConsentInformation(activity);
         ConsentRequestParameters.Builder pb = new ConsentRequestParameters.Builder();
         // Debug-only geography override (BuildConfig values are empty in release).
@@ -261,7 +268,11 @@ public class NativeAdsPlugin extends Plugin {
         consentUpdateSubmitted = true;
         activity.runOnUiThread(() -> consentInfo.requestConsentInfoUpdate(activity, params,
                 () -> {
-                    if (!ownsStartupConsent(activity, generation)) return;
+                    if (!ownsStartupConsent(activity, generation)
+                            || !mayAcceptConsentUpdateCallback(startupFormSubmitted)) return;
+                    // Claim the form before invoking UMP, including when it
+                    // calls back synchronously or throws after submission.
+                    startupFormSubmitted = true;
                     try {
                         UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
                             if (!ownsStartupConsent(activity, generation)) return;
@@ -276,7 +287,8 @@ public class NativeAdsPlugin extends Plugin {
                     }
                 },
                 requestError -> {
-                    if (!ownsStartupConsent(activity, generation)) return;
+                    if (!ownsStartupConsent(activity, generation)
+                            || !mayAcceptConsentUpdateCallback(startupFormSubmitted)) return;
                     Log.w(TAG, "Consent info update failed");
                     consentUpdateFailed = true;
                     finishStartupConsent();
@@ -494,6 +506,9 @@ public class NativeAdsPlugin extends Plugin {
                         return;
                     }
                     if (!privacyFormOwner.compareAndSet(call, null)) return;
+                    // An explicit privacy choice supersedes a previous
+                    // failed startup update; don't replay it on reconnect.
+                    consentUpdateFailed = false;
                     onConsentResolved();
                     call.resolve(consentStatus());
                 });

@@ -93,7 +93,9 @@ describe("native restore acknowledgement", () => {
     mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external/images/media/77", bytesWritten:3});
     await expect(restoreToPublic(request)).resolves.toBe("content://media/external/images/media/77");
     mock.nativeRestore.mockResolvedValueOnce({path:"/storage/emulated/0/DCIM/photo.jpg", bytesWritten:3});
-    await expect(restoreToPublic(request)).resolves.toBe("/storage/emulated/0/DCIM/photo.jpg");
+    await expect(restoreToPublic({...request, relativePath:"DCIM"})).resolves.toBe("/storage/emulated/0/DCIM/photo.jpg");
+    mock.nativeRestore.mockResolvedValueOnce({path:"/storage/emulated/0/Pictures/photo.jpg", bytesWritten:3});
+    await expect(restoreToPublic(request)).resolves.toBe("/storage/emulated/0/Pictures/photo.jpg");
     mock.nativeRestore.mockResolvedValueOnce({path:"content://media/external_primary/video/media/321", bytesWritten:3});
     await expect(restoreToPublic({...request, name:"video.mp4", mime:"video/mp4"})).resolves.toBe("content://media/external_primary/video/media/321");
   });

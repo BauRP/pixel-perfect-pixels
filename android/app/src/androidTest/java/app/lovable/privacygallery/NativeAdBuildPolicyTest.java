@@ -73,6 +73,12 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void startupUpdateCallbacksCannotOverlapSubmittedForm() {
+        assertTrue(NativeAdsPlugin.mayAcceptConsentUpdateCallback(false));
+        assertFalse(NativeAdsPlugin.mayAcceptConsentUpdateCallback(true));
+    }
+
+    @Test
     public void consentRecoveryRequiresExplicitFailureAndOneVisibleOnlineAttempt() {
         assertTrue(NativeAdsPlugin.mayRetryConsentUpdate(true, false, true, true, false, true, false));
         assertFalse(NativeAdsPlugin.mayRetryConsentUpdate(false, false, true, true, false, true, false));

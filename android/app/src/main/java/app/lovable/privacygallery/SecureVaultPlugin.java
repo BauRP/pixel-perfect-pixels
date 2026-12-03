@@ -725,6 +725,21 @@ public class SecureVaultPlugin extends Plugin {
                         ? (android10Requests.isEmpty() ? null : android10Requests.get(0))
                         : MediaStore.createDeleteRequest(resolver, confirmUris);
                 if (request != null) {
+                    // Creating the PendingIntent may itself block in the
+                    // provider. Recheck after creation before handing the
+                    // stale selection to Android's confirmation dialog.
+                    if (!MediaAccessPolicy.canUseDeletionSelection(selectionGrants, selectionEpoch,
+                            mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground)) {
+                        failed.addAll(confirmPaths);
+                        resolveDelete(call, deleted, failed);
+                        return;
+                    }
+                    Activity owner = getActivity();
+                    if (owner == null || owner.isFinishing() || owner.isDestroyed()) {
+                        failed.addAll(confirmPaths);
+                        resolveDelete(call, deleted, failed);
+                        return;
+                    }
                     pendingDeleteCall = call;
                     pendingDeletePaths = confirmPaths;
                     pendingDeleteUris = confirmUris;
@@ -734,7 +749,7 @@ public class SecureVaultPlugin extends Plugin {
                     // Keep non-confirmable items in the result after user choice.
                     pendingFailedPaths = failed;
                     call.setKeepAlive(true);
-                    getActivity().startIntentSenderForResult(
+                    owner.startIntentSenderForResult(
                             request.getIntentSender(), DELETE_REQUEST_CODE,
                             null, 0, 0, 0);
                     return;

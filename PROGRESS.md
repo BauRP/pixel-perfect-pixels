@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №343 SUCCESS, API37 №276 SUCCESS on preceding code; matrix №301 pending at initial review. Current target37 release probe/UMP retry/legacy restore package pending CI. P0 remains.
+> APK №344 FAIL (legacy restore fixture), API37 №277 FAIL (AGP9 release test task default); both causes addressed in current code. Last successful APK №343/API37 №276. P0 remains. Current CI not confirmed.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -25,26 +25,26 @@
 - 7\. 🟢 **Системная навигация** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 8\. Удаление и восстановление · **96%** · 🟢 +0,5 п.п.
+- 8\. Удаление и восстановление · **96,3%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 9\. Стабильность запуска · **94%** · 0
+- 9\. Реклама и UMP · **94,1%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 10\. Реклама и UMP · **93,8%** · 🟢 +1,5 п.п.
+- 10\. Стабильность запуска · **94%** · 0
   
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
-- 11\. Android 17 · **47,5%** · 🟢 +4 п.п.
+  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
+- 11\. Android 17 · **47,8%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 93,75%; предыдущий: 93,21%; прирост +0,55 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 93,84%; предыдущий: 93,75%; прирост +0,08 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
 
-**Текущий учёт реализации:** пакет «Prepare target-37 release variant and recover consent and legacy restore». Android17 +4 п.п. за реализацию этапа миграции: target37 release unit compilation, unsigned APK/AAB assembly, проверка фактического release manifest с target37 и сохранение контрольных сумм; production SDK36 и реальное подписанное подтверждение остаются отдельными. Реклама/UMP +1,5 п.п. за однократное восстановление после явной ошибки запроса согласия при возвращении сети/Activity, с защитой поколения callbacks, без retry после неопределённого ответа или уже разрешённого UMP. Удаление/восстановление +0,5 п.п. за дополнительную проверку legacy restore receipt по исходному альбому на JS границе. Это инженерная оценка реализованных частей критериев, не измерение тестового покрытия или PASS; остальные направления 0. Среднее 1031,3/11 = 93,75%, прирост 6/11 = 0,54545 п.п. (округлённо +0,55). Ранее учтённые доли не начислять повторно.
+**Текущий учёт реализации:** пакет «Preserve AGP9 release tests and close consent and deletion admission races». Android17 +0,3 п.п. за дополнительную проверку поколения разрешений после фактического создания системного PendingIntent и доступности Activity; удаление/восстановление +0,3 п.п. за тот же отдельный критерий безопасности запуска подтверждения после потенциально блокирующего provider call; реклама/UMP +0,3 п.п. за исключение повторной подачи startup form при дублированном callback и отмену устаревшего восстановления после успешного выбора privacy. Исправления двух CI ошибок предыдущего пакета не начисляются повторно. Оценка реализации, не PASS. Среднее 1032,2/11 = 93,84%, прирост 0,9/11 = 0,08182 п.п. (округлённо +0,08). Остальные направления 0.
 
 > **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
 
@@ -62,9 +62,17 @@
 
 Сверять актуальность правил по версии файла; при изменении или отсутствии известных инструкций прочитать необходимые правила. Использовать доступное ограниченное чтение по диапазонам строк, а не загружать весь неизменившийся документ для получения сводки. AGENTS.md Lovable учитывать и не изменять. Полное техническое получение файла, когда оно необходимо исключительно для безопасного сохранения документации и истории, не является повторным изучением истории.
 
-- Этап 1, 80/20. API37 isolated job now builds debug pair and unsigned release APK/AAB in one Gradle invocation, compiles/runs release variant tests, verifies packaged release manifest including target37/min24 and unchanged privacy/advertising gates, preserves hashes/manifest only as migration evidence, does not distribute unsigned APK/AAB. Existing production verifier defaults to target36. UMP retries once after explicit consent update failure on network recovery or resume if foreground, no privacy form, and authoritative UMP false; stale callbacks/timers rejected by generation; missing callback, unknown read or real consent grant never authorizes replay. No separate ad backoff. JS restore on Android 7–9 additionally requires expected relative album in absolute public receipt. New addressed Java/TS regression and target37 manifest fixture; new CI not yet confirmed; no local test execution claimed. No change to production SDK, requested permissions, encryption, ad IDs, design, signing credentials or main.
-- [APK №343](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035451) SUCCESS and [API37 №276](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035247) SUCCESS on preceding SHA 7ad9f41232d94114a6d9f7538acadcd63bd9e76d. [Matrix №301](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035528) pending at initial review. No new comparative evidence resolving P0 API29/30/33; confirmed №297 failures remain. Signed RC not executed. Current production SDK36 retained until release-shaped target37 evidence.
-- Next: review current CI, complete production migration and actual signed RC, continue deletion/restore and UMP acceptance; P0 only with new comparative evidence. No owner device testing in program debt, no passive waiting. AGENTS2.md and Lovable AGENTS.md unchanged.
+- Этап 1, 80/20. Correct AGP9 test task absence using documented android.onlyEnableUnitTestForTheTestedBuildType=false in temporary API37 checkout; retain release unit tests, no skipped checks. Source: https://developer.android.com/build/releases/agp-9-0-0-release-notes. Existing legacy fixture now requests DCIM explicitly and also checks default Pictures, rather than expecting a wrong-album success. New code: prevent repeated startup consent-form admission and late update failure while form owns the flow; successful privacy options supersedes previous startup update failure. Revalidate exact deletion grant/epoch/foreground after PendingIntent creation and reject unavailable Activity, preserving confirmed receipts. One new targeted native policy regression. No local tests claimed. New CI pending. No production SDK, permission, crypto, ad IDs, UI or main changes.
+- [APK №344](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47092562394) FAIL 587/588 Vitest: legacy DCIM receipt fixture omitted the expected album (native default Pictures). [API37 №277](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47092562931) FAIL before compilation: AGP9 does not create testReleaseUnitTest by default. Both causes addressed, fresh verification required. Last successful [APK №343](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035451), [API37 №276](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035247). Matrix №299 confirms recurring failures Google29/30/33 and AOSP29/30; no demonstrated causal fix, P0 remains. №302 pending at initial review. Signed release candidate unrun.
+- Next: verify integrated package on CI without passive wait, proceed to production SDK37 only when release-shaped probe succeeds; remaining deletion/UMP criteria and signed release; P0 on new comparative evidence. No owner device testing in program debt. AGENTS2.md and Lovable AGENTS.md unchanged.
+
+> **2026-12-03 — preceding target37 release/consent recovery package (archive):**
+>
+> **Текущий учёт реализации:** пакет «Prepare target-37 release variant and recover consent and legacy restore». Android17 +4 п.п. за реализацию этапа миграции: target37 release unit compilation, unsigned APK/AAB assembly, проверка фактического release manifest с target37 и сохранение контрольных сумм; production SDK36 и реальное подписанное подтверждение остаются отдельными. Реклама/UMP +1,5 п.п. за однократное восстановление после явной ошибки запроса согласия при возвращении сети/Activity, с защитой поколения callbacks, без retry после неопределённого ответа или уже разрешённого UMP. Удаление/восстановление +0,5 п.п. за дополнительную проверку legacy restore receipt по исходному альбому на JS границе. Это инженерная оценка реализованных частей критериев, не измерение тестового покрытия или PASS; остальные направления 0. Среднее 1031,3/11 = 93,75%, прирост 6/11 = 0,54545 п.п. (округлённо +0,55). Ранее учтённые доли не начислять повторно.
+> 
+> - Этап 1, 80/20. API37 isolated job now builds debug pair and unsigned release APK/AAB in one Gradle invocation, compiles/runs release variant tests, verifies packaged release manifest including target37/min24 and unchanged privacy/advertising gates, preserves hashes/manifest only as migration evidence, does not distribute unsigned APK/AAB. Existing production verifier defaults to target36. UMP retries once after explicit consent update failure on network recovery or resume if foreground, no privacy form, and authoritative UMP false; stale callbacks/timers rejected by generation; missing callback, unknown read or real consent grant never authorizes replay. No separate ad backoff. JS restore on Android 7–9 additionally requires expected relative album in absolute public receipt. New addressed Java/TS regression and target37 manifest fixture; new CI not yet confirmed; no local test execution claimed. No change to production SDK, requested permissions, encryption, ad IDs, design, signing credentials or main.
+> - [APK №343](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035451) SUCCESS and [API37 №276](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035247) SUCCESS on preceding SHA 7ad9f41232d94114a6d9f7538acadcd63bd9e76d. [Matrix №301](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47090035528) pending at initial review. No new comparative evidence resolving P0 API29/30/33; confirmed №297 failures remain. Signed RC not executed. Current production SDK36 retained until release-shaped target37 evidence.
+> - Next: review current CI, complete production migration and actual signed RC, continue deletion/restore and UMP acceptance; P0 only with new comparative evidence. No owner device testing in program debt, no passive waiting. AGENTS2.md and Lovable AGENTS.md unchanged.
 
 > **2026-12-03 — preceding album receipt and signing identity package (archive):**
 >
