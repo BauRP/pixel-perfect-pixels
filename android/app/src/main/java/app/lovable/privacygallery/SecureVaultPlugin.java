@@ -1432,13 +1432,7 @@ public class SecureVaultPlugin extends Plugin {
             }
             // Only the exact visible row confirms publication. Otherwise
             // retain the encrypted source and the potentially public copy.
-            try (Cursor cursor = resolver.query(uri,
-                    new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_PENDING,
-                            MediaStore.MediaColumns.RELATIVE_PATH },
-                    null, null, null)) {
-                if (!MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(cursor, ContentUris.parseId(uri), relative))
-                    throw new IOException("MediaStore publication not confirmed");
-            }
+            requirePublishedAlbum(resolver, uri, relative);
             // A provider can change the stored bytes while making a row
             // public. Confirm the actual published copy before allowing
             // the Safe transaction to discard its encrypted original.
@@ -1446,6 +1440,9 @@ public class SecureVaultPlugin extends Plugin {
                 try (InputStream published = resolver.openInputStream(uri)) {
                     MediaContentVerification.requireMatch(published, expectedBytes, expectedDigest);
                 }
+                // The streaming readback may take time for a large video.
+                // Recheck publication and destination after it completes.
+                requirePublishedAlbum(resolver, uri, relative);
             }
             return uri;
         } finally {
@@ -1455,6 +1452,15 @@ public class SecureVaultPlugin extends Plugin {
                     Log.w("GalleryMedia", "Could not discard incomplete media row");
                 }
             }
+        }
+    }
+
+    private void requirePublishedAlbum(ContentResolver resolver, Uri uri, String relative) throws IOException {
+        try (Cursor cursor = resolver.query(uri,
+                new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_PENDING,
+                        MediaStore.MediaColumns.RELATIVE_PATH }, null, null, null)) {
+            if (!MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(cursor, ContentUris.parseId(uri), relative))
+                throw new IOException("MediaStore publication not confirmed");
         }
     }
 

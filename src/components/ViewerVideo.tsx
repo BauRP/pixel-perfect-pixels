@@ -19,17 +19,26 @@ export function ViewerVideo({ src, transform, onDimensions }: ViewerVideoProps) 
     const video = media.current;
     if (!video) return;
     let resumeWhenVisible = false;
+    let wasHidden = false;
     const onVisibilityChange = () => {
-      if (document.hidden) {
-        resumeWhenVisible = !video.paused;
+      const hidden = document.hidden;
+      // Android may dispatch the same visibility notification more than
+      // once. The second pause must not erase the original resume intent.
+      if (hidden === wasHidden) return;
+      wasHidden = hidden;
+      if (hidden) {
+        resumeWhenVisible = !video.paused && !video.ended;
         try { video.pause(); } catch { /* Suspended decoder. */ }
       } else if (resumeWhenVisible) {
         resumeWhenVisible = false;
         // Resume only a player that was running before backgrounding.
-        void video.play().catch(() => { /* Browser can require a tap. */ });
+        try {
+          void Promise.resolve(video.play()).catch(() => { /* Browser can require a tap. */ });
+        } catch { /* Older WebView can reject synchronously. */ }
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
+    if (document.hidden) onVisibilityChange();
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (!video) return;

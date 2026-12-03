@@ -96,6 +96,20 @@ public class MediaStoreCursorPolicyTest {
         }
     }
 
+    @Test public void earlierPublicationDoesNotProveFinalAlbumAfterReadback() {
+        String[] columns = {"_id", "is_pending", "relative_path"};
+        try (MatrixCursor initial = new MatrixCursor(columns);
+             MatrixCursor moved = new MatrixCursor(columns);
+             MatrixCursor pending = new MatrixCursor(columns)) {
+            initial.addRow(new Object[]{7L, 0, "DCIM/Camera/"});
+            moved.addRow(new Object[]{7L, 0, "Pictures/"});
+            pending.addRow(new Object[]{7L, 1, "DCIM/Camera/"});
+            assertTrue(MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(initial, 7, "DCIM/Camera"));
+            assertFalse(MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(moved, 7, "DCIM/Camera"));
+            assertFalse(MediaStoreCursorPolicy.isConfirmedPublishedInAlbum(pending, 7, "DCIM/Camera"));
+        }
+    }
+
     @Test public void destructiveTypeLookupRequiresExactUniqueRow() {
         assertEquals(0, MediaStoreCursorPolicy.uniqueMediaType(null, 17));
         try (MatrixCursor cursor = new MatrixCursor(new String[] {"_id", "media_type"})) {

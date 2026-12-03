@@ -187,14 +187,28 @@ public final class AndroidVideoViewerTest {
                     "var v=document.querySelector('[data-nova-media-viewer] video[data-viewer-media]');" +
                     "return !!(v&&v.readyState>=1&&v.videoWidth===64&&v.videoHeight===64&&" +
                     "v.duration>=1.5&&v.duration<=3);})()");
-            // A direct play click is a user-style player interaction. Do not
-            // claim success merely because video metadata or a JS toast exists.
+            // The fixture is only two seconds long. Observe actual playback
+            // inside the WebView, rather than requiring an instrumentation
+            // polling callback to happen during that short interval.
+            // Reset to the start; a seek alone or metadata is not a PASS.
             assertTrue("Could not start real video", eval("(function(){" +
                     "var v=document.querySelector('video[data-viewer-media]');" +
-                    "if(!v)return false;v.muted=true;v.play();return true;})()"));
+                    "if(!v)return false;v.pause();v.muted=true;" +
+                    "v.dataset.ciPlaybackAdvanced='false';" +
+                    "v.dataset.ciPlaybackError='none';" +
+                    "var observe=function(){if(!v.paused&&!v.seeking&&" +
+                    "v.currentTime>0.15&&v.readyState>=2&&v.videoWidth===64)" +
+                    "v.dataset.ciPlaybackAdvanced='true';};" +
+                    "v.addEventListener('timeupdate',observe);" +
+                    "v.currentTime=0;" +
+                    "var start=function(){try{var p=v.play();" +
+                    "if(p&&p.catch)p.catch(function(e){v.dataset.ciPlaybackError=e.name||'rejected';});" +
+                    "}catch(e){v.dataset.ciPlaybackError='synchronous';}};" +
+                    "if(v.seeking)v.addEventListener('seeked',start,{once:true});else start();" +
+                    "return true;})()"));
             until("actual decoded video playback advances", "(function(){" +
                     "var v=document.querySelector('video[data-viewer-media]');" +
-                    "return !!(v&&!v.paused&&v.currentTime>0.15&&v.videoWidth===64);})()");
+                    "return !!(v&&v.dataset.ciPlaybackAdvanced==='true'&&v.videoWidth===64);})()");
             android.graphics.Bitmap screenshot = InstrumentationRegistry.getInstrumentation()
                     .getUiAutomation().takeScreenshot();
             assertNotNull("Actual video was not painted to Android compositor", screenshot);

@@ -685,7 +685,9 @@ public class NativeAdsPlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         if (!canRequestAds()) {
-            // Consent not yet given/resolved: no ad request; JS backoff retries later.
+            // Admission can discover a missed revocation before the status
+            // event arrives. Retire any old creative/request immediately.
+            if (nativeAd != null || loading) tearDown();
             ret.put("started", false);
             ret.put("reason", blockedConsentReason(readUmpPermission(), consentResolved, isConsentFormBlockingAds()));
             call.resolve(ret);
@@ -849,7 +851,8 @@ public class NativeAdsPlugin extends Plugin {
                 return;
             }
             if (!canRequestAds()) {
-                if (clipFrame != null) clipFrame.setVisibility(View.GONE);
+                if (nativeAd != null || loading) tearDown();
+                else if (clipFrame != null) clipFrame.setVisibility(View.GONE);
                 res.put("shown", false);
                 res.put("reason", "CONSENT_REQUIRED");
                 call.resolve(res);

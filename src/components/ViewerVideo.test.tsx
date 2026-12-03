@@ -53,8 +53,14 @@ describe("Android fullscreen video decoder lifecycle", () => {
       Object.defineProperty(document, "hidden", { configurable: true, value: true });
       document.dispatchEvent(new Event("visibilitychange"));
       expect(pause).toHaveBeenCalledTimes(1);
+      // Duplicate hidden events after pause must not forget the resume.
+      Object.defineProperty(video, "paused", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(pause).toHaveBeenCalledTimes(1);
       expect(video.getAttribute("src")).toBe("blob:background");
       Object.defineProperty(document, "hidden", { configurable: true, value: false });
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(play).toHaveBeenCalledTimes(1);
       document.dispatchEvent(new Event("visibilitychange"));
       expect(play).toHaveBeenCalledTimes(1);
     } finally {
