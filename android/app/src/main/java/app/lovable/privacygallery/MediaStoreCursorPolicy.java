@@ -25,6 +25,16 @@ final class MediaStoreCursorPolicy {
         return id > 0L && !cursor.moveToNext() ? id : 0L;
     }
 
+    /** A successful update count alone is not proof that a pending row
+     * actually became public. Require the exact row and explicit pending=0.
+     */
+    static boolean isConfirmedPublished(Cursor cursor, long expectedId) {
+        return expectedId > 0 && cursor != null && cursor.moveToFirst()
+                && !cursor.isNull(0) && !cursor.isNull(1)
+                && cursor.getLong(0) == expectedId && cursor.getInt(1) == 0
+                && !cursor.moveToNext();
+    }
+
     /** Corrupt OEM rows are discarded individually, not treated as proof
      * the entire gallery is empty. ContentUris requires a positive row ID. */
     static boolean isValidMediaRow(long id, String name) {

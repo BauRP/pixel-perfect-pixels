@@ -24,6 +24,7 @@ import { safePin, useSafePin } from "@/lib/pin-store";
 import { SafePinGate } from "@/components/SafePinGate";
 import { ViewerVideo } from "@/components/ViewerVideo";
 import { encodeSafeRestoreBlob } from "@/lib/safe-restore-encode";
+import { originalPublicRelativeDirectory } from "@/lib/public-restore-policy";
 import { liveSafePickerIds, nextSafePickerPage } from "@/lib/safe-picker-pagination";
 import { useBackHandler } from "@/lib/back-handler";
 import { toast } from "sonner";
@@ -301,13 +302,14 @@ function SafeFolderView() {
       requireSafeSession(accessToken);
       if (blob.size !== f.size || blob.size <= 0) throw new Error(t("restore_failed"));
       if (isNative()) {
+        const relativePath = originalPublicRelativeDirectory(f.origPath, f.type);
         const base64 = await encodeSafeRestoreBlob(blob, () => requireSafeSession(accessToken));
         requireSafeSession(accessToken);
         const publishedPath = await restoreToPublic({
           base64,
           name: f.name,
           mime: f.type,
-          relativePath: publicRelativeDir(f),
+          relativePath,
           expectedBytes: blob.size,
         });
         // Never delete the only encrypted original when a broken bridge
@@ -774,19 +776,4 @@ function GalleryPicker({
       </PickerDialogContent>
     </PickerDialog>
   );
-}
-
-/**
- * Derive the public relative directory ("DCIM/Camera", "Pictures/Screenshots")
- * from the absolute path the file was originally imported from.
- */
-function publicRelativeDir(f: EncryptedFile): string {
-  const abs = f.origPath ?? "";
-  const dir = abs.slice(0, abs.lastIndexOf("/"));
-  const m = dir.match(/(?:emulated\/\d+|sdcard|storage\/[^/]+)\/(.+)$/);
-  if (m && m[1]) return m[1];
-  // MediaStore records a RELATIVE_PATH instead of an absolute filesystem path.
-  // Restore to the same gallery album rather than generic Pictures/Movies.
-  if (dir && !dir.startsWith("/") && !dir.startsWith("content:")) return dir;
-  return f.type.startsWith("video/") ? "Movies" : "Pictures";
 }

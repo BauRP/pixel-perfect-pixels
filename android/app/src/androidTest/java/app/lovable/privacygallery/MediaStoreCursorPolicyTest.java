@@ -58,4 +58,21 @@ public class MediaStoreCursorPolicyTest {
         assertEquals("", MediaStoreCursorPolicy.mimeOrEmpty(null));
         assertEquals("image/heic", MediaStoreCursorPolicy.mimeOrEmpty("image/heic"));
     }
+    @Test public void publicationRequiresExactUniqueVisibleRow() {
+        assertFalse(MediaStoreCursorPolicy.isConfirmedPublished(null, 7));
+        try (android.database.MatrixCursor rows = new android.database.MatrixCursor(new String[]{"_id", "is_pending"})) {
+            assertFalse(MediaStoreCursorPolicy.isConfirmedPublished(rows, 7));
+            rows.addRow(new Object[]{7L, 0});
+            assertTrue(MediaStoreCursorPolicy.isConfirmedPublished(rows, 7));
+            assertFalse(MediaStoreCursorPolicy.isConfirmedPublished(rows, 8));
+            rows.addRow(new Object[]{7L, 0});
+            assertFalse(MediaStoreCursorPolicy.isConfirmedPublished(rows, 7));
+        }
+        for (Object pending : new Object[]{1, null, -1}) {
+            try (android.database.MatrixCursor rows = new android.database.MatrixCursor(new String[]{"_id", "is_pending"})) {
+                rows.addRow(new Object[]{7L, pending});
+                assertFalse(MediaStoreCursorPolicy.isConfirmedPublished(rows, 7));
+            }
+        }
+    }
 }

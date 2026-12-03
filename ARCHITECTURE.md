@@ -54,6 +54,10 @@ Build-tools 37 emits minSdkVersion rather than sdkVersion (actual artifact from 
 
 API37 №267 passed min/target validation and APK compile, but the successful apksigner process did not match the assumed certificate text. Replace certificate text parsing with the official Android SDK ApkVerifier library (the existing lib/apksigner.jar, Java 21 source launch). Require successful complete APK verification, exactly one verified signer certificate, SHA-256 of its DER encoding, and exact matching digest across the app and instrumentation APK. The Python consumer requires a single 64-hex digest and fails on any nonzero verifier exit. No SDK downgrade, key creation, permission or app code change. Existing provenance and mandatory runtime checks remain intact. New SDK36/37 CI must verify integration before cross-workflow APK reuse.
 
+### Exact original album and public publication acknowledgement (2026-12-03)
+
+Existing Safe origPath can contain a relative MediaStore path or a legacy absolute path. Only a recognized leading mount prefix is stripped; nested album names including storage, sdcard and emulated remain intact. Unavailable historical paths use the media-kind fallback, and unsafe relative/known mount destinations fail before native write. The native writer accepts only a typed public insert URI matching the requested kind. A positive IS_PENDING update is followed by verification of the exact unique row ID with non-null IS_PENDING=0. A failed confirmation after acknowledged publication retains the public copy and the Safe original (no automatic deletion or replay). Existing length/digest readback before publication and all encryption/permission gates remain intact. No metadata schema migration. New regression tests pending CI.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

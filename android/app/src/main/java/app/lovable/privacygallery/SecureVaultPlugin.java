@@ -1293,6 +1293,13 @@ public class SecureVaultPlugin extends Plugin {
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri uri = resolver.insert(collection, values);
         if (uri == null) throw new IOException("MediaStore insert failed");
+        // Never open or clean up an unexpected provider/collection URI.
+        // A returned row must be a typed public item of the requested kind.
+        int expectedType = mime.startsWith("video/")
+                ? MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                : MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE;
+        if (!uri.equals(PublicMediaDeletionPolicy.typedMediaUri(uri, expectedType)))
+            throw new IOException("Unexpected MediaStore publication URI");
         boolean published = false;
         try {
             java.security.MessageDigest digest = expectedBytes > 0
@@ -1316,7 +1323,16 @@ public class SecureVaultPlugin extends Plugin {
             ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
             if (resolver.update(uri, ready, null, null) < 1)
                 throw new IOException("MediaStore publish failed");
+            // The provider acknowledged publication. From here on, do not
+            // delete the now-public file if the confirmation query fails:
+            // keep both copies instead of risking destruction of media.
             published = true;
+            try (Cursor cursor = resolver.query(uri,
+                    new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_PENDING },
+                    null, null, null)) {
+                if (!MediaStoreCursorPolicy.isConfirmedPublished(cursor, ContentUris.parseId(uri)))
+                    throw new IOException("MediaStore publication not confirmed");
+            }
             return uri;
         } finally {
             if (!published) {

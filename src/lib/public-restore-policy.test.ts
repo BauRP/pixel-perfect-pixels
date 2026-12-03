@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPublishedMediaDestination } from "./public-restore-policy";
+import { isPublishedMediaDestination, originalPublicRelativeDirectory } from "./public-restore-policy";
 
 describe("Safe restored file publication receipts", () => {
   it("allows real public external MediaStore URIs and legacy public paths", () => {
@@ -39,4 +39,34 @@ it("rejects volume roots and incomplete legacy paths while retaining OEM storage
   for(const path of ["/storage/1234-5678/DCIM/a.jpg","/storage/sdcard0/Pictures/a",
     "/storage/self/primary/DCIM/a.jpg","/storage/emulated/10/Movies/clip.mp4"])
     expect(isPublishedMediaDestination(path)).toBe(true);
+});
+
+
+describe("original Safe restore album", () => {
+  it("preserves relative album names even when they contain Android mount words", () => {
+    for (const folder of ["Pictures/storage/family", "DCIM/sdcard/Camera",
+      "Pictures/emulated/0/Семья", "Movies/旅行📷"]) {
+      expect(originalPublicRelativeDirectory(folder + "/photo.jpg", "image/jpeg")).toBe(folder);
+    }
+  });
+  it("handles the exact legacy root prefixes, including self/primary", () => {
+    for (const root of ["/storage/emulated/0", "/storage/emulated/10",
+      "/storage/self/primary", "/storage/ABCD-1234", "/sdcard", "/mnt/sdcard"]) {
+      expect(originalPublicRelativeDirectory(root + "/DCIM/Camera/a.jpg", "image/jpeg")).toBe("DCIM/Camera");
+      expect(originalPublicRelativeDirectory(root + "/a.mp4", "video/mp4")).toBe("Movies");
+    }
+  });
+  it("uses the media-kind fallback for unavailable historical album information", () => {
+    for (const path of [undefined, "", "a.mp4", "content://media/external/video/media/3",
+      "/data/private/a.mp4", "/storage/self/unknown/a.mp4", "/storage/emulated/legacy/a.mp4"]) {
+      expect(originalPublicRelativeDirectory(path, "VIDEO/MP4")).toBe("Movies");
+    }
+  });
+  it("refuses unsafe relative and recognized legacy destinations before writing", () => {
+    for (const path of ["Pictures/../private/a.jpg", "Pictures//Camera/a.jpg",
+      "Android/DATA/app/a.jpg", "/storage/emulated/0/Android/obb/app/a.jpg",
+      "/sdcard/DCIM\\private/a.jpg", "Pictures/\x00bad/a.jpg", "Pictures/C:/a.jpg"]) {
+      expect(() => originalPublicRelativeDirectory(path, "image/jpeg")).toThrow("Unsafe");
+    }
+  });
 });

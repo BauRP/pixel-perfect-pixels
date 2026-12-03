@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №334 SUCCESS: 580/580 Vitest, debug/release JVM PASS. API37 №267 compile SUCCESS, certificate parser FAIL; заменён на SDK ApkVerifier API. Новый CI pending. P0 запуска открыт.
+> APK №335 SUCCESS; API37 №268 SUCCESS 72/72, blank=0; SDK36 provenance №293 PASS, matrix in progress. Новый пакет restore album/publication pending CI.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -28,7 +28,7 @@
 - 8\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 9\. Удаление и восстановление · **91%** · 0
+- 9\. Удаление и восстановление · **92%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 10\. Реклама и UMP · **89,5%** · 0
@@ -38,16 +38,23 @@
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,23%; предыдущий: 92,23%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,32%; предыдущий: 92,23%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 > **Читать эту сводку первой после графика.** Она заменяет только устаревшие оперативные указания в исторических разделах §0/§10, не удаляет историю. Правила — AGENTS2.md §8.4; технический контракт CI — ARCHITECTURE.md, раздел «Оптимизация процесса сборки и выпуска». Сверять SHA и новые CI до работы, обновлять эту сводку при каждом запросе, не добавлять сюда длинную историю.
 
-- Этап 1, 80/20, P0 CI: [API37 №267](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47065299668) Gradle SUCCESS, 6 Python tests PASS, packaged min/target SDK gate passed, apksigner subprocess returned success but textual certificate parser rejected output; runtime skipped. Точный формат stdout не был сохранён, поэтому не угадывать новую строку. Устранена зависимость от CLI text: Java 21 source helper VerifyApkSigner использует официальный ApkVerifier из lib/apksigner.jar выбранных build-tools, требует isVerified и ровно один verified signer, вычисляет SHA-256 DER certificate; Python требует один hex digest, обе подписи должны совпадать, SHA/SDK/hash gates неизменны. API reference: https://android.googlesource.com/platform/tools/apksig/+/master/src/main/java/com/android/apksig/ApkVerifier.java . Один новый regression test (valid, malformed, multi-digest, nonzero exit). Реальная SDK интеграция ожидает CI; нет новых зависимостей/ключей.
-- [APK №334](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47065299691) SUCCESS, 81/81 suites, 580/580 Vitest, compiled debug/release JVM PASS (включая новую filename policy), signed RC skipped. Предыдущий Unicode legacy native collision roundtrip пока не подтверждён: API37 runtime blocked by CI parser; не начислять проценты до получения результата. Последний полностью подтверждённый изолированный API37 №265 71/71, blank=0; №266/267 runtime skipped, не PASS. Индекс 92,23%, 7/11, прирост 0.
-- P0 запуска: №289 ещё выполнялась при сверке, Google29/30/33 и AOSP29/30 FAIL, API34/36/AOSP33 PASS; №291 cancelled, №292 pending. Причина blank не доказана. Не повторять слепые обходы. Следующий шаг — сравнение route/layout/bridge по логам, защищённый контрольный прогон. 
-- Следующий основной пакет: подтвердить официальный certificate verifier на SDK36/37 и ранее реализованный native restore Unicode; только после подтверждения exact pair объединять повторные SDK36 build jobs. Затем remaining deletion/restore, UMP, production SDK37 и signed candidate. Личные устройства вне программного долга. В этом цикле приоритет подтверждённому CI blocker; код приложения не изменялся, AGENTS2.md/AGENTS.md/main сохранены. PROGRESS/ARCHITECTURE обновлены одним коммитом, не запускать дублирующую сборку вручную.
+- Этап 1, 80/20. Пакет original album + verified publication: исправлено ошибочное распознавание относительных MediaStore альбомов с именами storage/sdcard/emulated как mount path; exact prefix handling для /storage/self/primary, emulated, OEM volume и sdcard aliases, fallback для неизвестных старых metadata, unsafe directory rejected before bridge write. Native insert receipt must be typed public URI for requested MIME; no write/delete on foreign URI. После успешного publish update проверяется exact unique row ID + IS_PENDING=0; при недоступном/сомнительном результате сохраняется опубликованная копия и зашифрованный оригинал, без автоматического повторного удаления. Четыре Vitest и один native regression. Без изменения схемы, AES/PIN, UI, SDK, permissions и AdMob. Новый пакет pending CI.
+- Подтверждён SHA `a73ae72958a1fa3fe05a38c3735fa7f77492ab77`: [APK №335](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427616) SUCCESS; [API37 №268](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427554) SUCCESS, 7 Python checks, verified exact APK pair producer+consumer, 72/72 native including longUnicodeMediaNamesRestoreAndRetainExtensionOnCollision, blank=0, wrong_foreground=0. [SDK36 №293](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427573) pair producer SUCCESS, verified SHA, API26/34/36/AOSP33 PASS; remaining matrix in progress. Учтён единожды ранее реализованный Unicode restore пакет +1 п.п., индекс 92,32% (+0,09 п.п.) 7/11. Новый пакет не учтён.
+- P0 Android10–13 остаётся: прежние Google29/30/33 + AOSP29/30 FAIL, новая №293 ещё выполняется; не повторять GPU/reload. Provenance подтверждён в обеих SDK producer, API37 end-to-end, SDK36 частично; объединение дублирующих SDK36 сборок только после проверки эквивалентности и обязательной матрицы. Далее подтвердить новый restore пакет и продолжить функциональные deletion/restore, UMP, production SDK37, P0 сравнительный эксперимент и signed candidate. Личные устройства вне программного долга. AGENTS2/AGENTS/main без изменений; ARCHITECTURE/PROGRESS updated, один push.
+
+> **2026-12-03 — предыдущий кодовый пакет (архив):**
+>
+> - Этап 1, 80/20, P0 CI: [API37 №267](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47065299668) Gradle SUCCESS, 6 Python tests PASS, packaged min/target SDK gate passed, apksigner subprocess returned success but textual certificate parser rejected output; runtime skipped. Точный формат stdout не был сохранён, поэтому не угадывать новую строку. Устранена зависимость от CLI text: Java 21 source helper VerifyApkSigner использует официальный ApkVerifier из lib/apksigner.jar выбранных build-tools, требует isVerified и ровно один verified signer, вычисляет SHA-256 DER certificate; Python требует один hex digest, обе подписи должны совпадать, SHA/SDK/hash gates неизменны. API reference: https://android.googlesource.com/platform/tools/apksig/+/master/src/main/java/com/android/apksig/ApkVerifier.java . Один новый regression test (valid, malformed, multi-digest, nonzero exit). Реальная SDK интеграция ожидает CI; нет новых зависимостей/ключей.
+> - [APK №334](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47065299691) SUCCESS, 81/81 suites, 580/580 Vitest, compiled debug/release JVM PASS (включая новую filename policy), signed RC skipped. Предыдущий Unicode legacy native collision roundtrip пока не подтверждён: API37 runtime blocked by CI parser; не начислять проценты до получения результата. Последний полностью подтверждённый изолированный API37 №265 71/71, blank=0; №266/267 runtime skipped, не PASS. Индекс 92,23%, 7/11, прирост 0.
+> - P0 запуска: №289 ещё выполнялась при сверке, Google29/30/33 и AOSP29/30 FAIL, API34/36/AOSP33 PASS; №291 cancelled, №292 pending. Причина blank не доказана. Не повторять слепые обходы. Следующий шаг — сравнение route/layout/bridge по логам, защищённый контрольный прогон. 
+> - Следующий основной пакет: подтвердить официальный certificate verifier на SDK36/37 и ранее реализованный native restore Unicode; только после подтверждения exact pair объединять повторные SDK36 build jobs. Затем remaining deletion/restore, UMP, production SDK37 и signed candidate. Личные устройства вне программного долга. В этом цикле приоритет подтверждённому CI blocker; код приложения не изменялся, AGENTS2.md/AGENTS.md/main сохранены. PROGRESS/ARCHITECTURE обновлены одним коммитом, не запускать дублирующую сборку вручную.
+> 
 
 > **2026-12-03 — предыдущий кодовый пакет (архив):**
 >
