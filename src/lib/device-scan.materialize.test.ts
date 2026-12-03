@@ -350,3 +350,20 @@ it("does not overlap an unknown-size native response with another read",async()=
   pending[1]({data:"AQIDBA=="});
   await small;
 });
+
+
+it("uses native chunks for a large source without calling the whole-file reader",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const bridge=native as typeof native & {readFileInChunks?: ReturnType<typeof vi.fn>};
+  let emit!:(chunk:{data:string})=>void;
+  bridge.readFileInChunks=vi.fn(async (_options,cb)=>{emit=cb;return "callback";});
+  try{
+    const media=item(0);
+    const task=materializeFile(media,{fresh:true});
+    expect(bridge.readFileInChunks).toHaveBeenCalledWith({path:media.nativeUri,chunkSize:768*1024},expect.any(Function));
+    expect(native.readFile).not.toHaveBeenCalled();
+    emit({data:"AQI="});emit({data:"AwQ="});emit({data:""});
+    expect(new Uint8Array(await (await task).arrayBuffer())).toEqual(new Uint8Array([1,2,3,4]));
+    expect(media.file).toBeNull();
+  }finally{delete bridge.readFileInChunks;}
+});

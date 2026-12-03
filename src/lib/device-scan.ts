@@ -18,6 +18,7 @@ import { Filesystem, Directory } from "@capacitor/filesystem";
 import { dropThumbnails } from "./thumbnails";
 import { processInBatches } from "./scan-batching";
 import { decodeBase64BlobInBatches } from "./base64-batching";
+import { createNativeMediaChunkRead, NATIVE_MEDIA_CHUNK_BYTES } from "./native-media-chunks";
 import { groupMediaItems, groupMediaItemsInBatches } from "./media-grouping";
 import { createRemovalMatcher } from "./media-removal-match";
 import { normalizeNativeMedia, createNativeMediaDeduplicator, publicMediaRowKey } from "./native-media-normalize";
@@ -227,6 +228,7 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   let rejectDeadline!: (error: Error) => void;
   const deadline = new Promise<never>((_resolve, reject) => { rejectDeadline = reject; });
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let retireChunks: ((error: unknown) => void) | undefined;
   const physical = withNativeMaterialization(item.size, async (): Promise<File> => {
   // Queued work may have lost permission or its Safe session before admission.
   assertCurrent();
@@ -238,26 +240,36 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
     : 600_000;
   timer = setTimeout(() => {
     readExpired = true;
-    rejectDeadline(new Error("Media read timed out"));
+    const error = new Error("Media read timed out");
+    retireChunks?.(error);
+    rejectDeadline(error);
   }, readLimit);
-  const res = await Filesystem.readFile({ path: item.nativeUri! });
-  // Reject obsolete permission or Safe session before allocating a copy.
-  assertCurrent();
-  // A single atob() of a large video creates a second, full-size binary
-  // string and blocks the WebView JS thread until every byte is copied.
-  // Decode in bounded chunks with event-loop turns between them instead.
-  // Capacitor may return either a base64 string or a Blob. Converting a
-  // Blob to String creates "[object Blob]" and corrupts the media silently.
-  // Preserve real binary bytes and refuse unexpected bridge payloads.
-  const payload: unknown = res.data;
-  if (typeof payload !== "string" && !(payload instanceof Blob))
-    throw new Error("Invalid Android media data");
   const expectedSize = fresh && item.size > 0 ? item.size : undefined;
-  if (fresh && payload instanceof Blob &&
-      (payload.size === 0 || (expectedSize !== undefined && payload.size !== expectedSize)))
-    throw new Error("Media changed or incomplete read");
-  const bytes = typeof payload === "string"
-    ? await decodeBase64BlobInBatches(payload, 256 * 1024, assertCurrent, expectedSize) : payload;
+  let bytes: Blob;
+  // Large sources use a single native stream rather than a whole-file
+  // Base64 bridge reply. Never reopen the original between chunks, and
+  // never retry an interrupted stream using a second full-file read.
+  if ((!Number.isFinite(item.size) || item.size <= 0 || item.size >= LARGE_NATIVE_READ_BYTES) &&
+      typeof Filesystem.readFileInChunks === "function") {
+    const stream = createNativeMediaChunkRead(
+      callback => Filesystem.readFileInChunks({path: item.nativeUri!, chunkSize: NATIVE_MEDIA_CHUNK_BYTES}, callback),
+      assertCurrent, expectedSize,
+    );
+    retireChunks = stream.retire;
+    try { bytes = await stream.task; }
+    finally { retireChunks = undefined; }
+  } else {
+    const res = await Filesystem.readFile({ path: item.nativeUri! });
+    assertCurrent();
+    const payload: unknown = res.data;
+    if (typeof payload !== "string" && !(payload instanceof Blob))
+      throw new Error("Invalid Android media data");
+    if (fresh && payload instanceof Blob &&
+        (payload.size === 0 || (expectedSize !== undefined && payload.size !== expectedSize)))
+      throw new Error("Media changed or incomplete read");
+    bytes = typeof payload === "string"
+      ? await decodeBase64BlobInBatches(payload, 256 * 1024, assertCurrent, expectedSize) : payload;
+  }
   assertCurrent();
   const file = new File([bytes], item.name, { type: mediaMime(item), lastModified: item.mtime });
   // A destructive Safe move requires a fresh, complete source read. If

@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №320 FAIL: 556/557 Vitest, одна ошибка foreground status race; APK №319 остаётся последней подтверждённой. API37 №253 compile SUCCESS. Новый пакет исправляет race, cache access generation и Safe restore encoding; CI ожидается. Google API29/30/33, AOSP29/30 FAIL на матрице №276.
+> APK №321 SUCCESS: 78/78 suites, 561/561 Vitest, обе Gradle сборки и публикация SUCCESS. API37 №254 FAIL из-за Maven HTTP 429, №253 compile SUCCESS. Пакеты №320–321 начислены однократно; новый native chunk transport ожидает CI.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -16,7 +16,7 @@
 - 4\. Производительность и память · **99,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 5\. Альбомы и отправка · **94%** · 0
+- 5\. Альбомы и отправка · **95%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
 - 6\. Стабильность запуска · **93,5%** · 0
@@ -28,23 +28,25 @@
 - 8\. Системная навигация · **87%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 9\. Удаление и восстановление · **85,5%** · 0
+- 9\. Удаление и восстановление · **86%** · +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **82,5%** · 0
+- 10\. Реклама и UMP · **84,5%** · +2%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
 - 11\. Android 17 · **20%** · 0
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 3/11. Общий детальный индекс: 86,86%; предыдущий: 86,86%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 3/11. Общий детальный индекс: 87,18%; предыдущий: 86,86%; прирост +0,32 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), native chunk transport for large source media.** Parent `af95913632f7b2a8b01da5105d7da5b087c8d712`. [APK №321](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47037019212) SUCCESS: 78/78 suites, 561/561 Vitest, both Gradle builds and [APK publication](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-321-a1/app-debug.apk) SUCCESS; signed release skipped. №320 regression fixed on cumulative №321. Credit once: album/share 94→95 (native share ownership), restore 85,5→86 (aligned encoding), ad/UMP 82,5→84,5 (bounded required startup/status + foreground race); memory 99,5 pending new transport verification. Index 86,86→87,18%, 3/11. API37 №254 failed during dependency resolution (Maven Central HTTP 429 for kotlin-stdlib 2.2.10), not proven compiler failure; №253 compile success, runtime not confirmed. Matrix №279 in progress; earlier Android10–13 blank screen root cause unresolved. New code: large/unknown media uses Filesystem.readFileInChunks with 768 KiB independent chunks, exact expected size check, explicit EOF, native error propagation, session/access guards, late retirement and no full-read fallback after a failed stream. Original safe crypto format unchanged; complete Blob/AES-GCM and restore base64 still required, native callback queue not backpressured. Seven new Vitest regressions pending CI. No SDK/dependency version/permission/crypto/ad IDs/design/main changes. AGENTS2 unchanged; manual phone checks outside software backlog. Next: verify new code on CI, close memory if agreed functionality verified and no remaining concrete defects, continue Android launch/navigation/restore/release; no duplicate credit for №320–321.
+>
 > **2026-12-03 — этап 1 (80/20), foreground status race / access-scoped File cache / bounded Safe restore encode.** Parent `e7d42f10b820294bb869f07fbe4de7b10c1d2559`. [APK №320](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47035916970) FAIL: 77/78 suites, 556/557 Vitest; native-ads.lifecycle.test.ts foreground transition received FAILED instead of LOADED. Root cause: additional bounded snapshot promise turns allowed obsolete status to settle after foreground restored. New visibility revision retires status leases on background/hidden/last slot unmount; existing failed test unchanged; new rapid transition regression. Explicit media reselect clears retained File cache even on unchanged full grant and pending preview reads are keyed by access generation. Safe restore encoding slices decrypted Blob at aligned 3 MiB boundaries, verifies encoded length, checks session at each slice and retires parts; final base64 bridge still required. Four new Vitest regressions. API37 №253 compile SUCCESS, runtime not confirmed. APK №319 (554/554) last published. Matrix №276 API29 logs show 6 blank screenshots, 0 wrong foreground, repeated DOM callback timeout; no proven renderer root cause, no speculative renderer changes. No new credit until cumulative CI succeeds; index 86,86%, 3/11, delta 0. No main, SDK, crypto, storage format, permission policy, ads IDs or design changes. AGENTS2 unchanged. Manual device checks outside software backlog. Next: confirm corrected cumulative package, account once for confirmed ad/share improvements, continue remaining memory and release blockers.
 >
 > **2026-12-03 — этап 1 (80/20), required ad startup recovery / bounded creative status / native share ownership.** Родительский HEAD `917bf12e600094300bc1eef2d1c72453f300a8a3`. [APK №319](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47035026193) SUCCESS: 78/78 suites, 554/554 Vitest, обе Gradle сборки и публикация [APK](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-319-a1/app-debug.apk) / SHA256 SUCCESS; signed candidate skipped. API37 №252 compile SUCCESS. Пакет №319 учтён однократно: запуск 93→93,5 (bounded read-only scan recovery), настройки 93→93,5 (deferred durable language write). Память 99,5 без повышения: full base64 bridge remains. Индекс 86,77→86,86%, 3/11. Новый код: mandatory ad listener acknowledgements deadline 5s, physical cap 2 per event, late handle cleanup, build and creative status bounded snapshot, no side-effecting load/form retries; existing UMP/foreground guards preserved. Three new Vitest cases. Native single and album shares share process-wide admission ticket, original Activity ownership, duplicate typed row alias rejection, release before acknowledgement; failure discards new private copy, success retains existing cache lifecycle. New package pending CI, local Android runtime not claimed. Matrix №276 last observed Google29/30/33 and AOSP29/30 FAIL, Google34/36 and AOSP33 SUCCESS; P0 root cause remains, API37 runtime not confirmed. Matrix №277 pending at first check. No SDK, crypto, storage format, permissions, ad IDs or visual design changes. Main untouched; AGENTS2 rules unchanged. Manual phone checks outside software backlog. Next: verify new CI, target startup root cause with actual diagnostics, continue remaining memory/file/navigation work; no duplicate credit for №319.
