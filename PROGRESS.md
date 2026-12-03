@@ -28,19 +28,24 @@
 - 8\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 9\. Удаление и восстановление · **93%** · 0
+- 9\. Удаление и восстановление · **93,5%** · 🟢 +0,5 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **90,5%** · 0
+- 10\. Реклама и UMP · **91%** · 🟢 +0,5 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
-- 11\. Android 17 · **40%** · 0
+- 11\. Android 17 · **40,5%** · 🟢 +0,5 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,50%; предыдущий: 92,50%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,64%; предыдущий: 92,50%; прирост +0,14 п.п.** (учтена реализация последнего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
+
+**Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Первый учёт по новому правилу:** ранее не начисленный пакет кода [20d52f1](https://github.com/BauRP/pixel-perfect-pixels/commit/20d52f170512c00203b1a86dcc1e1496bc41a2f6): Android 17 +0,5 п.п. за retirement сканирования/миниатюр при смене foreground epoch (часть критерия разрешений); удаление/восстановление +0,5 п.п. за сохранность потенциально опубликованной копии при неопределённом ответе MediaStore (часть критерия восстановления); реклама/UMP +0,5 п.п. за сериализацию startup и Settings форм (часть критерия consent lifecycle). Это консервативные инженерные оценки частично реализованных критериев, не измерение тестового покрытия и не полное закрытие критериев. Остальные направления 0. Общий индекс 92,64% (+0,14 п.п., среднее 11 направлений). Последующий PASS этого SHA не начисляет эти доли повторно. Документационное изменение само по себе +0. P0 запуска открыт; production SDK37 и подписанный релиз не подтверждены. Последние известные статусы: APK339 PASS, API37 №272 PASS, APK340/API37 №273 running, matrix298 pending. Не ожидать завершения для отчёта.
+
 
 > **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
 
@@ -58,9 +63,9 @@
 
 Сверять актуальность правил по версии файла; при изменении или отсутствии известных инструкций прочитать необходимые правила. Использовать доступное ограниченное чтение по диапазонам строк, а не загружать весь неизменившийся документ для получения сводки. AGENTS.md Lovable учитывать и не изменять. Полное техническое получение файла, когда оно необходимо исключительно для безопасного сохранения документации и истории, не является повторным изучением истории.
 
-- Этап 1, 80/20. Новый интеграционный пакет: (1) Android selected-media lifecycle: pause/resume/destroy retire old scan and thumbnail results even for identical grant bits; background reads cannot publish, no permission expansion. (2) MediaStore publication: once update is attempted, never automatically delete the potentially public copy on zero/exception/uncertain response; exact unique visible row confirms publication, otherwise reject receipt and retain source. (3) UMP: Settings privacy-form admission serialized on main thread after real startup consent completion, not merely debug timeout; overlapping calls rejected, retry allowed after real completion. Three new instrumentation policy regressions, CI pending. No new confirmed progress increase.
+- Этап 1, 80/20. Новый интеграционный пакет: (1) Android selected-media lifecycle: pause/resume/destroy retire old scan and thumbnail results even for identical grant bits; background reads cannot publish, no permission expansion. (2) MediaStore publication: once update is attempted, never automatically delete the potentially public copy on zero/exception/uncertain response; exact unique visible row confirms publication, otherwise reject receipt and retain source. (3) UMP: Settings privacy-form admission serialized on main thread after real startup consent completion, not merely debug timeout; overlapping calls rejected, retry allowed after real completion. Three new instrumentation policy regressions, CI pending at previous review. Implementation progress credited once under the owner's new rule above; CI status remains separate.
 - [APK №339](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212132) SUCCESS 81/81 suites, 587/587 Vitest, compiled debug/release native tests and APK PASS; signed RC skipped. Preceding confirmed build code SHA d168813898ce1437db526e265ddba434a8bd340a. [API37 №272](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212240) and [matrix №297](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212097) in progress at review. Prior [API37 №271](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47072345942) 75/75 PASS. Prior [matrix №296](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47072345603) FAIL on Google29/30/33 and AOSP29/30; P0 open, no new comparative evidence at review to justify another startup workaround.
-- Next: confirm integrated code commit with mandatory CI; review new P0 comparison when available; finish original Android17 permission/runtime and production migration, deletion/restore, UMP and signed release integration. Shared SDK36 build remains not implemented. 7/11, 92.50%, no new confirmed increase. No change to SDK, permissions, encryption, design, ad IDs, main or permanent rules. Owner device checks separate; no passive CI wait.
+- Next: confirm integrated code commit with mandatory CI; review new P0 comparison when available; finish original Android17 permission/runtime and production migration, deletion/restore, UMP and signed release integration. Shared SDK36 build remains not implemented. 7/11, 92.64% including the previously uncredited implementation package; CI confirmation separate. No change to SDK, permissions, encryption, design, ad IDs, main or permanent rules. Owner device checks separate; no passive CI wait.
 
 > **2026-12-03 — preceding permission/deletion/UMP package (archive):**
 >
