@@ -9,6 +9,7 @@
 import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { createRecoverableNativeListener } from "./recoverable-native-listener";
 
 type Handler = () => boolean | void;
 
@@ -32,29 +33,37 @@ function runStack(): boolean {
   return false;
 }
 
+// A rejected or lost registration is not a permanently wired Back button.
+const subscribeNativeBack = createRecoverableNativeListener<{canGoBack:boolean}>(
+  callback => App.addListener("backButton", callback),
+  ({canGoBack}) => {
+    if (runStack()) return;
+    if (canGoBack || window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    void App.exitApp().catch(() => console.warn("[back] exit unavailable"));
+  },
+  {onFailure: () => console.warn("[back] listener unavailable")},
+);
+
 /** Wire the single native listener. Safe to call multiple times. */
 export function initBackHandler() {
-  if (wired || typeof window === "undefined") return;
-  wired = true;
-
+  if (typeof window === "undefined") return;
   if (Capacitor.isNativePlatform()) {
-    void App.addListener("backButton", ({ canGoBack }) => {
-      if (runStack()) return;
-      if (canGoBack || window.history.length > 1) {
-        window.history.back();
-        return;
-      }
-      void App.exitApp().catch(() => console.warn("[back] exit unavailable"));
-    }).catch(() => {
-      // A temporarily unavailable native bridge must not permanently disable
-      // the Android back button. Retry only on the next focus or registration.
-      wired = false;
-      console.warn("[back] listener unavailable");
-      window.addEventListener("focus", initBackHandler, { once: true });
+    subscribeNativeBack();
+    if (wired) return;
+    wired = true;
+    // No polling or duplicate subscription after success. Existing visible
+    // lifecycle events recover a rejected or retired bridge registration.
+    window.addEventListener("focus", initBackHandler);
+    window.addEventListener("pageshow", initBackHandler);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") initBackHandler();
     });
   } else {
-    // Browser/preview parity: Escape mirrors the hardware back button so the
-    // same code paths can be exercised outside the device.
+    if (wired) return;
+    wired = true;
     window.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (runStack()) e.preventDefault();

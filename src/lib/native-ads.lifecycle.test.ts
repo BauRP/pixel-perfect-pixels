@@ -1312,3 +1312,31 @@ it("does not admit an old consent grant after the gallery returns to the foregro
     expect(mock.loadAd).not.toHaveBeenCalled();
   }finally{stop();}
 });
+
+
+it("retires old network snapshots across background and foreground without starting an ad on stale online state",async()=>{
+  mock.getNetworkState.mockResolvedValue({status:"none"});
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    expect(getNativeAdState()).toBe("NO_INTERNET");
+    let old!:(value:{status:string})=>void;
+    let fresh!:(value:{status:string})=>void;
+    mock.getNetworkState.mockImplementationOnce(()=>new Promise(resolve=>{old=resolve;}));
+    mock.events.get("appStateChange")!({isActive:true});
+    mock.events.get("appStateChange")!({isActive:false});
+    mock.getNetworkState.mockImplementationOnce(()=>new Promise(resolve=>{fresh=resolve;}));
+    mock.events.get("appStateChange")!({isActive:true});
+    expect(mock.getNetworkState).toHaveBeenCalledTimes(3);
+    old({status:"online"});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    fresh({status:"none"});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(getNativeAdState()).toBe("NO_INTERNET");
+    mock.events.get("networkChanged")!({status:"online"});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+  }finally{stop();}
+});

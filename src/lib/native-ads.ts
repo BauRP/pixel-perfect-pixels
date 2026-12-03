@@ -598,33 +598,38 @@ function ensureAppLifecycleListener() {
 }
 
 const consentReads = createRevisionReadSlot<string>();
-// Keep one physical network read outstanding. A newer network event may
-// authorize admission, but must not start parallel native reads on resume.
-let pendingNetworkToken: number | null = null;
+// Coalesce network reads within one visible generation. A new foreground
+// can retire the old lease; the native reader still caps physical calls.
+let pendingNetworkRead: { token: number; visibility: number } | null = null;
 
 function waitingForCurrentNetwork(): boolean {
-  return pendingNetworkToken !== null && networkFreshness.isCurrent(pendingNetworkToken);
+  return pendingNetworkRead !== null &&
+    networkFreshness.isCurrent(pendingNetworkRead.token) &&
+    statusVisibility.isCurrent(pendingNetworkRead.visibility);
 }
 
 async function refreshVisibleNetwork(): Promise<void> {
-  if (!started || pendingNetworkToken !== null || !inForeground() || screenActive === 0) return;
-  const token = networkFreshness.capture();
-  pendingNetworkToken = token;
+  if (!started || !inForeground() || screenActive === 0) return;
+  const visibility = statusVisibility.capture();
+  if (pendingNetworkRead?.visibility === visibility) return;
+  const lease = {token: networkFreshness.capture(), visibility};
+  pendingNetworkRead = lease;
+  const current = () => networkFreshness.isCurrent(lease.token) &&
+    statusVisibility.isCurrent(lease.visibility) && inForeground() && screenActive > 0;
   try {
     const snapshot = await readNetworkSnapshot();
-    if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
-      onNetwork(snapshot?.status);
+    if (current()) onNetwork(snapshot?.status);
   } catch {
-    // A failed foreground read is not proof that the previously online
-    // connection still exists. Wait for an authoritative event or next
-    // lifecycle snapshot rather than immediately starting an ad on stale data.
-    if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
-      onNetwork("unvalidated");
+    // A failed current read is not proof that the previous network is online.
+    if (current()) onNetwork("unvalidated");
   } finally {
-    pendingNetworkToken = null;
-    if (inForeground() && screenActive > 0 && state !== "LOADED" &&
-        !requestInFlight && retryTimer === null && net === "online")
-      void requestAd();
+    // Retired reads cannot unlock the new foreground's admission or start ads.
+    if (pendingNetworkRead === lease) {
+      pendingNetworkRead = null;
+      if (statusVisibility.isCurrent(visibility) && inForeground() && screenActive > 0 &&
+          state !== "LOADED" && !requestInFlight && retryTimer === null && net === "online")
+        void requestAd();
+    }
   }
 }
 

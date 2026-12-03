@@ -38,3 +38,38 @@ describe("Android hardware back handler", () => {
     page.unmount();
   });
 });
+
+
+it("recovers a missing back-listener acknowledgement and ignores the retired callback",async()=>{
+  vi.resetModules();
+  bridge.addListener.mockReset();
+  vi.useFakeTimers();
+  const callbacks:Array<(event:{canGoBack:boolean})=>void>=[];
+  let finish!:(handle:{remove:()=>Promise<void>})=>void;
+  const remove=vi.fn(async()=>{});
+  bridge.addListener.mockImplementationOnce((_name,cb)=>{
+    callbacks.push(cb);
+    return new Promise(resolve=>{finish=resolve;});
+  }).mockImplementation(async (_name,cb)=>{
+    callbacks.push(cb);
+    return {remove:async()=>{}};
+  });
+  const {initBackHandler,useBackHandler}=await import("./back-handler");
+  const handle=vi.fn(()=>true);
+  const hook=renderHook(()=>useBackHandler(true,handle));
+  try{
+    await vi.advanceTimersByTimeAsync(5001);
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bridge.addListener).toHaveBeenCalledTimes(2);
+    act(()=>callbacks[0]({canGoBack:false}));
+    expect(handle).not.toHaveBeenCalled();
+    act(()=>callbacks[1]({canGoBack:false}));
+    expect(handle).toHaveBeenCalledTimes(1);
+    finish({remove});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(remove).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("focus"));
+    expect(bridge.addListener).toHaveBeenCalledTimes(2);
+  }finally{hook.unmount();vi.useRealTimers();}
+});
