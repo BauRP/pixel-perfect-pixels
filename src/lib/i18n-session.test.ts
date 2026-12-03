@@ -150,3 +150,44 @@ it("finishes first-launch detection when previously unreadable storage is genuin
     expect(document.documentElement.getAttribute("dir")).toBe("ltr");
   }finally{hook.unmount();locales.mockRestore();}
 });
+
+it("persists a manual language choice after temporary storage write failure",async()=>{
+  vi.resetModules();
+  let blocked=true,stored="ru";
+  const save=vi.fn((_key:string,value:string)=>{if(blocked)throw Error("unavailable");stored=value;});
+  vi.stubGlobal("localStorage",{getItem:()=>stored,setItem:save});
+  const {ensureLangResolved,setLang,useLang}=await import("./i18n");
+  expect(ensureLangResolved()).toBe("ru");
+  const hook=renderHook(()=>useLang());
+  try{
+    act(()=>setLang("kk"));
+    expect(hook.result.current[0]).toBe("kk");
+    expect(stored).toBe("ru");
+    blocked=false;
+    act(()=>window.dispatchEvent(new Event("pageshow")));
+    expect(stored).toBe("kk");
+    const calls=save.mock.calls.length;
+    act(()=>window.dispatchEvent(new Event("focus")));
+    expect(save).toHaveBeenCalledTimes(calls);
+  }finally{hook.unmount();}
+});
+
+it("does not overwrite a newer external language choice with a pending older write",async()=>{
+  vi.resetModules();
+  let blocked=true,stored="ru";
+  const save=vi.fn((_key:string,value:string)=>{if(blocked)throw Error("unavailable");stored=value;});
+  vi.stubGlobal("localStorage",{getItem:()=>stored,setItem:save});
+  const {ensureLangResolved,setLang,useLang}=await import("./i18n");
+  ensureLangResolved();
+  const hook=renderHook(()=>useLang());
+  try{
+    act(()=>setLang("kk"));
+    stored="ar";blocked=false;
+    act(()=>window.dispatchEvent(new StorageEvent("storage",{key:"vault.lang"})));
+    act(()=>window.dispatchEvent(new Event("pageshow")));
+    expect(hook.result.current[0]).toBe("ar");
+    expect(stored).toBe("ar");
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dir).toBe("ltr");
+  }finally{hook.unmount();}
+});

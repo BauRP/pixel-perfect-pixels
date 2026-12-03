@@ -318,3 +318,35 @@ it("retires timed-out active reads without reusing physical slots or caching lat
     expect(vi.getTimerCount()).toBe(0);
   }finally{vi.useRealTimers();}
 });
+
+it("reserves the full native budget for large reads without letting smaller work jump the queue",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const pending:Array<(value:{data:string})=>void>=[];
+  native.readFile.mockImplementation(()=>new Promise(resolve=>pending.push(resolve)));
+  const small=materializeFile({...item(4),id:"small"});
+  const large=materializeFile({...item(32*1024*1024),id:"large"});
+  const next=materializeFile({...item(4),id:"next"});
+  expect(native.readFile).toHaveBeenCalledTimes(1);
+  pending[0]({data:"AQIDBA=="});
+  await small;
+  await vi.waitFor(()=>expect(native.readFile).toHaveBeenCalledTimes(2));
+  pending[1]({data:"AQIDBA=="});
+  await large;
+  await vi.waitFor(()=>expect(native.readFile).toHaveBeenCalledTimes(3));
+  pending[2]({data:"AQIDBA=="});
+  await next;
+});
+
+it("does not overlap an unknown-size native response with another read",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const pending:Array<(value:{data:string})=>void>=[];
+  native.readFile.mockImplementation(()=>new Promise(resolve=>pending.push(resolve)));
+  const unknown=materializeFile(item(0));
+  const small=materializeFile({...item(4),id:"small"});
+  expect(native.readFile).toHaveBeenCalledTimes(1);
+  pending[0]({data:"AQIDBA=="});
+  await unknown;
+  await vi.waitFor(()=>expect(native.readFile).toHaveBeenCalledTimes(2));
+  pending[1]({data:"AQIDBA=="});
+  await small;
+});

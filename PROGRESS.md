@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №318 SUCCESS: 78/78 suites, 547/547 Vitest, обе Gradle сборки и публикация APK SUCCESS; API37 №251 compile SUCCESS. Matrix №276 ещё не завершена, Google/AOSP API29/30 FAIL. Индекс информационной сверки сохранён; новый пакет не начислен, учесть однократно в следующем этапе.
+> APK №318 SUCCESS: 78/78 suites, 547/547 Vitest, обе Gradle сборки и публикация APK SUCCESS; API37 №251 compile SUCCESS. Подтверждённый пакет начислен однократно; новый пакет weighted media admission / scan recovery / language persistence ожидает CI. Google/AOSP API29/30 FAIL на матрице №276.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -16,16 +16,16 @@
 - 4\. Производительность и память · **99,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 5\. Стабильность запуска · **93%** · 0
+- 5\. Альбомы и отправка · **94%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 6\. Альбомы и отправка · **93%** · 0
+- 6\. Стабильность запуска · **93%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 7\. Настройки, языки, темы · **92,5%** · 0
+- 7\. Настройки, языки, темы · **93%** · +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 8\. Системная навигация · **86,5%** · 0
+- 8\. Системная навигация · **87%** · +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 9\. Удаление и восстановление · **85,5%** · 0
@@ -38,13 +38,15 @@
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 3/11. Общий детальный индекс: 86,59%; предыдущий: 86,59%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 3/11. Общий детальный индекс: 86,77%; предыдущий: 86,59%; прирост +0,18 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), weighted media admission / recoverable read-only scan / language write recovery.** Родительский HEAD `dcb9b3f6595d22f158a4903d30ff8685e32d4a3a`. Подтверждение [APK №318](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696743): 78/78 suites, 547/547 Vitest, обе Gradle сборки и публикация SUCCESS на `80b5e984d53f3afbfd446a68a078a706009d522f`. Пакеты после №316 подтверждены; единовременно навигация 86,5→87 (recoverable listeners), настройки 92,5→93 (initial locale recovery), альбомы 93→94 (verified explicit share length), память 99,5 остаётся (whole base64 bridge limitation). Индекс 86,59→86,77%, 3/11; новый пакет пока не начислен. Новый код: два weighted read units, >=32MiB/unknown exclusive, FIFO without bypass, existing 16-entry queue and expiry; explicit media access generation rejects cached/late reads during reselect; read-only permission/index snapshot deadlines 5s/120s with physical cap 2 each and stale result rejection; permission dialogs not retried. Deferred language persistence on visible lifecycle; external storage event supersedes old pending write. Seven new Vitest regressions; CI after atomic push, local dependencies/Android SDK unavailable. API37 №251 compile only, matrix №276 last observed Google/AOSP29/30 FAIL, others pending/success separately. P0 launch cause remains unresolved; signed release candidate skipped. Full bridge base64 remains. Main, SDK, cryptography, storage format, permissions, ads, design unchanged. AGENTS2 rules unchanged. Manual device checks excluded. Next: verify new CI, address concrete startup failure evidence, further release work; no duplicate credit for №318.
+>
 > **2026-12-03 — информационная сверка трёх вопросов (09:18 Asia/Almaty).** Изучены AGENTS2.md, PROGRESS.md, ARCHITECTURE.md и AGENTS.md; документальный HEAD `1a204f3a60c0206081c8b471494840fb0f3ff0c0`. [APK №318](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696743) SUCCESS на `80b5e984d53f3afbfd446a68a078a706009d522f`: 78/78 suites, 547/547 Vitest, обе Gradle сборки и публикация APK/SHA256 SUCCESS; signed candidate skipped. [API37 №251](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696768) SUCCESS compile only. [Matrix №276](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696734) при сверке: Google29/30 и AOSP29/30 FAIL, Google34/36 и AOSP33 SUCCESS, Google24/26/33 in_progress. Причина сбоя запуска не установлена; runtime API37 не подтверждён. №317 dependency failure не повторился на №318, точная причина не доказана. Продолжить: однократно учесть подтверждённый пакет №318 на этапе разработки, закрыть оставшуюся реальную работу по памяти, продолжить запуск, навигацию, рекламу и файловые операции. Исходники не менялись, новый CI вручную не запущен, индекс 86,59%, 3/11, прирост 0; пакет №318 ещё не начислен. Ручная установка на телефон вне программного backlog. Main и остальные документы не изменялись.
 >
 > **2026-12-03 — этап 1 (80/20), active media read deadline / first-launch locale recovery / exact private share length.** Родительский SHA `dd4cc8e9d872c07eea356971bf0796768383d39b`, [Build №317](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47029713299) failure при сверке. Последний подробно подтверждённый APK №316 (538/538), прирост №317 и нового пакета после подтверждения. API37 №250 SUCCESS compile only; matrix №275 subsequently cancelled, prior №274 cancelled. №317 failed at Install dependencies, before Vitest/Gradle: Bun reported no matching @babel/plugin-transform-dotall-regex@^7.29.7 (package exists). Exact dependency resolution cause not established; no dependency overrides, no bypass of 24h minimumReleaseAge guard, no changes to lockfile. New ordinary APK №318 (47030696743), API37 №251 (47030696768), matrix №276 (47030696734) started for new code. No additional rerun requested. New native media reads have size-aware 120s–600s logical deadline starting at physical admission; late result cannot allocate/cache or authorize Safe move, slots remain occupied until physical settle; waiting queue cap and expiry unchanged. First-launch locale recovery distinguishes unreadable initial storage from a later external event; empty recovered preference preserves detected language, saves only after successful read; valid stored choice wins, LTR invariant. Explicit decrypted share now supplies exact decoded byte length to native staging; positive length required, rejects truncated/excess output with existing cleanup and digest checks; no silent fallback from invalid explicit bytes to path. Two new Vitest cases, existing share test strengthened, one Android instrumentation case added. No local device test execution claimed. Index 86,59%, current new code uncredited. Main, SDK, crypto/PIN, storage schema, permission policy, ad IDs and design unchanged; AGENTS2 unchanged. Full bridge base64 still required; both lost physical read slots cannot be recovered until settlement/process restart; no synthetic success. Android10–13 startup root cause, API37 runtime and signed release unresolved. Manual device acceptance excluded. Next: verify current CI, close remaining memory work based on evidence; continue release blockers, navigation, ads and file operations.

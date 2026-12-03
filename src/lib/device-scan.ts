@@ -24,6 +24,7 @@ import { normalizeNativeMedia, createNativeMediaDeduplicator, publicMediaRowKey 
 import { classifyNativeRows } from "./native-scan-status";
 import { reconcileNativeAlbumsInBatches } from "./native-media-reconcile";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
+import { createBoundedSnapshotReader } from "./single-flight-refresh";
 
 export type ScannedItem = {
   id: string;
@@ -120,28 +121,45 @@ const materializing = new WeakMap<ScannedItem, Promise<File>>();
 // Limit complete native read/decode operations, not merely cached results.
 // The bridge returns full base64 payloads, so parallel large reads otherwise
 // multiply peak memory even if no File is retained in the cache.
+// Large or unknown-size reads reserve the entire two-unit budget. Even
+// one complete native base64 response can be large; do not overlap two
+// large responses or let small reads continually bypass a waiting video.
+const LARGE_NATIVE_READ_BYTES = 32 * 1024 * 1024;
 let activeMaterializations = 0;
-const materializationQueue: Array<() => void> = [];
-async function withNativeMaterialization<T>(work: () => Promise<T>): Promise<T> {
-  if (activeMaterializations >= 2) {
-    // Do not keep an unlimited number of waiting File operations alive
-    // behind a lost native callback. Fail before any read or mutation.
+type MaterializationWaiter = { weight: number; resume: () => void };
+const materializationQueue: MaterializationWaiter[] = [];
+function drainMaterializationQueue() {
+  while (materializationQueue.length > 0) {
+    const next = materializationQueue[0];
+    if (activeMaterializations + next.weight > 2) return;
+    materializationQueue.shift();
+    activeMaterializations += next.weight;
+    next.resume();
+  }
+}
+async function withNativeMaterialization<T>(size: number, work: () => Promise<T>): Promise<T> {
+  const weight = !Number.isFinite(size) || size <= 0 || size >= LARGE_NATIVE_READ_BYTES ? 2 : 1;
+  if (materializationQueue.length > 0 || activeMaterializations + weight > 2) {
     if (materializationQueue.length >= 16) throw new Error("Media reader busy");
     await new Promise<void>((resolve, reject) => {
-      const resume = () => { clearTimeout(timer); resolve(); };
+      const waiter: MaterializationWaiter = {
+        weight,
+        resume: () => { clearTimeout(timer); resolve(); },
+      };
       const timer = setTimeout(() => {
-        const index = materializationQueue.indexOf(resume);
+        const index = materializationQueue.indexOf(waiter);
         if (index >= 0) materializationQueue.splice(index, 1);
         reject(new Error("Media reader busy"));
+        // Expiration of a heavy head waiter may unblock a smaller one.
+        drainMaterializationQueue();
       }, 60_000);
-      materializationQueue.push(resume);
+      materializationQueue.push(waiter);
     });
-  } else activeMaterializations++;
+  } else activeMaterializations += weight;
   try { return await work(); }
   finally {
-    const next = materializationQueue.shift();
-    if (next) next();
-    else activeMaterializations--;
+    activeMaterializations -= weight;
+    drainMaterializationQueue();
   }
 }
 const cachedNativeFiles = new Map<ScannedItem, number>();
@@ -183,10 +201,13 @@ function retainNativeFile(item: ScannedItem, file: File) {
 export async function materializeFile(item: ScannedItem, options?: { fresh?: boolean; assertCurrent?: () => void }): Promise<File> {
   const fresh = options?.fresh === true && !!item.nativeUri;
   let readExpired = false;
+  const readAccessVersion = mediaAccessVersion;
   // A caller-specific Safe session must never cancel a shared preview read.
   const assertCurrent = () => {
     if (readExpired) throw new Error("Media read timed out");
     if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
+    if (item.nativeUri && (mediaAccessChanging || readAccessVersion !== mediaAccessVersion))
+      throw new Error("Media access changed");
     if (fresh) options?.assertCurrent?.();
   };
   assertCurrent();
@@ -206,7 +227,7 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   let rejectDeadline!: (error: Error) => void;
   const deadline = new Promise<never>((_resolve, reject) => { rejectDeadline = reject; });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const physical = withNativeMaterialization(async (): Promise<File> => {
+  const physical = withNativeMaterialization(item.size, async (): Promise<File> => {
   // Queued work may have lost permission or its Safe session before admission.
   assertCurrent();
   // Start the logical deadline only after admission. Large/unknown media
@@ -647,6 +668,15 @@ async function walkNative(path: string, ctx: WalkCtx, isRoot: boolean): Promise<
 const isPermissionError = (m: string) => /permission|denied|EACCES|not allowed|security/i.test(m);
 const isMissingError = (m: string) => /does not exist|not found|ENOENT|no such/i.test(m);
 
+// Only read-only snapshots get a logical timeout. A permission dialog is
+// a side-effecting user interaction and must not be automatically retried.
+const readMediaPermission = createBoundedSnapshotReader(
+  async () => (await import("./native-vault")).SecureVault.checkMediaPermission(), 5000,
+);
+const readMediaIndex = createBoundedSnapshotReader(
+  async () => (await import("./native-vault")).SecureVault.getMediaItems(), 120_000,
+);
+
 /** Permission refusal and a broken native bridge are different outcomes.
  * A temporary bridge failure must not erase previously displayed albums. */
 async function ensureMediaPermission(version: number): Promise<"allowed" | "denied" | "unavailable"> {
@@ -654,7 +684,7 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
   let requestedHere = false;
   const current = () => version === mediaAccessVersion && !mediaAccessChanging;
   try {
-    let st = (await SecureVault.checkMediaPermission())?.state;
+    let st = (await readMediaPermission())?.state;
     if (!current()) return "unavailable";
     if (!isMediaPermissionState(st)) return "unavailable";
     if (st === "prompt" && !mediaRequestedAutomatically) {
@@ -700,9 +730,7 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     return { status: "permission_denied", albums: [], errors: ["media permission not granted"], roots: [] };
   }
   assertCurrent();
-  const { SecureVault } = await import("./native-vault");
-  assertCurrent();
-  const response = await SecureVault.getMediaItems();
+  const response = await readMediaIndex();
   assertCurrent();
   // Native permission is checked before and after the provider query. An
   // explicit access change can also invalidate this entire JS operation.

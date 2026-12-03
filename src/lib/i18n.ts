@@ -81,6 +81,7 @@ let sessionLang: Lang | null = null;
 // focus can recover the actual preference without overwriting it.
 let provisionalLang: Lang | null = null;
 let languageReadPending = false;
+let languageWritePending: Lang | null = null;
 
 function isLang(v: unknown): v is Lang {
   return typeof v === "string" && SUPPORTED.has(v);
@@ -143,9 +144,20 @@ export function setLang(l: Lang) {
   sessionLang = next;
   provisionalLang = null;
   languageReadPending = false;
-  try { localStorage.setItem(KEY, next); } catch { /* private mode */ }
+  languageWritePending = next;
+  persistPendingLanguage();
   applyDocumentDirection(next);
   emit();
+}
+
+// A transient write failure must not make the explicit choice disappear
+// on the next app launch. Retry only on a real lifecycle event.
+function persistPendingLanguage() {
+  if (languageWritePending === null || languageReadPending) return;
+  try {
+    localStorage.setItem(KEY, languageWritePending);
+    languageWritePending = null;
+  } catch { /* still unavailable; retain the session choice */ }
 }
 
 /** Mark the active language for text formatting without mirroring the app layout. */
@@ -193,6 +205,8 @@ export function ensureLangResolved(): Lang {
 
 function onLangStorage(event?: StorageEvent) {
   if (event && event.key !== null && event.key !== KEY) return;
+  // A newer external storage change supersedes our failed older write.
+  if (event) languageWritePending = null;
   const previous = sessionLang ?? provisionalLang ?? DEFAULT_LANG;
   // A true cross-tab storage event invalidates the session cache. This
   // avoids an old language selection fighting a newer choice in another tab.
@@ -208,7 +222,10 @@ function onLangStorage(event?: StorageEvent) {
 }
 
 function recoverLanguageRead() {
-  if (!languageReadPending) return;
+  if (!languageReadPending) {
+    persistPendingLanguage();
+    return;
+  }
   // A failed initial read is not the same as an external storage change.
   // Once storage becomes readable, finish first-launch resolution: a
   // genuinely empty preference keeps the detected language, not English.

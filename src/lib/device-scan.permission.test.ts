@@ -406,3 +406,67 @@ it("publishes agreed known alias metadata without replacing the retained URI and
   mock.read.mockResolvedValueOnce({data:"AQID"});
   expect((await materializeFile(item,{fresh:true})).size).toBe(3);
 });
+
+it("retires a lost permission snapshot and ignores its late grant after a new denial",async()=>{
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  vi.useFakeTimers();
+  try{
+    let late!:(value:{state:string})=>void;
+    mock.check.mockImplementationOnce(()=>new Promise(resolve=>{late=resolve;}));
+    const first=deviceScan.scan();
+    await vi.waitFor(()=>expect(mock.check).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(5001);
+    await first;
+    expect(getLastScanResult()?.status).toBe("unavailable");
+    mock.check.mockResolvedValue({state:"denied"});
+    await deviceScan.scan();
+    late({state:"granted"});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getLastScanResult()?.status).toBe("permission_denied");
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    expect(mock.items).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
+});
+
+it("recovers a lost MediaStore query and never republishes its late rows",async()=>{
+  const {deviceScan,getLastScanResult}=await import("./device-scan");
+  mock.check.mockResolvedValue({state:"granted"});
+  vi.useFakeTimers();
+  try{
+    let late!:(value:{items:typeof row[]})=>void;
+    mock.items.mockImplementationOnce(()=>new Promise(resolve=>{late=resolve;}));
+    const first=deviceScan.scan();
+    await vi.waitFor(()=>expect(mock.items).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(120001);
+    await first;
+    expect(getLastScanResult()?.status).toBe("unavailable");
+    const selected={...row,uri:"content://media/external/file/2",name:"new.jpg"};
+    mock.items.mockResolvedValue({items:[selected]});
+    await deviceScan.scan();
+    late({items:[row]});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.name)).toEqual(["new.jpg"]);
+  }finally{vi.useRealTimers();}
+});
+
+it("blocks cached and pending native reads during an explicit full-access reselect",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  const {deviceScan,materializeFile}=await import("./device-scan");
+  await deviceScan.scan();
+  const original=deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  mock.read.mockResolvedValueOnce({data:"AQID"});
+  await materializeFile(original);
+  let finishRead!:(value:{data:string})=>void;
+  mock.read.mockImplementationOnce(()=>new Promise(resolve=>{finishRead=resolve;}));
+  const reading=expect(materializeFile(original,{fresh:true})).rejects.toThrow("Media access changed");
+  let finishGrant!:(value:{state:string})=>void;
+  mock.request.mockImplementationOnce(()=>new Promise(resolve=>{finishGrant=resolve;}));
+  const change=deviceScan.changeMediaAccess();
+  await vi.waitFor(()=>expect(mock.request).toHaveBeenCalledTimes(1));
+  await expect(materializeFile(original)).rejects.toThrow("Media access changed");
+  finishRead({data:"AQID"});
+  await reading;
+  finishGrant({state:"granted"});
+  await change;
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
+});
