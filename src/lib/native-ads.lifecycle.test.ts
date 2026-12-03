@@ -1195,3 +1195,77 @@ it("recovers the optional App subscription after its acknowledgement is lost",as
     expect(remove).toHaveBeenCalledTimes(1);
   }finally{stop();vi.useRealTimers();}
 });
+
+
+it("recovers a lost required ad listener acknowledgement and retires its callback",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  let obsolete!:(event:any)=>void;
+  let finish!:(h:{remove:()=>Promise<void>})=>void;
+  const remove=vi.fn(async()=>{});
+  mock.addListener.mockImplementationOnce((_name,cb)=>{obsolete=cb;return new Promise(resolve=>{finish=resolve;});});
+  vi.useFakeTimers();
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.addListener).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(getNativeAdState()).toBe("CONSENT_PENDING");
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2001);
+    expect(mock.addListener).toHaveBeenCalledTimes(6);
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    finish({remove});
+    obsolete({status:"none"});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(remove).toHaveBeenCalledTimes(1);
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();vi.useRealTimers();}
+});
+
+it("recovers a lost native ad build identity and ignores its late reply",async()=>{
+  const {activateNativeAdSlot,getNativeAdState,isTestAdsBuild}=await import("./native-ads");
+  let finish!:(value:{testAds:boolean})=>void;
+  mock.getBuildInfo.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  vi.useFakeTimers();
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.getBuildInfo).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2001);
+    expect(mock.getBuildInfo).toHaveBeenCalledTimes(2);
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    expect(isTestAdsBuild()).toBe(true);
+    finish({testAds:false});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isTestAdsBuild()).toBe(true);
+  }finally{stop();vi.useRealTimers();}
+});
+
+it("recovers a timed-out creative status read without a duplicate load",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  vi.useFakeTimers();
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.advanceTimersByTimeAsync(0);
+    let finish!:(value:{status:string})=>void;
+    mock.getAdStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    mock.events.get("appStateChange")!({isActive:true});
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5001);
+    mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getNativeAdState()).toBe("LOADED");
+    finish({status:"IDLE"});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();vi.useRealTimers();}
+});

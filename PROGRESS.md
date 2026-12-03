@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №318 SUCCESS: 78/78 suites, 547/547 Vitest, обе Gradle сборки и публикация APK SUCCESS; API37 №251 compile SUCCESS. Подтверждённый пакет начислен однократно; новый пакет weighted media admission / scan recovery / language persistence ожидает CI. Google/AOSP API29/30 FAIL на матрице №276.
+> APK №319 SUCCESS: 78/78 suites, 554/554 Vitest, обе Gradle сборки и публикация APK SUCCESS; API37 №252 compile SUCCESS. Подтверждённый пакет начислен однократно; новый пакет required ad listener / status / native share ownership ожидает CI. Google API29/30/33, AOSP29/30 FAIL на матрице №276.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -16,16 +16,16 @@
 - 4\. Производительность и память · **99,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 5\. Альбомы и отправка · **94%** · +1%
+- 5\. Альбомы и отправка · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 6\. Стабильность запуска · **93%** · 0
+- 6\. Стабильность запуска · **93,5%** · +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 7\. Настройки, языки, темы · **93%** · +0,5%
+- 7\. Настройки, языки, темы · **93,5%** · +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 8\. Системная навигация · **87%** · +0,5%
+- 8\. Системная навигация · **87%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 9\. Удаление и восстановление · **85,5%** · 0
@@ -38,13 +38,15 @@
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 3/11. Общий детальный индекс: 86,77%; предыдущий: 86,59%; прирост +0,18 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 3/11. Общий детальный индекс: 86,86%; предыдущий: 86,77%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), required ad startup recovery / bounded creative status / native share ownership.** Родительский HEAD `917bf12e600094300bc1eef2d1c72453f300a8a3`. [APK №319](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47035026193) SUCCESS: 78/78 suites, 554/554 Vitest, обе Gradle сборки и публикация [APK](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-319-a1/app-debug.apk) / SHA256 SUCCESS; signed candidate skipped. API37 №252 compile SUCCESS. Пакет №319 учтён однократно: запуск 93→93,5 (bounded read-only scan recovery), настройки 93→93,5 (deferred durable language write). Память 99,5 без повышения: full base64 bridge remains. Индекс 86,77→86,86%, 3/11. Новый код: mandatory ad listener acknowledgements deadline 5s, physical cap 2 per event, late handle cleanup, build and creative status bounded snapshot, no side-effecting load/form retries; existing UMP/foreground guards preserved. Three new Vitest cases. Native single and album shares share process-wide admission ticket, original Activity ownership, duplicate typed row alias rejection, release before acknowledgement; failure discards new private copy, success retains existing cache lifecycle. New package pending CI, local Android runtime not claimed. Matrix №276 last observed Google29/30/33 and AOSP29/30 FAIL, Google34/36 and AOSP33 SUCCESS; P0 root cause remains, API37 runtime not confirmed. Matrix №277 pending at first check. No SDK, crypto, storage format, permissions, ad IDs or visual design changes. Main untouched; AGENTS2 rules unchanged. Manual phone checks outside software backlog. Next: verify new CI, target startup root cause with actual diagnostics, continue remaining memory/file/navigation work; no duplicate credit for №319.
+>
 > **2026-12-03 — этап 1 (80/20), weighted media admission / recoverable read-only scan / language write recovery.** Родительский HEAD `dcb9b3f6595d22f158a4903d30ff8685e32d4a3a`. Подтверждение [APK №318](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696743): 78/78 suites, 547/547 Vitest, обе Gradle сборки и публикация SUCCESS на `80b5e984d53f3afbfd446a68a078a706009d522f`. Пакеты после №316 подтверждены; единовременно навигация 86,5→87 (recoverable listeners), настройки 92,5→93 (initial locale recovery), альбомы 93→94 (verified explicit share length), память 99,5 остаётся (whole base64 bridge limitation). Индекс 86,59→86,77%, 3/11; новый пакет пока не начислен. Новый код: два weighted read units, >=32MiB/unknown exclusive, FIFO without bypass, existing 16-entry queue and expiry; explicit media access generation rejects cached/late reads during reselect; read-only permission/index snapshot deadlines 5s/120s with physical cap 2 each and stale result rejection; permission dialogs not retried. Deferred language persistence on visible lifecycle; external storage event supersedes old pending write. Seven new Vitest regressions; CI after atomic push, local dependencies/Android SDK unavailable. API37 №251 compile only, matrix №276 last observed Google/AOSP29/30 FAIL, others pending/success separately. P0 launch cause remains unresolved; signed release candidate skipped. Full bridge base64 remains. Main, SDK, cryptography, storage format, permissions, ads, design unchanged. AGENTS2 rules unchanged. Manual device checks excluded. Next: verify new CI, address concrete startup failure evidence, further release work; no duplicate credit for №318.
 >
 > **2026-12-03 — информационная сверка трёх вопросов (09:18 Asia/Almaty).** Изучены AGENTS2.md, PROGRESS.md, ARCHITECTURE.md и AGENTS.md; документальный HEAD `1a204f3a60c0206081c8b471494840fb0f3ff0c0`. [APK №318](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696743) SUCCESS на `80b5e984d53f3afbfd446a68a078a706009d522f`: 78/78 suites, 547/547 Vitest, обе Gradle сборки и публикация APK/SHA256 SUCCESS; signed candidate skipped. [API37 №251](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696768) SUCCESS compile only. [Matrix №276](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47030696734) при сверке: Google29/30 и AOSP29/30 FAIL, Google34/36 и AOSP33 SUCCESS, Google24/26/33 in_progress. Причина сбоя запуска не установлена; runtime API37 не подтверждён. №317 dependency failure не повторился на №318, точная причина не доказана. Продолжить: однократно учесть подтверждённый пакет №318 на этапе разработки, закрыть оставшуюся реальную работу по памяти, продолжить запуск, навигацию, рекламу и файловые операции. Исходники не менялись, новый CI вручную не запущен, индекс 86,59%, 3/11, прирост 0; пакет №318 ещё не начислен. Ручная установка на телефон вне программного backlog. Main и остальные документы не изменялись.

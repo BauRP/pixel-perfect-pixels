@@ -25,7 +25,7 @@ import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
 import { createAsyncSnapshotGate, createRevisionReadSlot } from "./async-snapshot-gate";
 import { notifyStoreListeners } from "./store-notify";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
-import { createRecoverableNativeListener } from "./recoverable-native-listener";
+import { createRecoverableNativeListener, createBoundedNativeRegistration } from "./recoverable-native-listener";
 
 export { cssColorToHex } from "./css-color";
 import { cssColorToHex } from "./css-color";
@@ -97,6 +97,9 @@ const NativeAds = registerPlugin<NativeAdsPlugin>("NativeAds");
 // recovery. Never apply a response after its logical deadline.
 const readNetworkSnapshot = createBoundedSnapshotReader(() => NativeAds.getNetworkState(), 5000);
 const readConsentSnapshot = createBoundedSnapshotReader(() => NativeAds.getConsentStatus(), 5000);
+const readAdSnapshot = createBoundedSnapshotReader(() => NativeAds.getAdStatus(), 5000);
+const readAdBuildInfo = createBoundedSnapshotReader(() => NativeAds.getBuildInfo(), 5000);
+const registerAdListener = createBoundedNativeRegistration(5000);
 
 export const isNativeAdSupported = () => Capacitor.isNativePlatform();
 
@@ -288,7 +291,7 @@ async function reconcileAdStatus(): Promise<void> {
   const lease = statusReads.begin(`${token}:${consentToken}`);
   if (!lease) return;
   try {
-    const snapshot = await NativeAds.getAdStatus();
+    const snapshot = await readAdSnapshot();
     if (!requestFreshness.isCurrent(token) || !consentFreshness.isCurrent(consentToken) ||
         !canRequestAds || !inForeground() || screenActive === 0) return;
     if (snapshot?.status === "LOADED") {
@@ -505,12 +508,12 @@ async function initializeNativeAds(): Promise<void> {
   // Retire queued callbacks from a partially registered listener generation.
   let active = true;
   try {
-    handles.push(await NativeAds.addListener("networkChanged", (d) => { if (active) onNetwork(d?.status); }));
+    handles.push(await registerAdListener("networkChanged", () => NativeAds.addListener("networkChanged", (d) => { if (active) onNetwork(d?.status); })));
     // A creative event received before the bridge verifies its build
     // identity cannot authorize display. The subsequent load call can
     // recover an existing native creative via ALREADY_LOADED.
-    handles.push(await NativeAds.addListener("adLoaded", () => { if (active && started) onAdLoaded(); }));
-    handles.push(await NativeAds.addListener("adFailed", (d) => {
+    handles.push(await registerAdListener("adLoaded", () => NativeAds.addListener("adLoaded", () => { if (active && started) onAdLoaded(); })));
+    handles.push(await registerAdListener("adFailed", () => NativeAds.addListener("adFailed", (d) => {
       if (!active || !started) return;
       if (typeof d?.noFill !== "boolean" || typeof d?.code !== "number" ||
           !Number.isFinite(d.code) || typeof d?.message !== "string") {
@@ -521,13 +524,13 @@ async function initializeNativeAds(): Promise<void> {
         return;
       }
       onAdFailed(d.noFill, `code ${d.code}: ${d.message}`);
-    }));
-    handles.push(await NativeAds.addListener("adGone", () => { if (active) onAdGone(); }));
-    handles.push(await NativeAds.addListener("consentUpdated", (c) => { if (active) onConsent(c); }));
+    })));
+    handles.push(await registerAdListener("adGone", () => NativeAds.addListener("adGone", () => { if (active) onAdGone(); })));
+    handles.push(await registerAdListener("consentUpdated", () => NativeAds.addListener("consentUpdated", (c) => { if (active) onConsent(c); })));
 
     // Ensure actual plugin calls work BEFORE treating initialization as done.
     // Network and UMP state are independent of popup/menu geometry.
-    const build = await NativeAds.getBuildInfo();
+    const build = await readAdBuildInfo();
     if (typeof build?.testAds !== "boolean") throw new Error("Invalid native ad build identity");
     testAdsBuild = build.testAds;
     notifyStoreListeners(listeners);

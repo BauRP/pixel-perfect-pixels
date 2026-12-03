@@ -902,6 +902,44 @@ public class SecureVaultPlugin extends Plugin {
     }
 
     // ── native system share sheet ────────────────────────────────────────
+    private static final java.util.concurrent.atomic.AtomicBoolean SHARE_BUSY =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static final class ShareTicket {
+        final Activity owner;
+        final java.util.concurrent.atomic.AtomicBoolean completed =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        ShareTicket(Activity owner) { this.owner = owner; }
+    }
+
+    private ShareTicket beginNativeShare(PluginCall call) {
+        Activity owner = getActivity();
+        if (owner == null || owner.isFinishing() || owner.isDestroyed()
+                || !SHARE_BUSY.compareAndSet(false, true)) {
+            call.reject("Share unavailable or busy");
+            return null;
+        }
+        return new ShareTicket(owner);
+    }
+
+    private boolean ownsShare(ShareTicket ticket) {
+        return getActivity() == ticket.owner && !ticket.owner.isFinishing()
+                && !ticket.owner.isDestroyed();
+    }
+
+    private void finishNativeShare(PluginCall call, ShareTicket ticket, boolean success, File staged) {
+        if (!ticket.completed.compareAndSet(false, true)) return;
+        try {
+            if (!success) PrivateShareStaging.discard(staged);
+        } finally {
+            SHARE_BUSY.set(false);
+        }
+        if (!success) call.reject("Share unavailable");
+        else {
+            JSObject result = new JSObject();
+            result.put("success", true);
+            call.resolve(result);
+        }
+    }
     /**
      * Opens the Android share sheet (ACTION_SEND) for a gallery file, or for
      * raw base64 bytes (used by the encrypted Safe, where no plaintext file
@@ -935,7 +973,9 @@ public class SecureVaultPlugin extends Plugin {
         // chunks off the Android UI thread, using a distinct private directory
         // for every share so repeated names can never overwrite another export.
         final File cacheRoot = getContext().getCacheDir();
-        new Thread(() -> {
+        final ShareTicket ticket = beginNativeShare(call);
+        if (ticket == null) return;
+        Runnable worker = () -> {
             File staged = null;
             try {
                 final Uri uri;
@@ -966,7 +1006,7 @@ public class SecureVaultPlugin extends Plugin {
                     // Explicit decrypted Safe exports still use base64.
                     if (src == null || !src.isFile() ||
                             !PublicMediaDeletionPolicy.isPublicLegacyFile(src.getPath())) {
-                        call.reject("Public media unavailable");
+                        finishNativeShare(call, ticket, false, staged);
                         return;
                     }
                     File canonical = src.getCanonicalFile();
@@ -990,16 +1030,14 @@ public class SecureVaultPlugin extends Plugin {
                 }
                 final String chooserMime = effectiveMime;
                 final File sharedCopy = staged;
-                final Activity activity = getActivity();
-                if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
-                    PrivateShareStaging.discard(sharedCopy);
-                    call.reject("Share unavailable");
+                final Activity activity = ticket.owner;
+                if (!ownsShare(ticket)) {
+                    finishNativeShare(call, ticket, false, sharedCopy);
                     return;
                 }
                 activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed()) {
-                        PrivateShareStaging.discard(sharedCopy);
-                        call.reject("Share unavailable");
+                    if (!ownsShare(ticket)) {
+                        finishNativeShare(call, ticket, false, sharedCopy);
                         return;
                     }
                     try {
@@ -1013,20 +1051,17 @@ public class SecureVaultPlugin extends Plugin {
                         Intent chooser = Intent.createChooser(send, title);
                         chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         activity.startActivity(chooser);
-                        JSObject ret = new JSObject();
-                        ret.put("success", true);
-                        call.resolve(ret);
+                        finishNativeShare(call, ticket, true, sharedCopy);
                     } catch (Exception ignored) {
-                        PrivateShareStaging.discard(sharedCopy);
-                        // Never expose an encrypted Safe filename in an error.
-                        call.reject("Share unavailable");
+                        finishNativeShare(call, ticket, false, sharedCopy);
                     }
                 });
             } catch (Exception ignored) {
-                PrivateShareStaging.discard(staged);
-                call.reject("Share unavailable");
+                finishNativeShare(call, ticket, false, staged);
             }
-        }, "NovaGalleryMediaShare").start();
+        };
+        try { new Thread(worker, "NovaGalleryMediaShare").start(); }
+        catch (RuntimeException unavailable) { finishNativeShare(call, ticket, false, null); }
     }
 
     // Share public album media directly by MediaStore URI, never copy bytes.
@@ -1043,10 +1078,16 @@ public class SecureVaultPlugin extends Plugin {
                 return;
             }
             ArrayList<Uri> uris = new ArrayList<>();
+            java.util.HashSet<String> rows = new java.util.HashSet<>();
             for (String value : values) {
                 Uri uri = Uri.parse(value);
                 if (!MediaSharePolicy.isPublicMediaUri(uri)) {
                     call.reject("Invalid public media URI");
+                    return;
+                }
+                List<String> segments = uri.getPathSegments();
+                if (!rows.add(segments.get(0) + "/" + segments.get(3))) {
+                    call.reject("Duplicate public media row");
                     return;
                 }
                 uris.add(uri);
@@ -1055,32 +1096,38 @@ public class SecureVaultPlugin extends Plugin {
             // An unreadable or removed item must not launch a partial share.
             final String mime = MediaSharePolicy.chooserMimeForUris(uris);
             final String title = call.getString("title", "Share album");
-            new Thread(() -> {
+            final ShareTicket ticket = beginNativeShare(call);
+            if (ticket == null) return;
+            Runnable worker = () -> {
                 try {
                     ContentResolver resolver = getContext().getContentResolver();
                     for (Uri uri : uris) {
+                        if (!ownsShare(ticket)) throw new IOException("Share unavailable");
                         requireReadableShareUri(resolver, uri);
                     }
-                    Activity activity = getActivity();
-                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
-                        call.reject("Album sharing unavailable");
+                    Activity activity = ticket.owner;
+                    if (!ownsShare(ticket)) {
+                        finishNativeShare(call, ticket, false, null);
                         return;
                     }
                     activity.runOnUiThread(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) {
-                            call.reject("Album sharing unavailable");
+                        if (!ownsShare(ticket)) {
+                            finishNativeShare(call, ticket, false, null);
                             return;
                         }
                         try {
-                            openPublicMediaChooser(call, activity, uris, mime, title);
+                            openPublicMediaChooser(activity, uris, mime, title);
+                            finishNativeShare(call, ticket, true, null);
                         } catch (Exception ignored) {
-                            call.reject("Album sharing unavailable");
+                            finishNativeShare(call, ticket, false, null);
                         }
                     });
                 } catch (Exception ignored) {
-                    call.reject("Album sharing unavailable");
+                    finishNativeShare(call, ticket, false, null);
                 }
-            }, "NovaGalleryAlbumShare").start();
+            };
+            try { new Thread(worker, "NovaGalleryAlbumShare").start(); }
+            catch (RuntimeException unavailable) { finishNativeShare(call, ticket, false, null); }
         } catch (Exception ignored) {
             call.reject("Album sharing unavailable");
         }
@@ -1093,7 +1140,7 @@ public class SecureVaultPlugin extends Plugin {
         }
     }
 
-    private void openPublicMediaChooser(PluginCall call, Activity activity,
+    private void openPublicMediaChooser(Activity activity,
             ArrayList<Uri> uris, String mime, String title) {
             Intent send = new Intent(uris.size() == 1
                     ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
@@ -1108,9 +1155,6 @@ public class SecureVaultPlugin extends Plugin {
             Intent chooser = Intent.createChooser(send, title);
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivity(chooser);
-            JSObject result = new JSObject();
-            result.put("success", true);
-            call.resolve(result);
     }
 
     private Uri providerUri(File f) {
