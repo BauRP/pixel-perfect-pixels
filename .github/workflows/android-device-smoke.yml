@@ -215,7 +215,8 @@ jobs:
       - name: Install and run device / navigation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          # SDK 37 is published under android-37.0, not android-37.
+          api-level: ${{ matrix.api == 37 && '37.0' || matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_2

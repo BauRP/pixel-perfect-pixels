@@ -4,7 +4,7 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
 import { getRouter } from "./router";
-import { shouldRetryNativeRoute } from "./lib/native-route-recovery";
+import { createNativeRouteRetry } from "./lib/native-route-recovery";
 import { hasNativeRecoverySurface } from "./lib/native-startup-state";
 
 const router = getRouter();
@@ -15,19 +15,26 @@ export function NativeRouterProvider() {
   // the router without reloading WebView or touching any user files.
   useLayoutEffect(() => {
     console.info("[NovaBoot] router-provider-committed");
-    const timer = setTimeout(() => {
-      if (!shouldRetryNativeRoute({
-        visible: document.visibilityState === "visible",
-        hasRoute: !!document.querySelector("[data-nova-route-content]"),
-        hasPrivacy: !!document.querySelector("[data-nova-privacy-screen]"),
-        hasRecovery: hasNativeRecoverySurface(document),
-      })) return;
+    const retry = createNativeRouteRetry(() => ({
+      visible: document.visibilityState === "visible",
+      hasRoute: !!document.querySelector("[data-nova-route-content]"),
+      hasPrivacy: !!document.querySelector("[data-nova-privacy-screen]"),
+      hasRecovery: hasNativeRecoverySurface(document),
+    }), () => {
       console.warn("[NovaBoot] initial-route-retry-once");
       void router.invalidate().catch(() => {
         console.warn("[NovaBoot] initial-route-retry-failed");
       });
-    }, 4500);
-    return () => clearTimeout(timer);
+    });
+    const timer = setTimeout(retry.enable, 4500);
+    document.addEventListener("visibilitychange", retry.check);
+    window.addEventListener("pageshow", retry.check);
+    return () => {
+      clearTimeout(timer);
+      retry.stop();
+      document.removeEventListener("visibilitychange", retry.check);
+      window.removeEventListener("pageshow", retry.check);
+    };
   }, []);
   return <RouterProvider router={router} />;
 }

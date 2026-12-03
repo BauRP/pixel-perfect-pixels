@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { shouldRetryNativeRoute } from "./native-route-recovery";
+import { describe, expect, it, vi } from "vitest";
+import { shouldRetryNativeRoute, createNativeRouteRetry } from "./native-route-recovery";
 
 describe("Android first route retry safety", () => {
   const stalled = { visible: true, hasRoute: false, hasPrivacy: false, hasRecovery: false };
@@ -12,4 +12,29 @@ describe("Android first route retry safety", () => {
     expect(shouldRetryNativeRoute({...stalled, hasRecovery:true})).toBe(false);
     expect(shouldRetryNativeRoute({...stalled, visible:false})).toBe(false);
   });
+});
+
+it("defers the one initial retry until the gallery returns to foreground", () => {
+  const state = {visible:false,hasRoute:false,hasPrivacy:false,hasRecovery:false};
+  const run=vi.fn();
+  const retry=createNativeRouteRetry(()=>state,run);
+  retry.enable();
+  expect(run).not.toHaveBeenCalled();
+  state.visible=true;
+  retry.check();
+  retry.check();
+  retry.enable();
+  expect(run).toHaveBeenCalledTimes(1);
+});
+it("never retries a later route after initial route readiness or cleanup",()=>{
+  const state={visible:false,hasRoute:true,hasPrivacy:false,hasRecovery:false};
+  const run=vi.fn();
+  const retry=createNativeRouteRetry(()=>state,run);
+  retry.check();
+  state.hasRoute=false;state.visible=true;
+  retry.enable();
+  expect(run).not.toHaveBeenCalled();
+  const stopped=createNativeRouteRetry(()=>state,run);
+  stopped.stop();stopped.enable();
+  expect(run).not.toHaveBeenCalled();
 });
