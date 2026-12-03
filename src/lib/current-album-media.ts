@@ -36,3 +36,13 @@ export function currentAlbumSelection<T extends {id:string}>(
   }
   return selected.every(item=>expected.get(item.id)===item) ? selected : null;
 }
+
+
+/** An entire album share must match the complete visible authorized set. */
+export function currentWholeAlbum<T extends {id:string}>(
+  items: readonly T[] | undefined, requested: readonly T[], requireSameObject: boolean,
+): T[] | null {
+  if (!items || items.length !== requested.length) return null;
+  const selected = currentAlbumSelection(items, requested, requireSameObject);
+  return selected && selected.length === items.length ? selected : null;
+}

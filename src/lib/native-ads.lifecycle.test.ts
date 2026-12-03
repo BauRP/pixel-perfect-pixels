@@ -1292,3 +1292,23 @@ it("retires a native status read across a rapid background and foreground transi
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   }finally{stop();}
 });
+
+
+it("does not admit an old consent grant after the gallery returns to the foreground",async()=>{
+  let finish!:(value:{required:boolean;resolved:boolean;canRequestAds:boolean})=>void;
+  mock.getConsentStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(mock.getConsentStatus).toHaveBeenCalledTimes(1));
+    await vi.waitFor(()=>expect(mock.events.has("appStateChange")).toBe(true));
+    mock.events.get("appStateChange")!({isActive:false});
+    mock.getConsentStatus.mockResolvedValue({required:true,resolved:true,canRequestAds:false});
+    mock.events.get("appStateChange")!({isActive:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    finish({required:false,resolved:true,canRequestAds:true});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    expect(mock.loadAd).not.toHaveBeenCalled();
+  }finally{stop();}
+});

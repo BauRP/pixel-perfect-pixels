@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №322 SUCCESS: 79/79 suites, 568/568 Vitest, обе Gradle сборки и публикация SUCCESS; API37 №255 compile SUCCESS. Chunk transport подтверждён программно; новый пакет delete receipt / window snapshots / storage read ожидает CI.
+> APK №323 SUCCESS: 81/81 suites, 571/571 Vitest, обе Gradle сборки и публикация SUCCESS; API37 №256 compile SUCCESS. Пакет №323 учтён однократно; новый theme / UMP visibility / full album package ожидает CI.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -13,7 +13,7 @@
 - 3\. 🟢 **Галерея и сканирование** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 4\. 🟢 **Производительность и память** · **100%** · +0,5%
+- 4\. 🟢 **Производительность и память** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
 - 5\. Альбомы и отправка · **95%** · 0
@@ -25,10 +25,10 @@
 - 7\. Настройки, языки, темы · **93,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 8\. Системная навигация · **87%** · 0
+- 8\. Системная навигация · **87,5%** · +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 9\. Удаление и восстановление · **86%** · 0
+- 9\. Удаление и восстановление · **87%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 10\. Реклама и UMP · **84,5%** · 0
@@ -38,13 +38,15 @@
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 4/11. Общий детальный индекс: 87,23%; предыдущий: 87,18%; прирост +0,05 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 4/11. Общий детальный индекс: 87,36%; предыдущий: 87,23%; прирост +0,13 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), recoverable theme listeners / foreground consent leases / complete album share.** Parent `76fc77d0f033fb93a161831d140f231216bd17ff`. [APK №323](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47041914111) SUCCESS: 81/81 suites, 571/571 Vitest, both Gradle builds and [APK publication](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-323-a1/app-debug.apk) SUCCESS. API37 №256 compile SUCCESS. Credit once for №323: navigation 87→87,5 (retired orientation snapshots), deletion/restore 86→87 (nonblocking receipt verification and native alias preflight); index 87,23→87,36%, 4/11. New code: retries failed system theme listener registration on lifecycle without duplicate listeners; foreground-scoped read-only UMP consent leases prevent obsolete grants and preserve native authority; whole album share validates exact current authorized set, refuses unseen additions, missing or replaced rows. Three new Vitest regressions, new package not credited until CI. Matrix №281 pending at first check; prior Android10–13 blank cause unresolved, API37 runtime and signed release not confirmed. No main, SDK, permissions, crypto, storage schema, ad IDs, or visual design changes. AGENTS2 unchanged; manual device tests excluded from software backlog. Next: verify cumulative CI, account confirmed package once, prioritize real remaining release blockers, especially startup, album/settings, navigation and Android17.
+>
 > **2026-12-03 — этап 1 (80/20), nonblocking public delete receipts / window generation / bounded space reads.** Parent `bf7b0982edfbbe8f91f6ea391e2b07c8982295a7`. [APK №322](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47040513700) SUCCESS: 79/79 suites, 568/568 Vitest, обе Gradle сборки и публикация [APK](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-322-a1/app-debug.apk) SUCCESS. API37 №255 compile SUCCESS, signed candidate skipped. Однократно память 99,5→100 (реализован и проверен порционный исходный native transport, точный EOF/length, session/cancel guards); 100 означает программную реализацию и доступные адресные проверки, не замер RSS на всех Android. Complete Blob/AES-GCM and restore base64 remain existing format limitations; native callback queue not explicitly backpressured. No proven unresolved concrete memory regression; reopen on evidence. Index 87,18→87,23%, 4/11. New package: API30+ confirmation receipt verification runs off UI thread; pending call retained until verification, duplicated result ignored, old Activity cannot publish, cancellation returns failures without provider queries. Native duplicate typed/File row aliases rejected before deletion. Insets read invalidated by orientation/document hide, prior trusted layout retained. Free-space snapshot timeout 5s, physical cap two, unknown capacity on failure. Three new Vitest cases and one instrumentation regression; new package uncredited pending CI. Matrix №280 in progress; prior Android10–13 blank root cause remains unresolved. No local phone/emulator claim; main, SDK, crypto, storage schema, permissions, ad IDs and design unchanged. AGENTS2 unchanged. Next: verify cumulative CI, pursue remaining launch/navigation/file/ad/settings/API37 release tasks, no duplicate credit for №322.
 >
 > **2026-12-03 — этап 1 (80/20), native chunk transport for large source media.** Parent `af95913632f7b2a8b01da5105d7da5b087c8d712`. [APK №321](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47037019212) SUCCESS: 78/78 suites, 561/561 Vitest, both Gradle builds and [APK publication](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-321-a1/app-debug.apk) SUCCESS; signed release skipped. №320 regression fixed on cumulative №321. Credit once: album/share 94→95 (native share ownership), restore 85,5→86 (aligned encoding), ad/UMP 82,5→84,5 (bounded required startup/status + foreground race); memory 99,5 pending new transport verification. Index 86,86→87,18%, 3/11. API37 №254 failed during dependency resolution (Maven Central HTTP 429 for kotlin-stdlib 2.2.10), not proven compiler failure; №253 compile success, runtime not confirmed. Matrix №279 in progress; earlier Android10–13 blank screen root cause unresolved. New code: large/unknown media uses Filesystem.readFileInChunks with 768 KiB independent chunks, exact expected size check, explicit EOF, native error propagation, session/access guards, late retirement and no full-read fallback after a failed stream. Original safe crypto format unchanged; complete Blob/AES-GCM and restore base64 still required, native callback queue not backpressured. Seven new Vitest regressions pending CI. No SDK/dependency version/permission/crypto/ad IDs/design/main changes. AGENTS2 unchanged; manual phone checks outside software backlog. Next: verify new code on CI, close memory if agreed functionality verified and no remaining concrete defects, continue Android launch/navigation/restore/release; no duplicate credit for №320–321.

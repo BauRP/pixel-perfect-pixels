@@ -122,3 +122,27 @@ it("recovers system theme after a temporary startup matchMedia failure without d
   expect(apply).toHaveBeenLastCalledWith(false);
   expect(remove).toHaveBeenCalledTimes(1);
 });
+
+
+it("reattaches a rejected system theme listener on lifecycle recovery",()=>{
+  const apply=vi.fn(),remove=vi.fn();
+  const add=vi.fn().mockImplementationOnce(()=>{throw Error("temporarily unavailable");});
+  const query={matches:false,addEventListener:add,removeEventListener:remove};
+  const reader=createSystemThemeReader(()=>query,apply);
+  reader.refresh();
+  const old=add.mock.calls[0][1];
+  query.matches=true;
+  reader.refresh();
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(apply).toHaveBeenLastCalledWith(true);
+  reader.refresh();
+  expect(add).toHaveBeenCalledTimes(2);
+  const before=apply.mock.calls.length;
+  old();
+  expect(apply).toHaveBeenCalledTimes(before);
+  query.matches=false;
+  add.mock.calls[1][1]();
+  expect(apply).toHaveBeenLastCalledWith(false);
+  reader.stop();
+  expect(remove).toHaveBeenCalledWith("change",add.mock.calls[1][1]);
+});

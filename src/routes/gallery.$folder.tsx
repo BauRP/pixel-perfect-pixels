@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useT, useLang } from "@/lib/i18n";
 import { mediaAccessCopy, mediaScanRecoveryCopy, mediaDeleteUnconfirmedCopy } from "@/lib/media-access-copy";
-import { currentAlbumSelection } from "@/lib/current-album-media";
+import { currentAlbumSelection, currentWholeAlbum } from "@/lib/current-album-media";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -341,9 +341,12 @@ function FolderView() {
   };
 
   /** Share an entire album or exactly the chosen files: no partial chooser. */
-  const shareMediaItems = async (items: ScannedItem[], title: string) => {
+  const shareMediaItems = async (items: ScannedItem[], title: string, wholeAlbum = false) => {
     if (items.length === 0) return;
-    const current = currentAlbumSelection(deviceScan.getAuthorizedAlbum(folder.id)?.items, items, isNative());
+    const authorized = deviceScan.getAuthorizedAlbum(folder.id)?.items;
+    const current = wholeAlbum
+      ? currentWholeAlbum(authorized, items, isNative())
+      : currentAlbumSelection(authorized, items, isNative());
     if (!current) {
       toast.error(t("share_failed"));
       if (isNative()) deviceScan.requestRescan();
@@ -364,7 +367,7 @@ function FolderView() {
     if (result === "unsupported") toast.info(t("sharing_unsupported"));
     else if (result === "failed") toast.error(t("share_failed"));
   };
-  const shareAlbum = async () => shareMediaItems(folder.items, folder.name);
+  const shareAlbum = async () => shareMediaItems(folder.items, folder.name, true);
   const shareSelection = async () => shareMediaItems(
     folder.items.filter(item => liveSelected.has(item.id)), folder.name,
   );

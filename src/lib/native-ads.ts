@@ -597,7 +597,7 @@ function ensureAppLifecycleListener() {
   if (started) subscribeAppLifecycle();
 }
 
-let pendingConsentRead: number | null = null;
+const consentReads = createRevisionReadSlot<string>();
 // Keep one physical network read outstanding. A newer network event may
 // authorize admission, but must not start parallel native reads on resume.
 let pendingNetworkToken: number | null = null;
@@ -634,20 +634,20 @@ async function refreshVisibleNetwork(): Promise<void> {
 async function refreshPendingConsent(initial = false): Promise<void> {
   if (!started || (!initial && canRequestAds) || !inForeground() || screenActive === 0) return;
   const token = consentFreshness.capture();
-  if (pendingConsentRead === token) return;
-  // A newer authoritative event retires a stalled read. Only one read per
-  // consent generation; an obsolete callback cannot clear the current one.
-  pendingConsentRead = token;
+  const visibilityToken = statusVisibility.capture();
+  const lease = consentReads.begin(`${token}:${visibilityToken}`);
+  if (!lease) return;
+  const current = () => consentFreshness.isCurrent(token) &&
+    statusVisibility.isCurrent(visibilityToken) && inForeground() && screenActive > 0;
   try {
     const snapshot = await readConsentSnapshot();
-    if (consentFreshness.isCurrent(token)) onConsent(snapshot);
+    if (current()) onConsent(snapshot);
   } catch {
-    // Never infer a grant from a failed initial read. If a newer event
-    // arrived during the call its decision remains authoritative.
-    if (initial && consentFreshness.isCurrent(token))
+    // Never infer a grant from a failed or retired initial read.
+    if (initial && current())
       onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
   }
-  finally { if (pendingConsentRead === token) pendingConsentRead = null; }
+  finally { consentReads.finish(lease); }
 }
 
 function resumeVisibleAds() {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentAlbumMedia, currentAlbumSelection } from "./current-album-media";
+import { currentAlbumMedia, currentAlbumSelection, currentWholeAlbum } from "./current-album-media";
 
 describe("current authorized album media", () => {
   const first = { id: "uri:10:1", name: "first.jpg" };
@@ -33,4 +33,15 @@ it("rejects ambiguous selected IDs without blocking unrelated items or identical
   expect(currentAlbumMedia([a,replacement,b],["b"])).toEqual([b]);
   expect(currentAlbumMedia([a,a,b],["a","a"])).toEqual([a]);
   expect(currentAlbumSelection([replacement],[a,replacement],true)).toBeNull();
+});
+
+
+it("refuses an album share if rows appeared, vanished or changed identity",()=>{
+  const a={id:"a"},b={id:"b"},c={id:"c"};
+  expect(currentWholeAlbum([a,b],[b,a],true)).toEqual([b,a]);
+  expect(currentWholeAlbum([a,b,c],[a,b],true)).toBeNull();
+  expect(currentWholeAlbum([a],[a,b],true)).toBeNull();
+  expect(currentWholeAlbum([a,c],[a,b],true)).toBeNull();
+  expect(currentWholeAlbum([{...a},b],[a,b],true)).toBeNull();
+  expect(currentWholeAlbum([a,a],[a,a],true)).toBeNull();
 });
