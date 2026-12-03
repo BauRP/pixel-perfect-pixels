@@ -8,6 +8,7 @@ on:
     paths-ignore:
       - 'PROGRESS.md'
       - 'AGENTS2.md'
+      - 'ARCHITECTURE.md'
     branches: [ 'chatgpt/nova-gallery-*' ]
   workflow_dispatch:
 
@@ -15,7 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-emulators-${{ github.ref }}
+  # Each explicitly requested release checkpoint has its own immutable run.
+  # Ordinary pushes cannot evict a queued manual checkpoint.
+  group: android-emulators-${{ github.event_name == 'workflow_dispatch' && format('checkpoint-{0}', github.run_id) || github.ref }}
   # Let the running compatibility matrix finish while development continues.
   # GitHub keeps at most one newer pending run in this concurrency group.
   cancel-in-progress: false
@@ -77,9 +80,8 @@ jobs:
           cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk emulator-apks/app-debug-androidTest.apk
           test -s emulator-apks/app-debug.apk
           test -s emulator-apks/app-debug-androidTest.apk
-          cd emulator-apks
-          sha256sum *.apk > sha256.txt
-          cat sha256.txt
+          python3 scripts/android_apk_pair.py write emulator-apks 36 "$ANDROID_HOME/build-tools/36.0.0"
+          (cd emulator-apks && sha256sum *.apk > sha256.txt && cat sha256.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: nova-identical-test-apks
@@ -124,8 +126,8 @@ jobs:
       - name: Verify shared APK files
         run: |
           set -euo pipefail
-          cd emulator-apks
-          sha256sum -c sha256.txt
+          python3 scripts/android_apk_pair.py verify emulator-apks 36
+          (cd emulator-apks && sha256sum -c sha256.txt)
       - name: Run the same tests on AOSP without Google launcher
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -180,10 +182,8 @@ jobs:
       - name: Verify the exact shared application and test packages
         run: |
           set -euo pipefail
-          test -s emulator-apks/app-debug.apk
-          test -s emulator-apks/app-debug-androidTest.apk
-          cd emulator-apks
-          sha256sum -c sha256.txt
+          python3 scripts/android_apk_pair.py verify emulator-apks 36
+          (cd emulator-apks && sha256sum -c sha256.txt)
       - name: Verify and retry emulator SDK images (API 29/33/34)
         if: contains(fromJSON('[29,33,34]'), matrix.api)
         shell: bash

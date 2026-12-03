@@ -8,6 +8,7 @@ on:
     paths-ignore:
       - 'PROGRESS.md'
       - 'AGENTS2.md'
+      - 'ARCHITECTURE.md'
     branches: [ main, master, 'chatgpt/nova-gallery-*' ]
   workflow_dispatch:
 

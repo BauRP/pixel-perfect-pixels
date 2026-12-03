@@ -42,6 +42,10 @@ Nova Gallery is a **local-first, offline, privacy gallery** for Android. There i
 
 Пока native privacy form owner удерживается, effectiveAdPermission запрещает любые новые запросы и отображение, включая debug fallback; перед показом формы инвалидируются cached/in-flight creative, UMP event переводит JS в pending. Завершение формы публикует реальное UMP решение, отказ/ошибка освобождает только соответствующий owner, не создаёт искусственного grant. JS placement acknowledgement дополнительно привязан к visibility generation, поэтому старое NO_AD/CONSENT_REQUIRED не может менять состояние новой видимой сессии. Native UMP gate остаётся авторитетным для загрузки, callback и placement; рекламные ID, формат Native Advanced и release/test separation не меняются. Подтверждение нового пакета — обязательный CI.
 
+### CI checkpoint и происхождение APK (2026-12-03)
+
+Реализован первый безопасный этап оптимизации. Ручные SDK36 full matrix и API37 compile/runtime используют независимую concurrency group по run_id; обычные push не вытесняют их. Три workflow игнорируют только документационные изменения PROGRESS/AGENTS2/ARCHITECTURE. Producer debug APK pair проверяет packaged min/target SDK и реальные совпадающие signing certificate SHA-256 через aapt2/apksigner, пишет provenance.json (repository, commit, run, variant, SDK, exact hashes). Consumer проверяет этот контракт и обе APK до установки; API37 сохраняет отдельный временный build. Пять regression tests проверяют wrong SHA/run/SDK/repository, повреждение/подмену, malformed manifest и проверку сертификата/SDK. Это same-run контракт, не межworkflow передача и не доказательство runtime. Старый набор обязательных проверок сохраняется, объединение SDK36 builds — только после подтверждения нового контракта. Код приложения и подписанный release pipeline не меняются.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

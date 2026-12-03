@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №331 SUCCESS: 81/81 Vitest suites, Java/Gradle PASS; API37 №264: 70/70 native, blank=0. Матрица №288 FAIL (Android10–13); новый пакет UMP/placement pending CI.
+> APK №332 SUCCESS: 580/580 Vitest; API37 №265: 71/71 native, blank=0. Android 10–13 P0 открыт. Новый пакет CI/release provenance ожидает проверки.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -28,26 +28,34 @@
 - 8\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 9\. Удаление и восстановление · **91%** · +1%
+- 9\. Удаление и восстановление · **91%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **88,5%** · 0
+- 10\. Реклама и UMP · **89,5%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
 - 11\. Android 17 · **40%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,14%; предыдущий: 92,05%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,23%; предыдущий: 92,14%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 > **Читать эту сводку первой после графика.** Она заменяет только устаревшие оперативные указания в исторических разделах §0/§10, не удаляет историю. Правила — AGENTS2.md §8.4; технический контракт CI — ARCHITECTURE.md, раздел «Оптимизация процесса сборки и выпуска». Сверять SHA и новые CI до работы, обновлять эту сводку при каждом запросе, не добавлять сюда длинную историю.
 
-- Этап 1, 80/20. Новый законченный пакет UMP/privacy form + placement lifecycle: при открытой форме Android блокирует admission независимо от прежнего разрешения, отзывает debug fallback, инвалидирует cached/in-flight creative; успешное завершение публикует фактический UMP receipt, ошибка освобождает только свой owner и публикует реальное состояние без синтетического grant. JS игнорирует placement callbacks из предыдущего foreground/слота; не перезагружает здоровую рекламу из-за stale NO_AD. Добавлены native policy и Vitest regression cases. Новый код ожидает CI; формат/ID рекламы, Сейф, permissions и SDK не изменены.
-- Подтверждён предыдущий кодовый SHA `2355ac9f7cb6544b1e01e029964fcb37b3485b97`: [APK №331](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47055000839) SUCCESS, 81/81 Vitest suites, Java/Gradle PASS; signed RC skipped. [API37 №264](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47055000693) SUCCESS, 70/70 native, blank=0, wrong_foreground=0. Учтён один раз ранее реализованный legacy/typed deletion admission, +1 п.п. направления, 92,14% (+0,09 п.п.) 7/11; новый пакет ещё 0.
-- P0: матрица №288 FAIL (Google29/30/33, AOSP29/30; API24/34/36, AOSP33 PASS; API26 cancelled). API29: 9/68 native failures, 6 blank screenshots, system baseline painted, repeated DOM callback timeouts; root committed/router load resolved 13 times but route not rendered 13 times. Гипотеза для следующего контролируемого эксперимента — route/layout commit vs bridge stall; причину не считать доказанной. Матрица №289 выполнялась; не делать новые blind GPU/reload changes.
-- Далее: подтвердить UMP/placement пакет, закрыть remaining deletion/restore, ad lifecycle, production target37 и release gates. Оптимизация CI exact-SHA reuse ещё план; не отключать обязательные проверки. Личные устройства вне программного долга. AGENTS2.md §8.4, AGENTS.md и main не менялись. Один кодовый коммит с PROGRESS/ARCHITECTURE, автоматический CI; локальный Android недоступен.
+- Этап 1, 80/20. Пакет подготовки выпуска и ускорения CI: ручные контрольные матрицы SDK36/API37 получают отдельную concurrency group по run_id, не вытесняются обычными push; ARCHITECTURE.md-only updates больше не инициируют три workflow. Обе пары APK теперь имеют проверенный producer manifest source SHA/repository/run/variant/SDK, SHA-256 двух файлов и совпадающий реальный сертификат подписи; consumers проверяют точное происхождение и хэши до установки. Добавлено 5 Python regression tests. Существующие сборки, все обязательные native jobs и критерии PASS сохранены; межworkflow reuse пока не включён до доказательства эквивалентности. Новые CI ожидаются; приложение, SDK, permissions, криптография и AdMob не менялись.
+- Подтверждён кодовый SHA `fc9c804e3e8acd8349be2ad5625cedad12cca442`: [APK №332](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47061387312) SUCCESS, 81/81 suites, 580/580 Vitest, Java/Gradle PASS; signed RC skipped. [API37 №265](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47061387308) SUCCESS 71/71, blank=0, wrong_foreground=0. Учтён один раз UMP/privacy/placement пакет: +1 п.п. реклама, 92,23% (+0,09 п.п.), 7/11. Новый пакет CI не повышает функциональную готовность.
+- P0: №289 при сверке ещё выполнялась; Google29/30/33 и AOSP29/30 FAIL, API34/36/AOSP33 PASS. API29 blank=6, system baseline painted, repeated evaluateJavascript callback timeout. Ранние route markers встречаются также в успешном API37, не доказывают причину. Не повторять GPU/reload обходы. Контрольная матрица теперь сможет завершиться независимо от новых push. Следующий P0 шаг — адресный сравнительный эксперимент route/layout commit и WebView bridge, не объявлять исправленным.
+- Далее: подтвердить CI provenance, только после подтверждения объединять повторные SDK36 build jobs; закончить deletion/restore, UMP, production SDK37 и подписанный кандидат. Личные устройства вне программного долга. AGENTS2.md/AGENTS.md/main без изменений; ARCHITECTURE.md уточнена; одна автоматическая сборка по push без ручного дублирования.
+
+> **2026-12-03 — предыдущий кодовый пакет (архив):**
+>
+> - Этап 1, 80/20. Новый законченный пакет UMP/privacy form + placement lifecycle: при открытой форме Android блокирует admission независимо от прежнего разрешения, отзывает debug fallback, инвалидирует cached/in-flight creative; успешное завершение публикует фактический UMP receipt, ошибка освобождает только свой owner и публикует реальное состояние без синтетического grant. JS игнорирует placement callbacks из предыдущего foreground/слота; не перезагружает здоровую рекламу из-за stale NO_AD. Добавлены native policy и Vitest regression cases. Новый код ожидает CI; формат/ID рекламы, Сейф, permissions и SDK не изменены.
+> - Подтверждён предыдущий кодовый SHA `2355ac9f7cb6544b1e01e029964fcb37b3485b97`: [APK №331](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47055000839) SUCCESS, 81/81 Vitest suites, Java/Gradle PASS; signed RC skipped. [API37 №264](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47055000693) SUCCESS, 70/70 native, blank=0, wrong_foreground=0. Учтён один раз ранее реализованный legacy/typed deletion admission, +1 п.п. направления, 92,14% (+0,09 п.п.) 7/11; новый пакет ещё 0.
+> - P0: матрица №288 FAIL (Google29/30/33, AOSP29/30; API24/34/36, AOSP33 PASS; API26 cancelled). API29: 9/68 native failures, 6 blank screenshots, system baseline painted, repeated DOM callback timeouts; root committed/router load resolved 13 times but route not rendered 13 times. Гипотеза для следующего контролируемого эксперимента — route/layout commit vs bridge stall; причину не считать доказанной. Матрица №289 выполнялась; не делать новые blind GPU/reload changes.
+> - Далее: подтвердить UMP/placement пакет, закрыть remaining deletion/restore, ad lifecycle, production target37 и release gates. Оптимизация CI exact-SHA reuse ещё план; не отключать обязательные проверки. Личные устройства вне программного долга. AGENTS2.md §8.4, AGENTS.md и main не менялись. Один кодовый коммит с PROGRESS/ARCHITECTURE, автоматический CI; локальный Android недоступен.
+> 
 
 > **2026-12-03 — предыдущий кодовый пакет (архив):**
 >

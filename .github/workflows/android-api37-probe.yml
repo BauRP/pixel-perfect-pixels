@@ -11,6 +11,7 @@ on:
     paths-ignore:
       - 'PROGRESS.md'
       - 'AGENTS2.md'
+      - 'ARCHITECTURE.md'
     branches: [ 'chatgpt/nova-gallery-*' ]
   workflow_dispatch:
 
@@ -23,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      group: nova-api37-compile-${{ github.ref }}
-      cancel-in-progress: true
+      group: nova-api37-compile-${{ github.event_name == 'workflow_dispatch' && format('checkpoint-{0}', github.run_id) || github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -103,6 +104,8 @@ jobs:
           test -s emulator-apks/app-debug-androidTest.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging emulator-apks/app-debug.apk > android37-apk-badging.txt
           grep -Fxq "targetSdkVersion:'37'" android37-apk-badging.txt
+          python3 -m unittest discover -s scripts -p 'test_android_apk_pair.py'
+          python3 scripts/android_apk_pair.py write emulator-apks 37 "$ANDROID_HOME/build-tools/37.0.0"
           (cd emulator-apks && sha256sum *.apk > sha256.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -130,7 +133,7 @@ jobs:
     # An actual running emulator must finish even if the next development
     # push starts a fresh compile. Only the latest pending runtime is queued.
     concurrency:
-      group: nova-api37-runtime-${{ github.ref }}
+      group: nova-api37-runtime-${{ github.event_name == 'workflow_dispatch' && format('checkpoint-{0}', github.run_id) || github.ref }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -153,8 +156,8 @@ jobs:
       - name: Verify the same target-37 application and instrumentation APKs
         run: |
           set -euo pipefail
-          cd emulator-apks
-          sha256sum -c sha256.txt
+          python3 scripts/android_apk_pair.py verify emulator-apks 37
+          (cd emulator-apks && sha256sum -c sha256.txt)
       - name: Run Android 17 instrumentation and real navigation screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
