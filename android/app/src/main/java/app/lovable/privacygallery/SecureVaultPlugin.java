@@ -72,7 +72,8 @@ public class SecureVaultPlugin extends Plugin {
     private static final String VAULT_DIR = "nova_vault";
 
     private static SecureVaultPlugin instance = null;
-    private PluginCall pendingDeleteCall;
+    private volatile PluginCall pendingDeleteCall;
+    private boolean pendingDeleteVerifying;
     private List<String> pendingDeletePaths;
     private List<Uri> pendingDeleteUris;
     private List<String> pendingAlreadyDeleted;
@@ -207,6 +208,7 @@ public class SecureVaultPlugin extends Plugin {
         pendingMediaCall = null;
         if (permission != null) permission.reject("Media permission activity destroyed");
         PluginCall deletion = pendingDeleteCall;
+        pendingDeleteVerifying = false;
         pendingDeleteCall = null;
         pendingDeletePaths = null;
         pendingDeleteUris = null;
@@ -530,6 +532,10 @@ public class SecureVaultPlugin extends Plugin {
             paths.add((String) value);
         }
         paths = new ArrayList<>(new java.util.LinkedHashSet<>(paths));
+        if (!PublicMediaDeletionPolicy.hasDistinctPublicRows(paths)) {
+            call.reject("Duplicate public media row");
+            return;
+        }
 
         List<String> deleted = new ArrayList<>();
         List<String> failed = new ArrayList<>();
@@ -739,41 +745,62 @@ public class SecureVaultPlugin extends Plugin {
     /** Called after the OS confirmation screen closes. */
     public static void onDeleteRequestResult(Activity owner, int resultCode) {
         SecureVaultPlugin plugin = instance;
-        if (plugin == null || plugin.getActivity() != owner || plugin.pendingDeleteCall == null) return;
+        if (plugin == null || plugin.getActivity() != owner || plugin.pendingDeleteCall == null
+                || plugin.pendingDeleteVerifying) return;
         if (Build.VERSION.SDK_INT == 29 && plugin.pendingAndroid10Requests != null &&
                 !plugin.pendingAndroid10Requests.isEmpty()) {
             plugin.finishAndroid10DeleteStep(resultCode);
             return;
         }
-        PluginCall call = plugin.pendingDeleteCall;
-        List<String> deleted = plugin.pendingAlreadyDeleted != null
-                ? plugin.pendingAlreadyDeleted : new ArrayList<>();
-        List<String> failed = plugin.pendingFailedPaths != null
-                ? plugin.pendingFailedPaths : new ArrayList<>();
-        List<String> paths = plugin.pendingDeletePaths;
-        List<Uri> uris = plugin.pendingDeleteUris;
-        plugin.pendingDeleteCall = null;
-        plugin.pendingAlreadyDeleted = null;
-        plugin.pendingFailedPaths = null;
-        plugin.pendingDeletePaths = null;
-        plugin.pendingDeleteUris = null;
-        plugin.pendingAndroid10Requests = null;
-        plugin.pendingAndroid10Index = 0;
-
-        if (paths != null && uris != null) {
-            for (int i = 0; i < paths.size(); i++) {
-                // Cancellation is never confirmation for pending items.
-                if (resultCode != Activity.RESULT_OK) {
-                    failed.add(paths.get(i));
-                    continue;
-                }
-                boolean removed = !plugin.mediaExists(uris.get(i));
-                 if (removed) deleted.add(paths.get(i));
-                else failed.add(paths.get(i));
-            }
+        final PluginCall call = plugin.pendingDeleteCall;
+        final List<String> deleted = plugin.pendingAlreadyDeleted != null
+                ? new ArrayList<>(plugin.pendingAlreadyDeleted) : new ArrayList<>();
+        final List<String> failed = plugin.pendingFailedPaths != null
+                ? new ArrayList<>(plugin.pendingFailedPaths) : new ArrayList<>();
+        final List<String> paths = plugin.pendingDeletePaths == null
+                ? new ArrayList<>() : new ArrayList<>(plugin.pendingDeletePaths);
+        final List<Uri> uris = plugin.pendingDeleteUris == null
+                ? new ArrayList<>() : new ArrayList<>(plugin.pendingDeleteUris);
+        // Cancellation never requires a provider query. Keep known earlier
+        // receipts; do not infer deletion from the cancelled dialog.
+        if (resultCode != Activity.RESULT_OK || paths.size() != uris.size()) {
+            failed.addAll(paths);
+            plugin.finishVerifiedDelete(owner, call, deleted, failed);
+            return;
         }
+        // A 500-item batch can require 500 provider queries. Do not block
+        // the Activity/UI thread when Android returns from its dialog.
+        // Keep the pending call until verification finishes, preventing
+        // a second deletion or duplicate system result from overtaking it.
+        plugin.pendingDeleteVerifying = true;
+        try {
+            new Thread(() -> {
+                for (int i = 0; i < paths.size(); i++) {
+                    if (plugin.pendingDeleteCall != call) return;
+                    boolean removed = !plugin.mediaExists(uris.get(i));
+                    (removed ? deleted : failed).add(paths.get(i));
+                }
+                owner.runOnUiThread(() -> plugin.finishVerifiedDelete(owner, call, deleted, failed));
+            }, "NovaGalleryVerifyDeletion").start();
+        } catch (RuntimeException unavailable) {
+            failed.addAll(paths);
+            plugin.finishVerifiedDelete(owner, call, deleted, failed);
+        }
+    }
+
+    private void finishVerifiedDelete(Activity owner, PluginCall call,
+            List<String> deleted, List<String> failed) {
+        if (instance != this || getActivity() != owner || pendingDeleteCall != call) return;
+        pendingAlreadyDeleted = null;
+        pendingFailedPaths = null;
+        pendingDeletePaths = null;
+        pendingDeleteUris = null;
+        pendingAndroid10Requests = null;
+        pendingAndroid10Index = 0;
+        pendingDeleteVerifying = false;
+        pendingDeleteCall = null;
         call.setKeepAlive(false);
-        plugin.resolveDelete(call, deleted, failed);
+        resolveDelete(call, deleted, failed);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────

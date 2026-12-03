@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №321 SUCCESS: 78/78 suites, 561/561 Vitest, обе Gradle сборки и публикация SUCCESS. API37 №254 FAIL из-за Maven HTTP 429, №253 compile SUCCESS. Пакеты №320–321 начислены однократно; новый native chunk transport ожидает CI.
+> APK №322 SUCCESS: 79/79 suites, 568/568 Vitest, обе Gradle сборки и публикация SUCCESS; API37 №255 compile SUCCESS. Chunk transport подтверждён программно; новый пакет delete receipt / window snapshots / storage read ожидает CI.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -13,10 +13,10 @@
 - 3\. 🟢 **Галерея и сканирование** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 4\. Производительность и память · **99,5%** · 0
+- 4\. 🟢 **Производительность и память** · **100%** · +0,5%
   
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 5\. Альбомы и отправка · **95%** · +1%
+  🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
+- 5\. Альбомы и отправка · **95%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
 - 6\. Стабильность запуска · **93,5%** · 0
@@ -28,23 +28,25 @@
 - 8\. Системная навигация · **87%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 9\. Удаление и восстановление · **86%** · +0,5%
+- 9\. Удаление и восстановление · **86%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **84,5%** · +2%
+- 10\. Реклама и UMP · **84,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
 - 11\. Android 17 · **20%** · 0
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 3/11. Общий детальный индекс: 87,18%; предыдущий: 86,86%; прирост +0,32 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 4/11. Общий детальный индекс: 87,23%; предыдущий: 87,18%; прирост +0,05 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), nonblocking public delete receipts / window generation / bounded space reads.** Parent `bf7b0982edfbbe8f91f6ea391e2b07c8982295a7`. [APK №322](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47040513700) SUCCESS: 79/79 suites, 568/568 Vitest, обе Gradle сборки и публикация [APK](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-322-a1/app-debug.apk) SUCCESS. API37 №255 compile SUCCESS, signed candidate skipped. Однократно память 99,5→100 (реализован и проверен порционный исходный native transport, точный EOF/length, session/cancel guards); 100 означает программную реализацию и доступные адресные проверки, не замер RSS на всех Android. Complete Blob/AES-GCM and restore base64 remain existing format limitations; native callback queue not explicitly backpressured. No proven unresolved concrete memory regression; reopen on evidence. Index 87,18→87,23%, 4/11. New package: API30+ confirmation receipt verification runs off UI thread; pending call retained until verification, duplicated result ignored, old Activity cannot publish, cancellation returns failures without provider queries. Native duplicate typed/File row aliases rejected before deletion. Insets read invalidated by orientation/document hide, prior trusted layout retained. Free-space snapshot timeout 5s, physical cap two, unknown capacity on failure. Three new Vitest cases and one instrumentation regression; new package uncredited pending CI. Matrix №280 in progress; prior Android10–13 blank root cause remains unresolved. No local phone/emulator claim; main, SDK, crypto, storage schema, permissions, ad IDs and design unchanged. AGENTS2 unchanged. Next: verify cumulative CI, pursue remaining launch/navigation/file/ad/settings/API37 release tasks, no duplicate credit for №322.
+>
 > **2026-12-03 — этап 1 (80/20), native chunk transport for large source media.** Parent `af95913632f7b2a8b01da5105d7da5b087c8d712`. [APK №321](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47037019212) SUCCESS: 78/78 suites, 561/561 Vitest, both Gradle builds and [APK publication](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-321-a1/app-debug.apk) SUCCESS; signed release skipped. №320 regression fixed on cumulative №321. Credit once: album/share 94→95 (native share ownership), restore 85,5→86 (aligned encoding), ad/UMP 82,5→84,5 (bounded required startup/status + foreground race); memory 99,5 pending new transport verification. Index 86,86→87,18%, 3/11. API37 №254 failed during dependency resolution (Maven Central HTTP 429 for kotlin-stdlib 2.2.10), not proven compiler failure; №253 compile success, runtime not confirmed. Matrix №279 in progress; earlier Android10–13 blank screen root cause unresolved. New code: large/unknown media uses Filesystem.readFileInChunks with 768 KiB independent chunks, exact expected size check, explicit EOF, native error propagation, session/access guards, late retirement and no full-read fallback after a failed stream. Original safe crypto format unchanged; complete Blob/AES-GCM and restore base64 still required, native callback queue not backpressured. Seven new Vitest regressions pending CI. No SDK/dependency version/permission/crypto/ad IDs/design/main changes. AGENTS2 unchanged; manual phone checks outside software backlog. Next: verify new code on CI, close memory if agreed functionality verified and no remaining concrete defects, continue Android launch/navigation/restore/release; no duplicate credit for №320–321.
 >
 > **2026-12-03 — этап 1 (80/20), foreground status race / access-scoped File cache / bounded Safe restore encode.** Parent `e7d42f10b820294bb869f07fbe4de7b10c1d2559`. [APK №320](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47035916970) FAIL: 77/78 suites, 556/557 Vitest; native-ads.lifecycle.test.ts foreground transition received FAILED instead of LOADED. Root cause: additional bounded snapshot promise turns allowed obsolete status to settle after foreground restored. New visibility revision retires status leases on background/hidden/last slot unmount; existing failed test unchanged; new rapid transition regression. Explicit media reselect clears retained File cache even on unchanged full grant and pending preview reads are keyed by access generation. Safe restore encoding slices decrypted Blob at aligned 3 MiB boundaries, verifies encoded length, checks session at each slice and retires parts; final base64 bridge still required. Four new Vitest regressions. API37 №253 compile SUCCESS, runtime not confirmed. APK №319 (554/554) last published. Matrix №276 API29 logs show 6 blank screenshots, 0 wrong foreground, repeated DOM callback timeout; no proven renderer root cause, no speculative renderer changes. No new credit until cumulative CI succeeds; index 86,86%, 3/11, delta 0. No main, SDK, crypto, storage format, permission policy, ads IDs or design changes. AGENTS2 unchanged. Manual device checks outside software backlog. Next: confirm corrected cumulative package, account once for confirmed ad/share improvements, continue remaining memory and release blockers.

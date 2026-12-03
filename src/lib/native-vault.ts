@@ -16,6 +16,7 @@ import { registerPlugin, Capacitor } from "@capacitor/core";
 import { isPublishedMediaDestination } from "./public-restore-policy";
 import { mediaUriForSharing } from "./media-share-uri";
 import { publicMediaRowKey } from "./native-media-normalize";
+import { createBoundedSnapshotReader } from "./single-flight-refresh";
 export { isPublishedMediaDestination } from "./public-restore-policy";
 
 export type MediaPermissionState = "granted" | "partial" | "denied" | "prompt";
@@ -81,12 +82,14 @@ export const SecureVault: SecureVaultPlugin = new Proxy(noop, {
 
 export const isNative = () => Capacitor.isNativePlatform();
 
+const readStorageSpace = createBoundedSnapshotReader(() => SecureVault.getStorageSpace(), 5000);
+
 /** Available bytes on the same private app storage partition as Nova Safe.
  * Report unknown on a missing bridge instead of inventing a 5 GB quota. */
 export async function getNativeStorageFreeBytes(): Promise<number | null> {
   if (!isNative()) return null;
   try {
-    const result = await SecureVault.getStorageSpace();
+    const result = await readStorageSpace();
     const bytes = result?.availableBytes;
     return Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null;
   } catch { return null; }

@@ -53,6 +53,19 @@ public class PublicMediaDeletionPolicyTest {
         }) assertFalse(address, PublicMediaDeletionPolicy.isPublicMediaUri(Uri.parse(address)));
     }
 
+    @Test public void rejectsMultipleAliasesOfOnePublicRowBeforeDeletion() {
+        assertFalse(PublicMediaDeletionPolicy.hasDistinctPublicRows(java.util.Arrays.asList(
+                "content://media/external_primary/file/17",
+                "content://media/external_primary/images/media/17")));
+        assertFalse(PublicMediaDeletionPolicy.hasDistinctPublicRows(java.util.Arrays.asList(
+                "content://media/external/video/media/4",
+                "content://media/external/images/media/4")));
+        assertTrue(PublicMediaDeletionPolicy.hasDistinctPublicRows(java.util.Arrays.asList(
+                "content://media/external_primary/file/17",
+                "content://media/external_ABCD-1234/images/media/17",
+                "content://media/external_primary/video/media/18")));
+    }
+
     @Test public void legacyFallbackOnlyAcceptsPublicPhotoAndVideoNames() {
         String root = Environment.getExternalStorageDirectory().getAbsolutePath();
         assertTrue(PublicMediaDeletionPolicy.isUnindexedMediaFile(root + "/DCIM/a.JPG"));

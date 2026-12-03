@@ -171,12 +171,18 @@ export function initSystemInsets(): void {
   };
   window.addEventListener("focus", refreshForLifecycle);
   window.addEventListener("pageshow", refreshForLifecycle);
-  window.addEventListener("orientationchange", refreshForLifecycle);
+  window.addEventListener("orientationchange", () => {
+    // A reply captured in the old orientation is not the current safe area.
+    // Keep the last measured layout until the new native measurement arrives.
+    pushedVersion++;
+    refreshForLifecycle();
+  });
   window.visualViewport?.addEventListener("resize", refreshForWindow);
   window.visualViewport?.addEventListener("scroll", refreshForWindow);
   window.addEventListener("resize", refreshForWindow);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refreshForLifecycle();
+    else if (document.visibilityState === "hidden") pushedVersion++;
   });
 }
 

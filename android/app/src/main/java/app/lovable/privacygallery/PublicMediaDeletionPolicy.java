@@ -23,6 +23,20 @@ final class PublicMediaDeletionPolicy {
         return uri != null && PUBLIC_ROW.matcher(uri.toString()).matches();
     }
 
+    /** Reject typed and Files aliases of one row before any delete starts.
+     * Different external volumes retain distinct row identities. */
+    static boolean hasDistinctPublicRows(List<String> paths) {
+        java.util.HashSet<String> rows = new java.util.HashSet<>();
+        for (String path : paths) {
+            Uri uri = path == null ? null : Uri.parse(path);
+            if (!isPublicMediaUri(uri)) continue;
+            List<String> segments = uri.getPathSegments();
+            String key = segments.get(0) + "/" + segments.get(segments.size() - 1);
+            if (!rows.add(key)) return false;
+        }
+        return true;
+    }
+
     /** MediaStore.Files addresses are used by the scanner. Resolve the
      * provider's actual media type before requesting Android's consent.
      * Never convert a document or unknown type into a photo/video URI. */
