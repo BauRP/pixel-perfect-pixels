@@ -960,6 +960,9 @@ export const deviceScan = {
     if (!Capacitor.isNativePlatform() || mediaAccessChanging) return;
     mediaAccessChanging = true;
     mediaAccessVersion++;
+    // A successful permission dialog is not a fresh MediaStore index.
+    // Keep reads closed even after the dialog finishes if its rescan fails.
+    mediaAccessNeedsRefresh = true;
     // Even if Android returns the same permission enum and identical rows,
     // the previous grant cannot authorize cached File bytes after reselect.
     // Preserve visible album identity but require a new read under the grant.

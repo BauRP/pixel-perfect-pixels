@@ -1394,3 +1394,26 @@ it("retires a privacy settings snapshot across a hidden screen and a new visit",
     }finally{next.unmount();}
   }finally{visibility.mockRestore();hook.unmount();}
 });
+
+it.each(["resolved", "rejected"] as const)("recovers a missed final consent event after a %s privacy form", async outcome => {
+  const {activateNativeAdSlot,getNativeAdState,showPrivacyOptions} = await import("./native-ads");
+  const stop = activateNativeAdSlot();
+  try {
+    await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    let finish!: (value: unknown) => void;
+    let fail!: (error: Error) => void;
+    mock.privacyForm.mockImplementationOnce(() => new Promise((resolve,reject) => {finish=resolve;fail=reject;}));
+    const pending = showPrivacyOptions();
+    mock.events.get("consentUpdated")!({required:true,resolved:false,canRequestAds:false});
+    expect(getNativeAdState()).toBe("CONSENT_PENDING");
+    mock.getConsentStatus.mockResolvedValue({required:true,resolved:true,canRequestAds:false});
+    if (outcome === "resolved")
+      finish({required:true,resolved:true,canRequestAds:true});
+    else fail(new Error("lost final form callback"));
+    expect(await pending).toBe(outcome === "resolved");
+    await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    expect(mock.getConsentStatus).toHaveBeenCalledTimes(2);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    expect(mock.privacyForm).toHaveBeenCalledTimes(1);
+  } finally {stop();}
+});

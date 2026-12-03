@@ -916,6 +916,10 @@ export async function showPrivacyOptions(): Promise<boolean> {
       if (consentFreshness.isCurrent(formConsentToken))
         onConsent({required:form.required,resolved:form.resolved,canRequestAds:form.canRequestAds,
           debugFallback:form.debugFallback});
+      else if (state === "CONSENT_PENDING")
+        // The form-opening event may be newer while its final event was
+        // missed. Read current UMP instead of applying a superseded receipt.
+        void refreshPendingConsent();
     } else {
       // Older bridge responses require a fresh read. If that fails, do not
       // keep an old grant that may have been withdrawn in the privacy form.
@@ -938,8 +942,10 @@ export async function showPrivacyOptions(): Promise<boolean> {
     // Never keep an obsolete grant; a newer authoritative push still wins.
     if (canRequestAds && consentFreshness.isCurrent(formConsentToken)) {
       onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
-      void refreshPendingConsent();
     }
+    // A newer form-opening event is not a final decision. If the closing
+    // event was lost, recover without another privacy form or ad backoff.
+    if (state === "CONSENT_PENDING") void refreshPendingConsent();
     watchPrivacy();
     return false;
   } finally {

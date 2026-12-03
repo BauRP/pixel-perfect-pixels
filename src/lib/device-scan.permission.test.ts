@@ -553,3 +553,24 @@ it("retires cached bytes and separates pending reads across an unchanged full gr
   expect(current.file).toBe(newFile);
   expect(mock.read).toHaveBeenCalledTimes(3);
 });
+
+it("keeps old full-grant bytes inaccessible when explicit reselect succeeds but its index fails", async () => {
+  mock.check.mockResolvedValue({state:"granted"});
+  mock.request.mockResolvedValue({state:"granted"});
+  const {deviceScan,materializeFile} = await import("./device-scan");
+  await deviceScan.scan();
+  const original = deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  mock.read.mockResolvedValue({data:"AQID"});
+  await materializeFile(original);
+  mock.items.mockRejectedValueOnce(new Error("provider unavailable"));
+  await deviceScan.changeMediaAccess();
+  expect(deviceScan.getAlbum("DCIM")?.items).toHaveLength(1);
+  expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+  expect(original.file).toBeNull();
+  await expect(materializeFile(original)).rejects.toThrow("Media access changed");
+  await expect(materializeFile(original,{fresh:true})).rejects.toThrow("Media access changed");
+  expect(mock.read).toHaveBeenCalledTimes(1);
+  await deviceScan.scan();
+  const current = deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  await expect(materializeFile(current)).resolves.toBeInstanceOf(File);
+});
