@@ -73,6 +73,14 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void activeConsentFormIsPendingRatherThanFinalRefusal() {
+        assertEquals("CONSENT_PENDING", NativeAdsPlugin.blockedConsentReason(false, true, true));
+        assertEquals("CONSENT_PENDING", NativeAdsPlugin.blockedConsentReason(null, true, false));
+        assertEquals("CONSENT_PENDING", NativeAdsPlugin.blockedConsentReason(false, false, false));
+        assertEquals("CONSENT_REQUIRED", NativeAdsPlugin.blockedConsentReason(false, true, false));
+    }
+
+    @Test
     public void eitherConsentFormBlocksCachedAndDebugAdPermission() {
         for (boolean startup : new boolean[]{false, true}) {
             for (boolean settings : new boolean[]{false, true}) {

@@ -28,11 +28,9 @@ export function NativeRouterProvider() {
       });
     });
     const timer = setTimeout(retry.enable, 4500);
-    // Retire selected-media access from any native screen, including
-    // settings, Safe and the viewer. Visible scans remain route-owned.
-    const retireHiddenSelection = () => {
-      if (document.visibilityState === "hidden") deviceScan.onVisibilityChanged();
-    };
+    // Revalidate a retired grant even on settings, Safe or viewer routes.
+    // Ordinary visible scans still belong to the gallery routes.
+    const retireHiddenSelection = () => deviceScan.onVisibilityChanged();
     document.addEventListener("visibilitychange", retireHiddenSelection);
     document.addEventListener("visibilitychange", retry.check);
     window.addEventListener("pageshow", retry.check);

@@ -638,7 +638,11 @@ public class NativeAdsPlugin extends Plugin {
                 }
             }
             JSObject result = new JSObject();
-            result.put("status", !canRequestAds() ? "CONSENT_BLOCKED"
+            boolean allowed = canRequestAds();
+            // A missed UMP event must not retain a previously permitted
+            // creative or in-flight request after authoritative denial.
+            if (!allowed && (nativeAd != null || loading)) tearDown();
+            result.put("status", !allowed ? "CONSENT_BLOCKED"
                     : nativeAd != null ? "LOADED" : loading ? "LOADING" : "IDLE");
             call.resolve(result);
         });
@@ -649,6 +653,10 @@ public class NativeAdsPlugin extends Plugin {
         // Serialize admission, teardown and Google callbacks on the UI thread.
         // Two bridge calls must not both pass the loading check.
         mainHandler.post(() -> loadAdOnMain(call));
+    }
+
+    static String blockedConsentReason(Boolean permission, boolean resolved, boolean formOpen) {
+        return permission != null && resolved && !formOpen ? "CONSENT_REQUIRED" : "CONSENT_PENDING";
     }
 
     private void loadAdOnMain(final PluginCall call) {
@@ -662,8 +670,7 @@ public class NativeAdsPlugin extends Plugin {
         if (!canRequestAds()) {
             // Consent not yet given/resolved: no ad request; JS backoff retries later.
             ret.put("started", false);
-            ret.put("reason", readUmpPermission() != null && consentResolved && privacyFormOwner.get() == null
-                    ? "CONSENT_REQUIRED" : "CONSENT_PENDING");
+            ret.put("reason", blockedConsentReason(readUmpPermission(), consentResolved, isConsentFormBlockingAds()));
             call.resolve(ret);
             return;
         }

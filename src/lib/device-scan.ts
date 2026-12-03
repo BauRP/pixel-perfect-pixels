@@ -63,6 +63,8 @@ let mediaAccessVersion = 0;
 // of the permission version (which is also used during permission prompts).
 let nativeIndexRevision = 0;
 let mediaAccessChanging = false;
+// A formerly full grant can also narrow in Android Settings while hidden.
+let mediaAccessNeedsRefresh = false;
 const isMediaPermissionState = (value: unknown): value is Exclude<State["mediaPermission"], "unknown"> =>
   value === "granted" || value === "partial" || value === "denied" || value === "prompt";
 let listeners: (() => void)[] = [];
@@ -207,7 +209,7 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   const assertCurrent = () => {
     if (readExpired) throw new Error("Media read timed out");
     if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
-    if (item.nativeUri && (mediaAccessChanging || readAccessVersion !== mediaAccessVersion))
+    if (item.nativeUri && (mediaAccessChanging || mediaAccessNeedsRefresh || readAccessVersion !== mediaAccessVersion))
       throw new Error("Media access changed");
     if (fresh) options?.assertCurrent?.();
   };
@@ -896,9 +898,11 @@ async function scanNative(): Promise<boolean> {
     // SAFEGUARD: Never wipe existing albums on a subsequent empty or partial scan result
     if (res.status === "success" || res.status === "empty") {
       const albums = res.albums;
+      mediaAccessNeedsRefresh = false;
       if (albums !== state.albums) dropRemovedThumbnails(albums);
       set({ albums, scanning: false, scanned: true, nativeScanUnavailable: false });
     } else if (res.status === "permission_denied") {
+      mediaAccessNeedsRefresh = false;
       dropRemovedThumbnails([]);
       set({ albums: [], scanning: false, scanned: true, nativeScanUnavailable: false });
     } else {
@@ -935,15 +939,21 @@ export const deviceScan = {
   onVisibilityChanged() {
     if (typeof document === "undefined") return;
     if (document.visibilityState === "visible") {
-      deviceScan.requestRescan();
+      if (mediaAccessNeedsRefresh) deviceScan.requestRescan();
       return;
     }
-    if (!Capacitor.isNativePlatform() || state.mediaPermission !== "partial" ||
-        mediaAccessChanging) return;
+    if (!Capacitor.isNativePlatform() || mediaAccessChanging ||
+        (state.mediaPermission !== "partial" && state.mediaPermission !== "granted")) return;
     mediaAccessVersion++;
-    dropRemovedThumbnails([]);
+    mediaAccessNeedsRefresh = true;
     for (const item of cachedNativeFiles.keys()) releaseNativeFile(item);
-    set({ albums: [] });
+    // Partial selection may change without a grant-label change. A full
+    // index may remain visible as metadata, but cannot authorize any new
+    // native byte read, share or destructive action until revalidated.
+    if (state.mediaPermission === "partial") {
+      dropRemovedThumbnails([]);
+      set({ albums: [] });
+    } else emit();
   },
   /** Explicit permission change, initiated by the user's tap. */
   async changeMediaAccess() {
@@ -1048,14 +1058,14 @@ export const deviceScan = {
    * but it cannot authorize a new external share or destructive operation. */
   getAuthorizedAlbum(id: string) {
     if (Capacitor.isNativePlatform() &&
-        (mediaAccessChanging || state.scanning || state.nativeScanUnavailable ||
+        (mediaAccessChanging || mediaAccessNeedsRefresh || state.scanning || state.nativeScanUnavailable ||
          (state.mediaPermission !== "granted" && state.mediaPermission !== "partial"))) return undefined;
     return state.albums.find(a => a.id === id);
   },
   /** Current authorized native rows for the final Safe-move deletion check.
    * No stale index may authorize deletion after a failed scan or reselect. */
   *authorizedNativeRows(): IterableIterator<ScannedItem> {
-    if (!Capacitor.isNativePlatform() || mediaAccessChanging || state.scanning || state.nativeScanUnavailable ||
+    if (!Capacitor.isNativePlatform() || mediaAccessChanging || mediaAccessNeedsRefresh || state.scanning || state.nativeScanUnavailable ||
         (state.mediaPermission !== "granted" && state.mediaPermission !== "partial")) return;
     for (const album of state.albums) yield* album.items;
   },

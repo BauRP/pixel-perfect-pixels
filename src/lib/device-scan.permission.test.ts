@@ -102,6 +102,36 @@ describe("native scan snapshot and explicit recovery", () => {
 });
 
 describe("restricted gallery access after external permission changes", () => {
+  it("blocks old full-grant bytes and destructive admission until a successful foreground scan", async () => {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan,materializeFile} = await import("./device-scan");
+    const visibility = vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+    try {
+      await deviceScan.scan();
+      const item = deviceScan.getAlbum("DCIM")!.items[0];
+      mock.read.mockResolvedValue({data:"AQID"});
+      await materializeFile(item);
+      visibility.mockReturnValue("hidden");
+      deviceScan.onVisibilityChanged();
+      expect(item.file).toBeNull();
+      expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+      expect([...deviceScan.authorizedNativeRows()]).toEqual([]);
+      await expect(materializeFile(item,{fresh:true})).rejects.toThrow("Media access changed");
+      visibility.mockReturnValue("visible");
+      mock.items.mockRejectedValueOnce(new Error("provider unavailable"));
+      await deviceScan.scan();
+      expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+      await expect(materializeFile(item)).rejects.toThrow("Media access changed");
+      mock.check.mockResolvedValue({state:"partial"});
+      mock.items.mockResolvedValue({items:[{...row,uri:"content://media/external/file/2",name:"new.jpg"}]});
+      await deviceScan.scan();
+      expect(deviceScan.getAuthorizedAlbum("DCIM")?.items.map(i=>i.name)).toEqual(["new.jpg"]);
+      await expect(materializeFile(item)).rejects.toThrow("Media no longer available");
+      expect(mock.read).toHaveBeenCalledTimes(1);
+    } finally {visibility.mockRestore();}
+  });
+
+
   it("retires cached selected media and an old query before foreground rescan", async () => {
     mock.check.mockResolvedValue({state:"partial"});
     const {deviceScan,materializeFile} = await import("./device-scan");
