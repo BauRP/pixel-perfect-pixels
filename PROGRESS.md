@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №337 SUCCESS; API37 №269 SUCCESS 73/73, blank=0; API37 №270 runtime pending. P0 Android10–13: bounded layout acknowledgement recovery pending CI.
+> APK №338 SUCCESS 587/587; API37 №270/271 SUCCESS 75/75, blank=0. №296 pending, P0 запуска открыт. Анализ ускорения — предложения, без изменения правил/кода.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -28,25 +28,32 @@
 - 8\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 9\. Удаление и восстановление · **93%** · +1%
+- 9\. Удаление и восстановление · **93%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **89,5%** · 0
+- 10\. Реклама и UMP · **90,5%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
 - 11\. Android 17 · **40%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,41%; предыдущий: 92,32%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,50%; предыдущий: 92,41%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 > **Читать эту сводку первой после графика.** Она заменяет только устаревшие оперативные указания в исторических разделах §0/§10, не удаляет историю. Правила — AGENTS2.md §8.4; технический контракт CI — ARCHITECTURE.md, раздел «Оптимизация процесса сборки и выпуска». Сверять SHA и новые CI до работы, обновлять эту сводку при каждом запросе, не добавлять сюда длинную историю.
 
-- Этап 1, 80/20, адресный P0 пакет. №293 Google API29 job 144121410108: blank=6, no app crashes, system baseline/resize painted, route_without_safe_layout=13, native_bridge_undefined=7, layout_ready=1. Доказанный дефект кода: layout-signal publisher навсегда удерживал inFlight при потерянном callback; существующий watchdog не мог отправить актуальную геометрию. Гипотеза: потеря layout acknowledgement мешает завершению startup handshake на старых WebView (не доказанная первопричина blank). Новый publisher retires logical flight after 5s, caps physical unanswered messages at 2, ignores retired replies, only actual current reply acknowledges exact geometry, disposes timer/lease on unmount. Existing bounded watchdog supplies fresh DOM evidence; no automatic replay/reload, no GPU change, no fake readiness or skipped safe-area checks. Three Vitest regressions (old/new reply, physical cap, dispose). Новый CI pending; сравнить exact API29/30/33 outcomes and native layout evidence against №293. Не объявлять P0 закрытым по unit test.
-- [APK №336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052568) SUCCESS 584/584 Vitest; [API37 №269](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052518) SUCCESS 73/73 including publicationRequiresExactUniqueVisibleRow, blank=0 wrong_foreground=0. Учтён предыдущий пакет original album/publication один раз: deletion/restore 93% (+1 п.п.), общий 92,41% (+0,09 п.п.), 7/11. [APK №337](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47071487029) SUCCESS, signed RC skipped; [API37 №270](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47071486980) compile PASS, runtime ещё выполнялась. Ad lifecycle прирост не начислять до native result.
-- №293 Google29/30/33 + AOSP29/30 FAIL, API26/34/36/AOSP33 PASS, API24 ещё выполнялась. №294 cancelled; №295 pending. SDK36 pair provenance подтверждён, full matrix not PASS, duplicate build elimination not enabled. Next: compare P0 hypothesis with real CI; confirm previous AdMob init package and finish remaining agreed deletion/UMP, production SDK37, signed release gates. AGENTS2/AGENTS/main unchanged; PROGRESS/ARCHITECTURE updated; owner device checks excluded from code debt.
+- 2026-12-03, запрос владельца об ускорении, **аналитический цикл, исходный код и постоянные правила не изменены**. Подтверждены [APK №338](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47072345632) SUCCESS 81/81 suites, 587/587 Vitest; [API37 №270](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47071486980) и [№271](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47072345942) SUCCESS 75/75 native, blank=0 wrong_foreground=0; retiredInitializationCannotFailOrCompleteNewRequest прошёл. Учтён один раз предыдущий ad initialization/foreground пакет +1 п.п. (89,5→90,5), индекс 92,50% (+0,09 п.п.), 7/11. Новый layout publisher прошёл unit/build и healthy API37, но P0 API29/30/33 ещё не подтверждён, прирост запуска 0. Signed RC skipped. Last code SHA fc17e6f202234515a22d5eb075c6b89da9817d39.
+- Измеренные узкие места: APK №331–338 8/8 SUCCESS, медиана elapsed ~2m40s; matrix №290–296 5/7 cancelled (№290/291/292/294/295), №293 in progress, №296 pending; №288 ~53m12s FAIL, №289 ~92m48s FAIL. №293 SDK36 exact pair producer PASS, AOSP33/API26/34/36 PASS, Google29/30/33/AOSP29/30 FAIL, API24 in progress. PROGRESS ~529k chars, ARCH ~129k chars; read current summary and relevant sections only. No measured active coding time. Duplicate SDK36 build in build.yml and smoke, independent API37 justified. No full-matrix PASS claimed.
+- **Предложение владельцу, не постоянное правило:** сохранить 80/20; flexible allocation Android17 30, startup 25, files 15, UMP 10, fixes 10, checks 10 across series, P0 overrides; 2–3 independent end-to-end scenario packages plus one evidence-based P0 experiment if resource permits, merge safe code into a single logical integration checkpoint, do not stop after first small fix, close actual criteria not target arbitrary percentages. Shared verified SDK36 app/test pair on exact SHA in common workflow or validated cross-run provenance; preserve debug/release JVM, all prior checks, release separation and full matrix until equivalence proven; protect fixed release checkpoint, targeted diagnostic job separate. Android17: remaining original 3/5 milestones permission compatibility, production target37 migration and release integration; avoid auto production SDK change until explicitly justified and verified. Files: end-to-end consent/cancel/restore/failed write/recovery; ads: consent/load/network/foreground/release separation; P0: one hypothesis vs same baseline. Measure closed criteria/run, time to confirmed package, first-pass rate, duplicate compilation and cancelled runs. 2–3× throughput is an aim, not measured or promised. Personal device checks not backlog. Next coding step under existing §8.4: larger independent functional package + compare latest P0; SDK37 migration planning, no release without required gates. No new CI for this doc-only update, no main/AGENTS2/ARCH change.
+
+> **2026-12-03 — предыдущий кодовый пакет (архив):**
+>
+> - Этап 1, 80/20, адресный P0 пакет. №293 Google API29 job 144121410108: blank=6, no app crashes, system baseline/resize painted, route_without_safe_layout=13, native_bridge_undefined=7, layout_ready=1. Доказанный дефект кода: layout-signal publisher навсегда удерживал inFlight при потерянном callback; существующий watchdog не мог отправить актуальную геометрию. Гипотеза: потеря layout acknowledgement мешает завершению startup handshake на старых WebView (не доказанная первопричина blank). Новый publisher retires logical flight after 5s, caps physical unanswered messages at 2, ignores retired replies, only actual current reply acknowledges exact geometry, disposes timer/lease on unmount. Existing bounded watchdog supplies fresh DOM evidence; no automatic replay/reload, no GPU change, no fake readiness or skipped safe-area checks. Three Vitest regressions (old/new reply, physical cap, dispose). Новый CI pending; сравнить exact API29/30/33 outcomes and native layout evidence against №293. Не объявлять P0 закрытым по unit test.
+> - [APK №336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052568) SUCCESS 584/584 Vitest; [API37 №269](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052518) SUCCESS 73/73 including publicationRequiresExactUniqueVisibleRow, blank=0 wrong_foreground=0. Учтён предыдущий пакет original album/publication один раз: deletion/restore 93% (+1 п.п.), общий 92,41% (+0,09 п.п.), 7/11. [APK №337](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47071487029) SUCCESS, signed RC skipped; [API37 №270](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47071486980) compile PASS, runtime ещё выполнялась. Ad lifecycle прирост не начислять до native result.
+> - №293 Google29/30/33 + AOSP29/30 FAIL, API26/34/36/AOSP33 PASS, API24 ещё выполнялась. №294 cancelled; №295 pending. SDK36 pair provenance подтверждён, full matrix not PASS, duplicate build elimination not enabled. Next: compare P0 hypothesis with real CI; confirm previous AdMob init package and finish remaining agreed deletion/UMP, production SDK37, signed release gates. AGENTS2/AGENTS/main unchanged; PROGRESS/ARCHITECTURE updated; owner device checks excluded from code debt.
+> 
 
 > **2026-12-03 — предыдущий кодовый пакет (архив):**
 >
