@@ -50,6 +50,10 @@ Nova Gallery is a **local-first, offline, privacy gallery** for Android. There i
 
 Build-tools 37 emits minSdkVersion rather than sdkVersion (actual artifact from API37 №266). The APK pair producer accepts either exact label, with exactly one min=24 and target=expected, rejecting missing, duplicate or inconsistent metadata. Signing checks and exact pair hashes remain mandatory. Public media filename admission preserves ordinary names; long names are shortened at Unicode code point boundaries to at most 200 UTF-16 units and 240 UTF-8 bytes, preserving a short alphanumeric extension and reserving collision prefix space for legacy writes. Legacy writer's unique reservation, verified length/digest and atomic publication remain unchanged. This fixes a filesystem name-length failure for long non-ASCII filenames, not a data format migration. Regression coverage includes real badging field names and legacy Unicode collision roundtrip; new CI required.
 
+### Machine-readable verified APK signing identity (2026-12-03)
+
+API37 №267 passed min/target validation and APK compile, but the successful apksigner process did not match the assumed certificate text. Replace certificate text parsing with the official Android SDK ApkVerifier library (the existing lib/apksigner.jar, Java 21 source launch). Require successful complete APK verification, exactly one verified signer certificate, SHA-256 of its DER encoding, and exact matching digest across the app and instrumentation APK. The Python consumer requires a single 64-hex digest and fails on any nonzero verifier exit. No SDK downgrade, key creation, permission or app code change. Existing provenance and mandatory runtime checks remain intact. New SDK36/37 CI must verify integration before cross-workflow APK reuse.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

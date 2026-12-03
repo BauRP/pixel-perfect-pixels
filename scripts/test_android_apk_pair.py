@@ -1,11 +1,12 @@
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from android_apk_pair import (APK_NAMES, MANIFEST, inspect_pair,
-                              verify_manifest, write_manifest)
+                              signing_certificate, verify_manifest, write_manifest)
 
 ENV = {"GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "1234",
        "GITHUB_REPOSITORY": "BauRP/pixel-perfect-pixels"}
@@ -71,7 +72,7 @@ class AndroidApkPairTest(unittest.TestCase):
         # Captured fields from API37 run 266's android37-apk-badging.txt.
         badging = ("package: name='app.lovable.privacygallery' compileSdkVersion='37'\n"
                    "minSdkVersion:'24'\ntargetSdkVersion:'37'\napplication-debuggable\n")
-        cert = "Signer #1 certificate SHA-256 digest: " + "b" * 64 + "\n"
+        cert = "b" * 64 + "\n"
         with patch("android_apk_pair.subprocess.check_output",
                    side_effect=[badging, cert, cert]):
             self.assertEqual(inspect_pair(self.directory, 37, Path("/tools")), "b" * 64)
@@ -85,9 +86,27 @@ class AndroidApkPairTest(unittest.TestCase):
                     inspect_pair(self.directory, 37, Path("/tools"))
                 self.assertEqual(command.call_count, 1)
 
+    def test_certificate_verification_requires_one_machine_readable_digest(self):
+        apk = self.directory / APK_NAMES[0]
+        tools = Path("/sdk/build-tools/37.0.0")
+        with patch("android_apk_pair.subprocess.check_output", return_value="b" * 64 + "\n") as command:
+            self.assertEqual(signing_certificate(apk, tools), "b" * 64)
+            args = command.call_args.args[0]
+            self.assertEqual(args[:3], ["java", "--class-path", str(tools / "lib/apksigner.jar")])
+            self.assertTrue(args[3].endswith("/VerifyApkSigner.java"))
+            self.assertEqual(args[4], str(apk))
+        for invalid in ("", "warning\n" + "b" * 64, "b" * 64 + "\n" + "c" * 64):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                with patch("android_apk_pair.subprocess.check_output", return_value=invalid):
+                    signing_certificate(apk, tools)
+        with patch("android_apk_pair.subprocess.check_output",
+                   side_effect=subprocess.CalledProcessError(1, "java")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                signing_certificate(apk, tools)
+
     def test_producer_checks_actual_sdk_and_matching_signatures(self):
         badging = "sdkVersion:'24'\ntargetSdkVersion:'36'\n"
-        cert = "Signer #1 certificate SHA-256 digest: " + "b" * 64 + "\n"
+        cert = "b" * 64 + "\n"
         with patch("android_apk_pair.subprocess.check_output",
                    side_effect=[badging, cert, cert]):
             self.assertEqual(inspect_pair(self.directory, 36, Path("/tools")), "b" * 64)

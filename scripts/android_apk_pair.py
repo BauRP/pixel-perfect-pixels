@@ -53,14 +53,17 @@ def hashes(directory):
 
 
 def signing_certificate(apk, tools):
+    # Use the official verifier library shipped with the selected SDK,
+    # not human-readable CLI output (which changed in the API37 probe).
+    jar = tools / "lib" / "apksigner.jar"
+    helper = Path(__file__).resolve().with_name("VerifyApkSigner.java")
     output = subprocess.check_output(
-        [str(tools / "apksigner"), "verify", "--print-certs", str(apk)],
-        text=True, stderr=subprocess.STDOUT,
-    )
-    certs = re.findall(r"(?m)^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$", output)
-    if len(certs) != 1:
-        raise ValueError("Expected one verified APK signing certificate")
-    return certs[0].lower()
+        ["java", "--class-path", str(jar), str(helper), str(apk)],
+        text=True,
+    ).strip()
+    if not HEX.fullmatch(output):
+        raise ValueError("Expected exactly one verified APK certificate digest")
+    return output
 
 
 def inspect_pair(directory, sdk, tools):
