@@ -470,3 +470,28 @@ it("blocks cached and pending native reads during an explicit full-access resele
   await change;
   expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
 });
+
+
+it("retires cached bytes and separates pending reads across an unchanged full grant",async()=>{
+  mock.check.mockResolvedValue({state:"granted"});
+  mock.request.mockResolvedValue({state:"granted"});
+  const {deviceScan,materializeFile}=await import("./device-scan");
+  await deviceScan.scan();
+  const original=deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  mock.read.mockResolvedValueOnce({data:"AQID"});
+  await materializeFile(original);
+  await deviceScan.changeMediaAccess();
+  expect(original.file).toBeNull();
+  let finish!:(value:{data:string})=>void;
+  mock.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const old=expect(materializeFile(original)).rejects.toThrow("Media access changed");
+  await deviceScan.changeMediaAccess();
+  const current=deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  mock.read.mockResolvedValueOnce({data:"BAUG"});
+  const newFile=await materializeFile(current);
+  finish({data:"AQID"});
+  await old;
+  expect(new Uint8Array(await newFile.arrayBuffer())).toEqual(new Uint8Array([4,5,6]));
+  expect(current.file).toBe(newFile);
+  expect(mock.read).toHaveBeenCalledTimes(3);
+});

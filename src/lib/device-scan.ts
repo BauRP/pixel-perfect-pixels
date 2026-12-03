@@ -117,7 +117,7 @@ export function inferNativeMediaKind(mime: string | null | undefined, name: stri
 // One in-flight read/decode per item avoids duplicate full-size base64 copies
 // in the WebView. The promise is discarded after completion or failure;
 // large decoded Files are never kept alive by this map.
-const materializing = new WeakMap<ScannedItem, Promise<File>>();
+const materializing = new WeakMap<ScannedItem, { accessVersion: number; task: Promise<File> }>();
 // Limit complete native read/decode operations, not merely cached results.
 // The bridge returns full base64 payloads, so parallel large reads otherwise
 // multiply peak memory even if no File is retained in the cache.
@@ -220,7 +220,7 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
     return item.file;
   }
   const pending = materializing.get(item);
-  if (pending && !fresh) return pending;
+  if (pending && !fresh && pending.accessVersion === readAccessVersion) return pending.task;
   if (!item.nativeUri) {
     throw new Error("Cannot read this file — no native URI available");
   }
@@ -284,13 +284,13 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   // A Safe move must read the original row without reusing a cached preview.
   // A cloned row would evade permission invalidation and LRU cleanup.
   if (fresh) return task;
-  materializing.set(item, task);
+  materializing.set(item, { accessVersion: readAccessVersion, task });
   try {
     return await task;
   } finally {
     // Failed reads must be retryable, and completed large videos must not
     // remain referenced by a settled promise in long-lived gallery state.
-    if (materializing.get(item) === task) materializing.delete(item);
+    if (materializing.get(item)?.task === task) materializing.delete(item);
   }
 }
 
@@ -921,6 +921,10 @@ export const deviceScan = {
     if (!Capacitor.isNativePlatform() || mediaAccessChanging) return;
     mediaAccessChanging = true;
     mediaAccessVersion++;
+    // Even if Android returns the same permission enum and identical rows,
+    // the previous grant cannot authorize cached File bytes after reselect.
+    // Preserve visible album identity but require a new read under the grant.
+    for (const item of cachedNativeFiles.keys()) releaseNativeFile(item);
     mediaRequestedAutomatically = true;
     // Selected-media access can change without changing the permission enum.
     // Do not keep the old selected set visible during an explicit reselect,

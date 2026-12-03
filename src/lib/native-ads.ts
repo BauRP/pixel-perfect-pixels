@@ -155,6 +155,9 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
 let statusTimer: ReturnType<typeof setTimeout> | null = null;
 const statusReads = createRevisionReadSlot<string>();
+// Visibility is its own generation: an old reply must not become valid
+// merely because the gallery has returned before its promise settles.
+const statusVisibility = createAsyncSnapshotGate();
 let statusChecksRemaining = 0;
 const AD_STATUS_CHECK_MS = 15_000;
 let foreground = true;
@@ -288,11 +291,13 @@ async function reconcileAdStatus(): Promise<void> {
       (!requestInFlight && state !== "LOADED")) return;
   const token = requestFreshness.capture();
   const consentToken = consentFreshness.capture();
-  const lease = statusReads.begin(`${token}:${consentToken}`);
+  const visibilityToken = statusVisibility.capture();
+  const lease = statusReads.begin(`${token}:${consentToken}:${visibilityToken}`);
   if (!lease) return;
   try {
     const snapshot = await readAdSnapshot();
     if (!requestFreshness.isCurrent(token) || !consentFreshness.isCurrent(consentToken) ||
+        !statusVisibility.isCurrent(visibilityToken) ||
         !canRequestAds || !inForeground() || screenActive === 0) return;
     if (snapshot?.status === "LOADED") {
       if (state !== "LOADED") onAdLoaded();
@@ -577,6 +582,7 @@ const subscribeAppLifecycle = createRecoverableNativeListener<{isActive: boolean
     if (typeof event?.isActive !== "boolean") return;
     foreground = event.isActive;
     if (!foreground) {
+      statusVisibility.advance();
       clearStatusTimer();
       clearRetry();
       if (startRetryTimer !== null) clearTimeout(startRetryTimer);
@@ -664,6 +670,7 @@ function resumeVisibleAds() {
 
 function onAdVisibilityChange() {
   if (document.visibilityState === "hidden") {
+    statusVisibility.advance();
     clearStatusTimer();
     clearRetry();
     if (startRetryTimer !== null) clearTimeout(startRetryTimer);
@@ -700,6 +707,7 @@ export function activateNativeAdSlot(): () => void {
     released = true;
     screenActive = Math.max(0, screenActive - 1);
     if (screenActive === 0) {
+      statusVisibility.advance();
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onAdVisibilityChange);
         window.removeEventListener("pageshow", resumeVisibleAds);

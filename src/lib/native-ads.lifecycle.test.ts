@@ -1269,3 +1269,26 @@ it("recovers a timed-out creative status read without a duplicate load",async()=
     expect(mock.loadAd).toHaveBeenCalledTimes(1);
   }finally{stop();vi.useRealTimers();}
 });
+
+
+it("retires a native status read across a rapid background and foreground transition",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.waitFor(()=>expect(mock.loadAd).toHaveBeenCalledTimes(1));
+    let finish!:(value:{status:string})=>void;
+    mock.getAdStatus.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    mock.events.get("appStateChange")!({isActive:true});
+    expect(mock.getAdStatus).toHaveBeenCalledTimes(1);
+    mock.events.get("appStateChange")!({isActive:false});
+    mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+    mock.events.get("appStateChange")!({isActive:true});
+    await vi.waitFor(()=>expect(getNativeAdState()).toBe("LOADED"));
+    finish({status:"IDLE"});
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    expect(getNativeAdState()).toBe("LOADED");
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+  }finally{stop();}
+});
