@@ -580,6 +580,8 @@ public class SecureVaultPlugin extends Plugin {
         List<PendingIntent> android10Requests = new ArrayList<>();
         ContentResolver resolver = getContext().getContentResolver();
 
+        final long selectionEpoch = mediaAccessEpoch.get();
+        final int selectionGrants = mediaGrantMask();
         // Resolve the whole batch before touching any original. Raw URI
         // admission alone cannot see a legacy path that resolves to the
         // same MediaStore row, or two spellings of one unindexed file.
@@ -649,6 +651,13 @@ public class SecureVaultPlugin extends Plugin {
         }
 
         for (String original : paths) {
+            if (!legacyFiles.containsKey(original) && !resolvedUris.containsKey(original))
+                continue; // already rejected in preflight
+            if (!MediaAccessPolicy.canUseDeletionSelection(selectionGrants, selectionEpoch,
+                    mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground)) {
+                failed.add(original);
+                continue;
+            }
             String legacy = legacyFiles.get(original);
             if (legacy != null) {
                 boolean removed = false;
@@ -657,7 +666,9 @@ public class SecureVaultPlugin extends Plugin {
                     File file = new File(legacy);
                     if (PublicMediaDeletionPolicy.isUnindexedMediaFile(legacy)
                             && legacy.equals(file.getCanonicalPath())
-                            && findLegacyDeletionRow(legacy) == -1L) {
+                            && findLegacyDeletionRow(legacy) == -1L
+                            && MediaAccessPolicy.canUseDeletionSelection(selectionGrants, selectionEpoch,
+                                    mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground)) {
                         removed = file.isFile() && file.delete();
                     }
                 } catch (IOException | RuntimeException ignored) { /* not confirmed */ }
@@ -701,6 +712,14 @@ public class SecureVaultPlugin extends Plugin {
         }
 
         if (!confirmUris.isEmpty() && Build.VERSION.SDK_INT >= 29) {
+            // Do not open a consent dialog for an obsolete selection. Keep
+            // the receipts for any direct deletes already confirmed.
+            if (!MediaAccessPolicy.canUseDeletionSelection(selectionGrants, selectionEpoch,
+                    mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground)) {
+                failed.addAll(confirmPaths);
+                resolveDelete(call, deleted, failed);
+                return;
+            }
             try {
                 PendingIntent request = Build.VERSION.SDK_INT == 29
                         ? (android10Requests.isEmpty() ? null : android10Requests.get(0))

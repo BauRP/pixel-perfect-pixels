@@ -73,6 +73,18 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void failedUmpReadCannotArmDeferredDebugFallback() {
+        assertFalse(NativeAdsPlugin.canUsePendingDebugFallbackForSnapshot(
+                true, 10_000L, false, null, false));
+        assertTrue(NativeAdsPlugin.canUsePendingDebugFallbackForSnapshot(
+                true, 10_000L, false, false, false));
+        assertFalse(NativeAdsPlugin.canUsePendingDebugFallbackForSnapshot(
+                false, 10_000L, false, false, false));
+        assertFalse(NativeAdsPlugin.canUsePendingDebugFallbackForSnapshot(
+                true, 10_000L, true, false, false));
+    }
+
+    @Test
     public void failedUmpReadCannotAuthorizeEvenDebugAds() {
         for (boolean testAds : new boolean[] {false, true})
             for (boolean fallback : new boolean[] {false, true})

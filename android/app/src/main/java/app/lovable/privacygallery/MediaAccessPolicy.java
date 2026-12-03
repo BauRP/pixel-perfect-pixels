@@ -21,6 +21,14 @@ final class MediaAccessPolicy {
         return null;
     }
 
+    /** Destructive selection preflight expires on access/lifecycle changes.
+     * Partial grants still allow explicitly selected, provider-checked rows. */
+    static boolean canUseDeletionSelection(int before, long beforeEpoch, int after, long afterEpoch,
+                                           boolean permissionDialogOpen, boolean foreground) {
+        return grantedState(before) != null
+                && isSameAccess(before, beforeEpoch, after, afterEpoch, permissionDialogOpen, foreground);
+    }
+
     /** A missing row is deletion evidence only under stable full access.
      * Unlike thumbnails, system deletion verification may run before resume. */
     static boolean canConfirmAbsence(int before, long beforeEpoch, int after, long afterEpoch,

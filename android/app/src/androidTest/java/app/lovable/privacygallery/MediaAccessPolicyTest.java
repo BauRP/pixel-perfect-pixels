@@ -27,6 +27,16 @@ public class MediaAccessPolicyTest {
         assertTrue(MediaAccessPolicy.isSameAccess(selected, 10, selected, 10, false, true));
     }
 
+    @Test public void destructiveSelectionExpiresOnPermissionOrLifecycleChange() {
+        int partial = MediaAccessPolicy.SELECTED;
+        assertTrue(MediaAccessPolicy.canUseDeletionSelection(partial, 2, partial, 2, false, true));
+        assertFalse(MediaAccessPolicy.canUseDeletionSelection(partial, 2, partial, 3, false, true));
+        assertFalse(MediaAccessPolicy.canUseDeletionSelection(partial, 2, partial, 2, true, true));
+        assertFalse(MediaAccessPolicy.canUseDeletionSelection(partial, 2, partial, 2, false, false));
+        assertFalse(MediaAccessPolicy.canUseDeletionSelection(partial, 2, MediaAccessPolicy.IMAGES, 2, false, true));
+        assertFalse(MediaAccessPolicy.canUseDeletionSelection(0, 2, 0, 2, false, true));
+    }
+
     @Test public void deletionAbsenceRequiresUnchangedFullAccess() {
         int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
         assertTrue(MediaAccessPolicy.canConfirmAbsence(full, 3, full, 3, false));

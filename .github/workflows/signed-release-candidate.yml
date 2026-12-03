@@ -49,6 +49,7 @@ jobs:
           bun run build:capacitor
           python3 scripts/check_legacy_webview.py
           python3 scripts/check_android_compat.py
+          python3 -m unittest discover -s scripts -p 'test_native_ad_build_policy.py'
       - name: Build and verify signed production APK and AAB
         working-directory: android
         env:
@@ -88,8 +89,10 @@ jobs:
           APK=android/app/build/outputs/apk/release/app-release.apk
           AAB=android/app/build/outputs/bundle/release/app-release.aab
           sha256sum "$APK" "$AAB" > nova-release-checksums.sha256
+          printf 'source_sha=%s\nrun_id=%s\nrun_attempt=%s\nvariant=release\nmin_sdk=24\ntarget_sdk=36\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > nova-release-provenance.txt
           TAG="nova-gallery-signed-rc-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" "$APK" "$AAB" nova-release-checksums.sha256 \
+          gh release create "$TAG" "$APK" "$AAB" nova-release-checksums.sha256 nova-release-provenance.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Nova Gallery signed RC #${GITHUB_RUN_NUMBER}" \
             --notes "Signed, non-debuggable production-ad candidate. Store approval and Android compatibility are separate. Source commit: ${GITHUB_SHA}"

@@ -54,7 +54,9 @@ class NativeAdBuildPolicyTest(unittest.TestCase):
         self.assertIn('NativeAdUnitPolicy.select(BuildConfig.USE_TEST_ADS, prodId)', plugin)
         # The permission gate now uses one explicit helper so a completed UMP
         # refusal can revoke a temporary debug-only fallback.
-        self.assertIn('effectiveAdPermission(BuildConfig.USE_TEST_ADS, debugConsentFallback,', plugin)
+        self.assertIn('effectiveAdPermissionForSnapshot(BuildConfig.USE_TEST_ADS, debugConsentFallback,', plugin)
+        self.assertIn('umpAllowsAds != null && effectiveAdPermission(useTestAds, debugFallback,', plugin)
+        self.assertIn('readUmpPermission(), privacyFormOwner.get() != null)', plugin)
         self.assertIn('debugConsentFallback = false;', plugin)
         self.assertIn('return umpAllowsAds || (useTestAds && debugFallback);', plugin)
         self.assertIn('GOOGLE_TEST_NATIVE_UNIT', policy)

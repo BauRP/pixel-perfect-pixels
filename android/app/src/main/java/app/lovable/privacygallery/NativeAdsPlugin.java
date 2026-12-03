@@ -247,8 +247,9 @@ public class NativeAdsPlugin extends Plugin {
             mainHandler.postDelayed(() -> {
                 // Fallback is ONLY for unresolved UMP in debug. A completed
                 // refusal must never be overturned by a delayed timer.
-                if (!canUsePendingDebugFallback(BuildConfig.USE_TEST_ADS,
-                        BuildConfig.DEBUG_CONSENT_FALLBACK_MS, consentResolved, canRequestAds(),
+                Boolean allowed = readUmpPermission();
+                if (!canUsePendingDebugFallbackForSnapshot(BuildConfig.USE_TEST_ADS,
+                        BuildConfig.DEBUG_CONSENT_FALLBACK_MS, consentResolved, allowed,
                         privacyFormOwner.get() != null)) return;
                 Log.w(TAG, "consent unresolved after " + BuildConfig.DEBUG_CONSENT_FALLBACK_MS
                         + " ms — DEBUG fallback: allowing test ad requests");
@@ -268,6 +269,12 @@ public class NativeAdsPlugin extends Plugin {
     static boolean canUsePendingDebugFallback(boolean testAds, long timeoutMs,
             boolean resolved, boolean allowed, boolean privacyFormOpen) {
         return !privacyFormOpen && testAds && timeoutMs > 0L && !resolved && !allowed;
+    }
+
+    static boolean canUsePendingDebugFallbackForSnapshot(boolean testAds, long timeoutMs,
+            boolean resolved, Boolean allowed, boolean privacyFormOpen) {
+        return allowed != null && canUsePendingDebugFallback(
+                testAds, timeoutMs, resolved, allowed, privacyFormOpen);
     }
 
     private boolean privacyOptionsRequired() {

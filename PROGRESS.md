@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №340 SUCCESS, API37 №272 SUCCESS; №273/297 in progress при сверке, P0 API29/30/33 открыт. Новый пакет stable deletion access/UMP unavailable pending CI.
+> APK №340 SUCCESS; №341 FAIL (static ad policy assertion, corrected in current package); API37 №272 SUCCESS; №274/299 previously running. P0 API29/30/33 persists. New integration CI pending.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -25,26 +25,26 @@
 - 7\. 🟢 **Системная навигация** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 8\. Стабильность запуска · **94%** · 0
+- 8\. Удаление и восстановление · **94,5%** · 🟢 +0,5 п.п.
   
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 9\. Удаление и восстановление · **94%** · 🟢 +0,5 п.п.
+  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
+- 9\. Стабильность запуска · **94%** · 0
   
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **91,5%** · 🟢 +0,5 п.п.
+  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
+- 10\. Реклама и UMP · **91,8%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
-- 11\. Android 17 · **41%** · 🟢 +0,5 п.п.
+- 11\. Android 17 · **42%** · 🟢 +1 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,77%; предыдущий: 92,64%; прирост +0,14 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,94%; предыдущий: 92,77%; прирост +0,16 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
 
-**Текущий учёт реализации:** пакет в этом же коммите «Require stable media access for deletion and fail closed on UMP reads». Android 17 +0,5 п.п. за применение точной версии доступа к destructive MediaStore queries (часть permission compatibility); удаление/восстановление +0,5 п.п. за консервативное подтверждение отсутствия файла после фактического чтения cursor, включая legacy lookup; реклама/UMP +0,5 п.п. за отказоустойчивые getters, запрет новых запросов при ошибке чтения UMP даже в debug и сохранение известного privacy requirement. Это инженерные оценки реализованных частей критериев, не измерение покрытия и не полное закрытие. Остальные направления 0. Среднее 1020,5/11 = 92,77%, прирост 1,5/11 = 0,13636 п.п. (округлённо +0,14). Предыдущий пакет не начислять повторно.
+**Текущий учёт реализации:** пакет «Expire stale deletion selections and harden release checks». Android 17 +1 п.п. (0,5 за применение поколения доступа к destructive selection и 0,5 за техническую подготовку проверяемого подписанного релизного артефакта); удаление/восстановление +0,5 п.п. за запрет прямых удалений и запуска системного подтверждения после смены разрешений/foreground, включая повторную проверку legacy paths; реклама/UMP +0,3 п.п. за запрет активации отложенного debug fallback при неизвестном результате UMP. Исправление устаревшего assertion предыдущего пакета повторно не начисляется. Это оценка реализованных частей согласованных критериев, не результат CI или завершение всех критериев. Остальные направления 0. Среднее 1022,3/11 = 92,94%, прирост 1,8/11 = 0,163636 п.п. (округлённо +0,16); предыдущий неокруглённый индекс 1020,5/11.
 
 > **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
 
@@ -62,9 +62,17 @@
 
 Сверять актуальность правил по версии файла; при изменении или отсутствии известных инструкций прочитать необходимые правила. Использовать доступное ограниченное чтение по диапазонам строк, а не загружать весь неизменившийся документ для получения сводки. AGENTS.md Lovable учитывать и не изменять. Полное техническое получение файла, когда оно необходимо исключительно для безопасного сохранения документации и истории, не является повторным изучением истории.
 
-- Этап 1, 80/20. Native deletion proof now requires identical full grant fingerprint and access epoch before and after actual cursor consumption, no active permission dialog. Unknown results remain unconfirmed. Legacy typed lookup and empty-row fallback use the same conservative contract; no expanded permission or deletion scope. UMP getter runtime errors no longer propagate into native bridge admission; unknown permission fails closed (including debug), last known privacy entry is retained during unknown/error, status distinguishes unresolved from explicit refusal. Synchronous UMP startup failure republishes current consent and tears down ads if permission unavailable. Two new native regression methods; current package CI pending.
-- [APK №340](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47086070158) SUCCESS for preceding SHA 20d52f170512c00203b1a86dcc1e1496bc41a2f6; [API37 №272](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212240) SUCCESS on preceding older SHA. [API37 №273](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47086070242) and [matrix №297](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212097) in progress at review. №297 exact pair, API24/26/34/36 and AOSP33 PASS; affected Google29/30/33 and AOSP29/30 still in progress. №296 failures remain latest confirmed comparative evidence. No speculative new P0 workaround. Signed release candidate not confirmed; production SDK36 unchanged.
-- Next: continue remaining Android17 production migration and permission/runtime criteria, P0 only with new comparative evidence, deletion/restore and UMP integration; preserve required matrix and signed release gates. No personal-device testing in programming debt; no passive wait. AGENTS2.md/AGENTS.md/main unchanged; code and two documentation files in one integration commit. No change to SDK, crypto, storage format, design, ad IDs or requested permissions.
+- Этап 1, 80/20. Native destructive selection now expires on changed exact grant mask, access epoch, permission dialog or loss of foreground before direct deletion and before the system consent launch; previous confirmed receipts retained. Partial access remains supported for explicit provider-checked rows. Legacy raw deletion rechecks the same generation after provider lookup. UMP delayed debug fallback now requires a known UMP false, not an unavailable read; no release policy relaxation. Signed RC workflow executes the same static ad separation checks and publishes source/run/variant/SDK provenance alongside APK/AAB checksums. Two native regression methods; existing static guard corrected to validate the new permission wrapper and its fail-closed behavior. No new permissions, SDK bump, encryption, format, design, ad ID changes. New CI pending; release candidate not run.
+- [APK №341](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47087230240) FAIL at test_native_ad_build_policy.py: stale function-name assertion after preceding code change. Corrected actual assertion and retained/strengthened policy checks; not yet a new PASS. [APK №340](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47086070158) last known SUCCESS. [Matrix №297](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212097) confirmed FAIL for Google29/30/33 and AOSP29/30; API24/26/34/36 and AOSP33 PASS. API29 still blank=6, route_without_safe_layout=13, native_bridge_undefined=6, system baseline/resize painted. No demonstrated new causal fix; P0 remains open. API37 №274 and matrix №299 were running at initial review. Production SDK36 retained; isolated API37 is not full production compatibility.
+- Next: review fresh CI for current SHA; complete Android17 production migration and remaining signed candidate criteria, P0 comparative evidence, and deletion/UMP integration. No owner device testing in programming debt; do not wait for CI. AGENTS2.md, AGENTS.md and main unchanged.
+
+> **2026-12-03 — preceding stable deletion access/UMP package (archive):**
+>
+> **Текущий учёт реализации:** пакет в этом же коммите «Require stable media access for deletion and fail closed on UMP reads». Android 17 +0,5 п.п. за применение точной версии доступа к destructive MediaStore queries (часть permission compatibility); удаление/восстановление +0,5 п.п. за консервативное подтверждение отсутствия файла после фактического чтения cursor, включая legacy lookup; реклама/UMP +0,5 п.п. за отказоустойчивые getters, запрет новых запросов при ошибке чтения UMP даже в debug и сохранение известного privacy requirement. Это инженерные оценки реализованных частей критериев, не измерение покрытия и не полное закрытие. Остальные направления 0. Среднее 1020,5/11 = 92,77%, прирост 1,5/11 = 0,13636 п.п. (округлённо +0,14). Предыдущий пакет не начислять повторно.
+> 
+> - Этап 1, 80/20. Native deletion proof now requires identical full grant fingerprint and access epoch before and after actual cursor consumption, no active permission dialog. Unknown results remain unconfirmed. Legacy typed lookup and empty-row fallback use the same conservative contract; no expanded permission or deletion scope. UMP getter runtime errors no longer propagate into native bridge admission; unknown permission fails closed (including debug), last known privacy entry is retained during unknown/error, status distinguishes unresolved from explicit refusal. Synchronous UMP startup failure republishes current consent and tears down ads if permission unavailable. Two new native regression methods; current package CI pending.
+> - [APK №340](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47086070158) SUCCESS for preceding SHA 20d52f170512c00203b1a86dcc1e1496bc41a2f6; [API37 №272](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212240) SUCCESS on preceding older SHA. [API37 №273](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47086070242) and [matrix №297](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47084212097) in progress at review. №297 exact pair, API24/26/34/36 and AOSP33 PASS; affected Google29/30/33 and AOSP29/30 still in progress. №296 failures remain latest confirmed comparative evidence. No speculative new P0 workaround. Signed release candidate not confirmed; production SDK36 unchanged.
+> - Next: continue remaining Android17 production migration and permission/runtime criteria, P0 only with new comparative evidence, deletion/restore and UMP integration; preserve required matrix and signed release gates. No personal-device testing in programming debt; no passive wait. AGENTS2.md/AGENTS.md/main unchanged; code and two documentation files in one integration commit. No change to SDK, crypto, storage format, design, ad IDs or requested permissions.
 
 > **2026-12-03 — preceding lifecycle/publication/UMP package and accounting (archive):**
 >
