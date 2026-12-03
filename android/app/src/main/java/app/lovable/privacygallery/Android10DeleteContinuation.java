@@ -5,6 +5,11 @@ package app.lovable.privacygallery;
 final class Android10DeleteContinuation {
     private Android10DeleteContinuation() {}
 
+    static boolean canContinueAccess(int originalGrants, int currentGrants, boolean permissionDialogOpen) {
+        return originalGrants == currentGrants && !permissionDialogOpen
+                && MediaAccessPolicy.grantedState(originalGrants) != null;
+    }
+
     static int nextPromptIndex(int index, int count, boolean approved, boolean removed) {
         if (!approved || !removed || index < 0 || index >= count - 1 || count <= 0)
             return -1;

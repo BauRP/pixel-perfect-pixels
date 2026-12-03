@@ -81,6 +81,7 @@ public class SecureVaultPlugin extends Plugin {
     private List<String> pendingAlreadyDeleted;
     private List<PendingIntent> pendingAndroid10Requests;
     private int pendingAndroid10Index;
+    private int pendingDeleteGrantMask;
 
     @Override
     public void load() {
@@ -744,6 +745,7 @@ public class SecureVaultPlugin extends Plugin {
                         resolveDelete(call, deleted, failed);
                         return;
                     }
+                    pendingDeleteGrantMask = selectionGrants;
                     pendingDeleteCall = call;
                     pendingDeletePaths = confirmPaths;
                     pendingDeleteUris = confirmUris;
@@ -838,8 +840,14 @@ public class SecureVaultPlugin extends Plugin {
                     .add(pendingDeletePaths.get(index));
             firstUnconfirmed++;
         }
+        // A system consent dialog legitimately pauses/resumes the Activity,
+        // so its epoch alone cannot retire the remaining Android 10 prompts.
+        // But a changed permission fingerprint or a competing permission
+        // dialog must stop this old selection before the next prompt.
+        boolean accessCurrent = Android10DeleteContinuation.canContinueAccess(
+                pendingDeleteGrantMask, mediaGrantMask(), pendingMediaCall != null);
         int next = Android10DeleteContinuation.nextPromptIndex(
-                index, pendingAndroid10Requests.size(), approved, removed);
+                index, pendingAndroid10Requests.size(), approved && accessCurrent, removed);
         if (next >= 0) {
             pendingAndroid10Index = next;
             try {

@@ -429,8 +429,12 @@ public class NativeAdsPlugin extends Plugin {
 
     @PluginMethod
     public void getConsentStatus(final PluginCall call) {
-        ensureConsentFlow();
-        call.resolve(consentStatus());
+        // Serialize UMP snapshot reads with the callbacks that acquire and
+        // release form ownership, so JS never observes a torn grant/status.
+        mainHandler.post(() -> {
+            ensureConsentFlow();
+            call.resolve(consentStatus());
+        });
     }
 
     static boolean effectiveAdPermission(boolean useTestAds, boolean debugFallback,

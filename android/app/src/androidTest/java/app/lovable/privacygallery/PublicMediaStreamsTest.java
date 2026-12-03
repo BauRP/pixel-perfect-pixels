@@ -119,6 +119,20 @@ public class PublicMediaStreamsTest {
         } finally { removeTestDir(dir); }
     }
 
+    @Test public void stalledStreamFailsAndCleansUnpublishedReservation() throws Exception {
+        File dir = newTestDir("nova-media-stalled");
+        InputStream stalled = new InputStream() {
+            @Override public int read() { return 0; }
+            @Override public int read(byte[] dst, int off, int len) { return 0; }
+        };
+        try {
+            PublicMediaStreams.writeLegacy(dir, "photo.jpg", stalled, 3);
+            fail("Stalled media stream must fail");
+        } catch (IOException expected) {
+            assertEquals(0, dir.listFiles().length);
+        } finally { removeTestDir(dir); }
+    }
+
     @Test public void writeFailureRemovesReservationAndPartiallyStagedMedia() throws Exception {
         File dir = newTestDir("nova-media-failed");
         InputStream broken = new InputStream() {

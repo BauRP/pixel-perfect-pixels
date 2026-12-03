@@ -63,7 +63,7 @@ final class PublicMediaStreams {
         long count = 0;
         int n;
         while ((n = input.read(chunk)) != -1) {
-            if (n <= 0) continue;
+            if (n == 0) throw new IOException("Media stream stalled");
             if (expectedBytes >= 0 && n > expectedBytes - count)
                 throw new IOException("Decoded media exceeds expected length");
             output.write(chunk, 0, n);
@@ -77,7 +77,8 @@ final class PublicMediaStreams {
     /**
      * Android 7–9: write to a hidden temporary file, fsync, then atomically
      * rename to a freshly reserved unique filename. Never overwrite existing
-     * user media. On any failure remove both temporary and reserved files.
+     * user media. Before publication remove failed temporary/reserved files;
+     * after rename retain the possible public copy on uncertain verification.
      */
     static File writeLegacy(File dir, String name, InputStream media) throws IOException {
         return writeLegacy(dir, name, media, -1L);
@@ -107,13 +108,22 @@ final class PublicMediaStreams {
                 copyVerified(source, out, expectedBytes);
                 out.getFD().sync();
             }
-            if (digest != null) {
+            byte[] expectedDigest = digest == null ? null : digest.digest();
+            if (expectedDigest != null) {
                 try (InputStream stored = new FileInputStream(staged)) {
-                    MediaContentVerification.requireMatch(stored, expectedBytes, digest.digest());
+                    MediaContentVerification.requireMatch(stored, expectedBytes, expectedDigest);
                 }
             }
             if (!staged.renameTo(reserved)) throw new IOException("Media rename failed");
+            // Rename has published the file. Do not remove a possibly valid
+            // public copy on an uncertain readback, and do not acknowledge
+            // restoration until the actual final destination is verified.
             committed = true;
+            if (expectedDigest != null) {
+                try (InputStream published = new FileInputStream(reserved)) {
+                    MediaContentVerification.requireMatch(published, expectedBytes, expectedDigest);
+                }
+            }
             return reserved;
         } finally {
             if (staged != null && staged.exists()) staged.delete();
