@@ -38,6 +38,10 @@ Nova Gallery is a **local-first, offline, privacy gallery** for Android. There i
 
 Нативное удаление отличает недоступный/неоднозначный MediaStore lookup от подтверждённого отсутствия строки. Для legacy пути проверяются исходное и canonical представления при полном доступе; только подтверждённо пустой результат допускает прямой fallback API24–28, с повторной проверкой canonical identity, public file policy и отсутствия строки перед удалением. Typed image/video URI проверяется по underlying Files row и фактическому MEDIA_TYPE; чужой тип или несколько строк не считаются подтверждённым удалением. Сохраняется исходная идентичность receipt, без изменения permission scope, Safe crypto или схемы. Новый пакет должен пройти native regression и обычную сборку; проверка не является гарантией атомарности файловой системы или полной Android-совместимости.
 
+### UMP privacy form and placement generation (2026-12-03)
+
+Пока native privacy form owner удерживается, effectiveAdPermission запрещает любые новые запросы и отображение, включая debug fallback; перед показом формы инвалидируются cached/in-flight creative, UMP event переводит JS в pending. Завершение формы публикует реальное UMP решение, отказ/ошибка освобождает только соответствующий owner, не создаёт искусственного grant. JS placement acknowledgement дополнительно привязан к visibility generation, поэтому старое NO_AD/CONSENT_REQUIRED не может менять состояние новой видимой сессии. Native UMP gate остаётся авторитетным для загрузки, callback и placement; рекламные ID, формат Native Advanced и release/test separation не меняются. Подтверждение нового пакета — обязательный CI.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

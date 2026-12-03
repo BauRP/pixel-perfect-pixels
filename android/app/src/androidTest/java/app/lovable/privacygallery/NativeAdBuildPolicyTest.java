@@ -55,6 +55,22 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void openPrivacyFormSuspendsBothRealAndTestAdPermission() {
+        for (boolean testAds : new boolean[] { false, true }) {
+            for (boolean debugFallback : new boolean[] { false, true }) {
+                for (boolean umpAllows : new boolean[] { false, true }) {
+                    assertFalse(NativeAdsPlugin.effectiveAdPermission(
+                            testAds, debugFallback, umpAllows, true));
+                    assertEquals(NativeAdsPlugin.effectiveAdPermission(
+                            testAds, debugFallback, umpAllows),
+                            NativeAdsPlugin.effectiveAdPermission(
+                                    testAds, debugFallback, umpAllows, false));
+                }
+            }
+        }
+    }
+
+    @Test
     public void consentSettingsAndBuildInfoMatchDebugPolicy() {
         // A different network type or launcher mode must never select an
         // actual production unit inside an unsigned debug APK.

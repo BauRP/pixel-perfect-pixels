@@ -299,6 +299,31 @@ describe("placement replies and renewed connectivity", () => {
       expect(mock.loadAd).toHaveBeenCalledTimes(2);
     } finally {stop();}
   });
+  it("ignores a previous screen's placement rejection after returning to the gallery", async () => {
+    const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds} = await import("./native-ads");
+    const stop = activateNativeAdSlot();
+    try {
+      await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+      mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+      await vi.waitFor(() => expect(mock.loadAd).toHaveBeenCalledTimes(1));
+      mock.events.get("adLoaded")!({});
+      mock.getAdStatus.mockResolvedValue({status:"LOADED"});
+      let finish!: (value:{shown:boolean;reason:string}) => void;
+      mock.bounds.mockImplementationOnce(() => new Promise(resolve => {finish=resolve;}));
+      setNativeAdBounds(bounds);
+      await vi.waitFor(() => expect(mock.bounds).toHaveBeenCalledTimes(1));
+      vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      finish({shown:false,reason:"NO_AD"});
+      await vi.waitFor(() => expect(mock.hide).toHaveBeenCalled());
+      setNativeAdBounds(bounds);
+      await vi.waitFor(() => expect(mock.bounds).toHaveBeenCalledTimes(2));
+      expect(getNativeAdState()).toBe("LOADED");
+      expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    } finally {stop();}
+  });
   it("refreshes UMP when native placement rejects consent, without another load", async () => {
     const {activateNativeAdSlot,getNativeAdState,setNativeAdBounds} = await import("./native-ads");
     const stop = activateNativeAdSlot();

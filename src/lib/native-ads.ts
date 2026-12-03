@@ -750,10 +750,14 @@ const publishPlacement = createLatestAsyncDispatcher<PlacementCommand>(
     }
     const requestToken = requestFreshness.capture();
     const consentToken = consentFreshness.capture();
+    const visibilityToken = statusVisibility.capture();
     const result = await NativeAds.setBounds(command.bounds);
-    // The reply may belong to a previous creative or consent decision.
+    // A previous screen's placement reply cannot invalidate a creative
+    // after a rapid background/foreground or gallery navigation transition.
     if (!requestFreshness.isCurrent(requestToken) ||
-        !consentFreshness.isCurrent(consentToken)) return;
+        !consentFreshness.isCurrent(consentToken) ||
+        !statusVisibility.isCurrent(visibilityToken) ||
+        !inForeground() || screenActive === 0) return;
     if (result?.reason === "CONSENT_REQUIRED") {
       onConsent({required: privacyRequired, resolved: false, canRequestAds: false});
       void refreshPendingConsent();

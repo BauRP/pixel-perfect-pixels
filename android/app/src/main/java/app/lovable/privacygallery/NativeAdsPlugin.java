@@ -272,8 +272,8 @@ public class NativeAdsPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("required", privacyOptionsRequired());
         o.put("canRequestAds", canRequestAds());
-        o.put("resolved", consentResolved);
-        o.put("debugFallback", debugConsentFallback);
+        o.put("resolved", consentResolved && privacyFormOwner.get() == null);
+        o.put("debugFallback", debugConsentFallback && privacyFormOwner.get() == null);
         return o;
     }
 
@@ -307,9 +307,25 @@ public class NativeAdsPlugin extends Plugin {
         return umpAllowsAds || (useTestAds && debugFallback);
     }
 
+    static boolean effectiveAdPermission(boolean useTestAds, boolean debugFallback,
+            boolean umpAllowsAds, boolean privacyFormOpen) {
+        return !privacyFormOpen && effectiveAdPermission(useTestAds, debugFallback, umpAllowsAds);
+    }
+
     private boolean canRequestAds() {
         return effectiveAdPermission(BuildConfig.USE_TEST_ADS, debugConsentFallback,
-                consentInfo != null && consentInfo.canRequestAds());
+                consentInfo != null && consentInfo.canRequestAds(), privacyFormOwner.get() != null);
+    }
+
+    // A failed form is not an affirmative consent decision. Release only
+    // this form's owner, revoke temporary debug fallback, and re-publish
+    // the actual current UMP permission (never synthesize a grant).
+    private void failPrivacyForm(PluginCall call, String reason) {
+        if (!privacyFormOwner.compareAndSet(call, null)) return;
+        debugConsentFallback = false;
+        if (!canRequestAds()) tearDown();
+        notifyListeners("consentUpdated", consentStatus(), true);
+        call.reject(reason);
     }
 
     @PluginMethod
@@ -335,28 +351,36 @@ public class NativeAdsPlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) {
-                privacyFormOwner.compareAndSet(call, null);
-                call.reject("NO_ACTIVITY");
+                failPrivacyForm(call, "NO_ACTIVITY");
                 return;
             }
             try {
+                // Suspend requests and invalidate cached/in-flight creatives
+                // before opening the privacy form. No old consent survives
+                // a form that is still on screen, even in a debug build.
+                debugConsentFallback = false;
+                notifyListeners("consentUpdated", consentStatus(), true);
+                tearDown();
                 ensureConsentFlow();
                 UserMessagingPlatform.showPrivacyOptionsForm(activity, formError -> {
                     // Reject a stale/double callback without changing the
                     // newer activity's UMP state.
-                    if (!privacyFormOwner.compareAndSet(call, null)) return;
-                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) return;
-                    if (formError != null) {
-                        Log.w(TAG, "privacy options form unavailable");
-                        call.reject("PRIVACY_FORM_UNAVAILABLE");
+                    if (privacyFormOwner.get() != call) return;
+                    if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) {
+                        failPrivacyForm(call, "NO_ACTIVITY");
                         return;
                     }
+                    if (formError != null) {
+                        Log.w(TAG, "privacy options form unavailable");
+                        failPrivacyForm(call, "PRIVACY_FORM_UNAVAILABLE");
+                        return;
+                    }
+                    if (!privacyFormOwner.compareAndSet(call, null)) return;
                     onConsentResolved();
                     call.resolve(consentStatus());
                 });
             } catch (RuntimeException ignored) {
-                privacyFormOwner.compareAndSet(call, null);
-                call.reject("PRIVACY_FORM_UNAVAILABLE");
+                failPrivacyForm(call, "PRIVACY_FORM_UNAVAILABLE");
             }
         });
     }
@@ -470,7 +494,8 @@ public class NativeAdsPlugin extends Plugin {
         if (!canRequestAds()) {
             // Consent not yet given/resolved: no ad request; JS backoff retries later.
             ret.put("started", false);
-            ret.put("reason", consentResolved ? "CONSENT_REQUIRED" : "CONSENT_PENDING");
+            ret.put("reason", consentResolved && privacyFormOwner.get() == null
+                    ? "CONSENT_REQUIRED" : "CONSENT_PENDING");
             call.resolve(ret);
             return;
         }
