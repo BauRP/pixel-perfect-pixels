@@ -27,6 +27,18 @@ public class MediaAccessPolicyTest {
         assertTrue(MediaAccessPolicy.isSameAccess(selected, 10, selected, 10, false, true));
     }
 
+    @Test public void deletionAbsenceRequiresUnchangedFullAccess() {
+        int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
+        assertTrue(MediaAccessPolicy.canConfirmAbsence(full, 3, full, 3, false));
+        assertFalse(MediaAccessPolicy.canConfirmAbsence(full, 3, full, 4, false));
+        assertFalse(MediaAccessPolicy.canConfirmAbsence(full, 3, full, 3, true));
+        assertFalse(MediaAccessPolicy.canConfirmAbsence(full, 3, MediaAccessPolicy.SELECTED, 3, false));
+        assertFalse(MediaAccessPolicy.canConfirmAbsence(MediaAccessPolicy.SELECTED, 3,
+                MediaAccessPolicy.SELECTED, 3, false));
+        assertFalse(MediaAccessPolicy.canConfirmAbsence(full, 3,
+                full | MediaAccessPolicy.ALL_FILES, 3, false));
+    }
+
     @Test public void identicalPartialLabelsDoNotAuthorizeOldScanOrThumbnail() {
         assertFalse(MediaAccessPolicy.isSameAccess(MediaAccessPolicy.IMAGES, 4,
                 MediaAccessPolicy.VIDEOS, 4, false));

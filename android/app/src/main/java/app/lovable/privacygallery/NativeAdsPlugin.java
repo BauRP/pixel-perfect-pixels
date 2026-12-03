@@ -96,7 +96,8 @@ public class NativeAdsPlugin extends Plugin {
     // A debug timeout is not completion of the real UMP startup form.
     private boolean startupConsentFinished;
     private final java.util.concurrent.atomic.AtomicReference<PluginCall> privacyFormOwner = new java.util.concurrent.atomic.AtomicReference<>();
-    private ConsentInformation consentInfo = null;
+    private volatile ConsentInformation consentInfo = null;
+    private volatile boolean lastPrivacyRequired;
     /** True once the consent info request for this session has completed (success or error). */
     private volatile boolean consentResolved = false;
     /** Debug builds only: set when the consent flow did not finish within DEBUG_CONSENT_FALLBACK_MS. */
@@ -135,6 +136,8 @@ public class NativeAdsPlugin extends Plugin {
                 debugConsentFallback = false;
                 consentResolved = false;
                 Log.w(TAG, "Consent initialization unavailable");
+                if (!canRequestAds()) tearDown();
+                notifyListeners("consentUpdated", consentStatus(), true);
             }
         });
     }
@@ -237,7 +240,7 @@ public class NativeAdsPlugin extends Plugin {
                     Log.w(TAG, "Consent info update failed");
                     finishStartupConsent();
                 }));
-        if (consentInfo.canRequestAds()) initSdk();
+        if (canRequestAds()) initSdk();
         // Debug/test builds only: if UMP never resolves (emulator, no message configured),
         // allow TEST ad requests so development is not blocked. Release value is 0 → disabled.
         if (BuildConfig.USE_TEST_ADS && BuildConfig.DEBUG_CONSENT_FALLBACK_MS > 0) {
@@ -268,8 +271,22 @@ public class NativeAdsPlugin extends Plugin {
     }
 
     private boolean privacyOptionsRequired() {
-        return consentInfo != null && consentInfo.getPrivacyOptionsRequirementStatus()
-                == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+        // A temporarily unavailable UMP getter must not crash the UI or
+        // hide an already known privacy entry. No requirement is fabricated.
+        try {
+            ConsentInformation info = consentInfo;
+            if (info != null) {
+                ConsentInformation.PrivacyOptionsRequirementStatus status =
+                        info.getPrivacyOptionsRequirementStatus();
+                if (status == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED)
+                    lastPrivacyRequired = true;
+                else if (status == ConsentInformation.PrivacyOptionsRequirementStatus.NOT_REQUIRED)
+                    lastPrivacyRequired = false;
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "Privacy requirement temporarily unavailable");
+        }
+        return lastPrivacyRequired;
     }
 
     private void finishStartupConsent() {
@@ -288,7 +305,7 @@ public class NativeAdsPlugin extends Plugin {
         // Without this reset a late refusal could still allow test ad loads.
         debugConsentFallback = false;
         consentResolved = true;
-        if (consentInfo != null && consentInfo.canRequestAds()) initSdk();
+        if (canRequestAds()) initSdk();
         if (!canRequestAds()) {
             // UMP callbacks run on the main thread. Invalidate the cached
             // creative and all in-flight SDK callbacks on consent withdrawal.
@@ -300,9 +317,12 @@ public class NativeAdsPlugin extends Plugin {
     private JSObject consentStatus() {
         JSObject o = new JSObject();
         o.put("required", privacyOptionsRequired());
-        o.put("canRequestAds", canRequestAds());
-        o.put("resolved", consentResolved && privacyFormOwner.get() == null);
-        o.put("debugFallback", debugConsentFallback && privacyFormOwner.get() == null);
+        Boolean allowed = readUmpPermission();
+        boolean formOpen = privacyFormOwner.get() != null;
+        o.put("canRequestAds", effectiveAdPermissionForSnapshot(BuildConfig.USE_TEST_ADS,
+                debugConsentFallback, allowed, formOpen));
+        o.put("resolved", allowed != null && consentResolved && !formOpen);
+        o.put("debugFallback", allowed != null && debugConsentFallback && !formOpen);
         return o;
     }
 
@@ -341,9 +361,26 @@ public class NativeAdsPlugin extends Plugin {
         return !privacyFormOpen && effectiveAdPermission(useTestAds, debugFallback, umpAllowsAds);
     }
 
+    // Null is a failed UMP read, not an explicit refusal or a debug grant.
+    private Boolean readUmpPermission() {
+        try {
+            ConsentInformation info = consentInfo;
+            return info != null && info.canRequestAds();
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "Consent permission temporarily unavailable");
+            return null;
+        }
+    }
+
+    static boolean effectiveAdPermissionForSnapshot(boolean useTestAds, boolean debugFallback,
+            Boolean umpAllowsAds, boolean privacyFormOpen) {
+        return umpAllowsAds != null && effectiveAdPermission(useTestAds, debugFallback,
+                umpAllowsAds, privacyFormOpen);
+    }
+
     private boolean canRequestAds() {
-        return effectiveAdPermission(BuildConfig.USE_TEST_ADS, debugConsentFallback,
-                consentInfo != null && consentInfo.canRequestAds(), privacyFormOwner.get() != null);
+        return effectiveAdPermissionForSnapshot(BuildConfig.USE_TEST_ADS, debugConsentFallback,
+                readUmpPermission(), privacyFormOwner.get() != null);
     }
 
     // A failed form is not an affirmative consent decision. Release only
@@ -526,7 +563,7 @@ public class NativeAdsPlugin extends Plugin {
         if (!canRequestAds()) {
             // Consent not yet given/resolved: no ad request; JS backoff retries later.
             ret.put("started", false);
-            ret.put("reason", consentResolved && privacyFormOwner.get() == null
+            ret.put("reason", readUmpPermission() != null && consentResolved && privacyFormOwner.get() == null
                     ? "CONSENT_REQUIRED" : "CONSENT_PENDING");
             call.resolve(ret);
             return;

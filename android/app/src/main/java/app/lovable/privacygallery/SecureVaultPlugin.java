@@ -823,11 +823,17 @@ public class SecureVaultPlugin extends Plugin {
     private boolean mediaExists(Uri uri) {
         // Selected-media access can hide an existing row without deleting it.
         try {
-            boolean fullReadAccess = "granted".equals(mediaPermissionState());
+            long epoch = mediaAccessEpoch.get();
+            int grants = mediaGrantMask();
+            if (!"granted".equals(MediaAccessPolicy.grantedState(grants)) || pendingMediaCall != null)
+                return true;
             try (Cursor cursor = getContext().getContentResolver().query(
                     uri, new String[] { MediaStore.MediaColumns._ID }, null, null, null)) {
-                return MediaStoreCursorPolicy.isPresentOrUnknown(
-                        cursor, fullReadAccess && "granted".equals(mediaPermissionState()));
+                // Consume the cursor before rechecking the grant. A provider
+                // can perform its actual read lazily on moveToFirst().
+                boolean present = MediaStoreCursorPolicy.isPresentOrUnknown(cursor);
+                return present || !MediaAccessPolicy.canConfirmAbsence(grants, epoch,
+                        mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null);
             }
         } catch (Exception error) {
             // Inaccessible is not proof of deletion: avoid a false success.
@@ -927,7 +933,10 @@ public class SecureVaultPlugin extends Plugin {
     private long findLegacyDeletionRow(String absPath) {
         if (!PublicMediaDeletionPolicy.isPublicLegacyFile(absPath)) return 0L;
         try {
-            if (!"granted".equals(mediaPermissionState())) return 0L;
+            long epoch = mediaAccessEpoch.get();
+            int grants = mediaGrantMask();
+            if (!"granted".equals(MediaAccessPolicy.grantedState(grants)) || pendingMediaCall != null)
+                return 0L;
             String canonical = new File(absPath).getCanonicalPath();
             String data = MediaStore.MediaColumns.DATA;
             try (Cursor cursor = getContext().getContentResolver().query(
@@ -935,8 +944,11 @@ public class SecureVaultPlugin extends Plugin {
                     new String[]{MediaStore.MediaColumns._ID},
                     data + "=? OR " + data + "=?",
                     new String[]{absPath, canonical}, null)) {
-                return MediaStoreCursorPolicy.uniqueDeletionRowId(cursor,
-                        "granted".equals(mediaPermissionState()));
+                long row = MediaStoreCursorPolicy.uniqueDeletionRowId(cursor, true);
+                // A changed access generation invalidates both a row lookup
+                // and the empty result that would authorize legacy deletion.
+                return MediaAccessPolicy.canConfirmAbsence(grants, epoch,
+                        mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null) ? row : 0L;
             }
         } catch (IOException | RuntimeException unavailable) {
             return 0L;

@@ -73,6 +73,17 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void failedUmpReadCannotAuthorizeEvenDebugAds() {
+        for (boolean testAds : new boolean[] {false, true})
+            for (boolean fallback : new boolean[] {false, true})
+                assertFalse(NativeAdsPlugin.effectiveAdPermissionForSnapshot(
+                        testAds, fallback, null, false));
+        assertTrue(NativeAdsPlugin.effectiveAdPermissionForSnapshot(false, false, true, false));
+        assertTrue(NativeAdsPlugin.effectiveAdPermissionForSnapshot(true, true, false, false));
+        assertFalse(NativeAdsPlugin.effectiveAdPermissionForSnapshot(true, true, true, true));
+    }
+
+    @Test
     public void openPrivacyFormSuspendsBothRealAndTestAdPermission() {
         for (boolean testAds : new boolean[] { false, true }) {
             for (boolean debugFallback : new boolean[] { false, true }) {

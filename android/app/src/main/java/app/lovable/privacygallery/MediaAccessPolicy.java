@@ -21,6 +21,14 @@ final class MediaAccessPolicy {
         return null;
     }
 
+    /** A missing row is deletion evidence only under stable full access.
+     * Unlike thumbnails, system deletion verification may run before resume. */
+    static boolean canConfirmAbsence(int before, long beforeEpoch, int after, long afterEpoch,
+                                     boolean permissionDialogOpen) {
+        return "granted".equals(grantedState(before))
+                && isSameAccess(before, beforeEpoch, after, afterEpoch, permissionDialogOpen);
+    }
+
     static boolean isSameAccess(int before, long beforeEpoch, int after, long afterEpoch,
                                 boolean permissionDialogOpen) {
         return isSameAccess(before, beforeEpoch, after, afterEpoch, permissionDialogOpen, true);
