@@ -1,0 +1,36 @@
+package app.lovable.privacygallery;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class MediaAccessPolicyTest {
+    @Test public void distinguishesLegacyFullAndModernPartialGrantCombinations() {
+        assertEquals("granted", MediaAccessPolicy.grantedState(MediaAccessPolicy.LEGACY));
+        assertEquals("granted", MediaAccessPolicy.grantedState(
+                MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS));
+        assertEquals("granted", MediaAccessPolicy.grantedState(
+                MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS | MediaAccessPolicy.SELECTED));
+        for (int bits : new int[]{MediaAccessPolicy.IMAGES, MediaAccessPolicy.VIDEOS,
+                MediaAccessPolicy.SELECTED, MediaAccessPolicy.IMAGES | MediaAccessPolicy.SELECTED})
+            assertEquals("partial", MediaAccessPolicy.grantedState(bits));
+        assertNull(MediaAccessPolicy.grantedState(0));
+        assertEquals("granted", MediaAccessPolicy.grantedState(MediaAccessPolicy.ALL_FILES));
+    }
+
+    @Test public void identicalPartialLabelsDoNotAuthorizeOldScanOrThumbnail() {
+        assertFalse(MediaAccessPolicy.isSameAccess(MediaAccessPolicy.IMAGES, 4,
+                MediaAccessPolicy.VIDEOS, 4, false));
+        assertFalse(MediaAccessPolicy.isSameAccess(
+                MediaAccessPolicy.IMAGES | MediaAccessPolicy.SELECTED, 4,
+                MediaAccessPolicy.SELECTED, 4, false));
+        assertFalse(MediaAccessPolicy.isSameAccess(MediaAccessPolicy.SELECTED, 4,
+                MediaAccessPolicy.SELECTED, 5, false));
+        assertFalse(MediaAccessPolicy.isSameAccess(MediaAccessPolicy.SELECTED, 4,
+                MediaAccessPolicy.SELECTED, 4, true));
+        assertTrue(MediaAccessPolicy.isSameAccess(MediaAccessPolicy.SELECTED, 4,
+                MediaAccessPolicy.SELECTED, 4, false));
+    }
+}

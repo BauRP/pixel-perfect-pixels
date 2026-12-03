@@ -143,6 +143,9 @@ public class NativeAdsPlugin extends Plugin {
      * own worker thread is NOT the same as readiness.
      */
     private void initSdk() {
+        // All entry points (startup, delayed UMP callback, debug timeout
+        // and explicit load) obey the same current privacy-form gate.
+        if (!canRequestAds()) return;
         final long initialization = sdkGate.beginInitialization();
         if (initialization == 0L) return;
         try {
@@ -239,7 +242,8 @@ public class NativeAdsPlugin extends Plugin {
                 // Fallback is ONLY for unresolved UMP in debug. A completed
                 // refusal must never be overturned by a delayed timer.
                 if (!canUsePendingDebugFallback(BuildConfig.USE_TEST_ADS,
-                        BuildConfig.DEBUG_CONSENT_FALLBACK_MS, consentResolved, canRequestAds())) return;
+                        BuildConfig.DEBUG_CONSENT_FALLBACK_MS, consentResolved, canRequestAds(),
+                        privacyFormOwner.get() != null)) return;
                 Log.w(TAG, "consent unresolved after " + BuildConfig.DEBUG_CONSENT_FALLBACK_MS
                         + " ms — DEBUG fallback: allowing test ad requests");
                 debugConsentFallback = true;
@@ -252,7 +256,12 @@ public class NativeAdsPlugin extends Plugin {
 
     static boolean canUsePendingDebugFallback(boolean testAds, long timeoutMs,
             boolean resolved, boolean allowed) {
-        return testAds && timeoutMs > 0L && !resolved && !allowed;
+        return canUsePendingDebugFallback(testAds, timeoutMs, resolved, allowed, false);
+    }
+
+    static boolean canUsePendingDebugFallback(boolean testAds, long timeoutMs,
+            boolean resolved, boolean allowed, boolean privacyFormOpen) {
+        return !privacyFormOpen && testAds && timeoutMs > 0L && !resolved && !allowed;
     }
 
     private boolean privacyOptionsRequired() {

@@ -75,4 +75,21 @@ public class MediaStoreCursorPolicyTest {
             }
         }
     }
+    @Test public void destructiveTypeLookupRequiresExactUniqueRow() {
+        assertEquals(0, MediaStoreCursorPolicy.uniqueMediaType(null, 17));
+        try (MatrixCursor cursor = new MatrixCursor(new String[] {"_id", "media_type"})) {
+            assertEquals(0, MediaStoreCursorPolicy.uniqueMediaType(cursor, 17));
+            cursor.addRow(new Object[]{17L, 1});
+            assertEquals(1, MediaStoreCursorPolicy.uniqueMediaType(cursor, 17));
+            assertEquals(0, MediaStoreCursorPolicy.uniqueMediaType(cursor, 18));
+            cursor.addRow(new Object[]{17L, 1});
+            assertEquals(0, MediaStoreCursorPolicy.uniqueMediaType(cursor, 17));
+        }
+        for (Object[] row : new Object[][]{{null, 1}, {17L, null}, {18L, 1}}) {
+            try (MatrixCursor cursor = new MatrixCursor(new String[]{"_id", "media_type"})) {
+                cursor.addRow(row);
+                assertEquals(0, MediaStoreCursorPolicy.uniqueMediaType(cursor, 17));
+            }
+        }
+    }
 }

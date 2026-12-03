@@ -43,6 +43,16 @@ public class NativeAdBuildPolicyTest {
     }
 
     @Test
+    public void privacyFormCannotAcquireDelayedDebugFallback() {
+        assertFalse(NativeAdsPlugin.canUsePendingDebugFallback(
+                true, 10_000L, false, false, true));
+        assertTrue(NativeAdsPlugin.canUsePendingDebugFallback(
+                true, 10_000L, false, false, false));
+        assertFalse(NativeAdsPlugin.canUsePendingDebugFallback(
+                false, 10_000L, false, false, false));
+    }
+
+    @Test
     public void realUmpDenialOverridesExpiredDebugPermission() {
         assertTrue("Pending debug request may show test ad",
                 NativeAdsPlugin.effectiveAdPermission(true, true, false));

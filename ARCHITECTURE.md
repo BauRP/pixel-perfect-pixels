@@ -97,6 +97,10 @@ NativeAdSdkGate now owns initialization tokens separately from AdLoader request 
 
 The layout evidence publisher previously held its single-flight guard forever when a native callback disappeared. The API29 matrix reports missing safe layout and blank frames; this proves neither that the callback was lost in every scenario nor that this is the sole cause. Retire the logical flight after 5s, keep at most two physical unanswered messages per frame, and accept only the current flight's actual acknowledgement of exact evidence. The existing bounded geometry watchdog may send a fresh measurement when a slot is available; no automatic replay of an old payload, new reload, GPU switch, or fabricated readiness. Dispose the publisher with the measured frame. Existing native geometry validation and mandatory screenshot/runtime gates stay unchanged. Three targeted regression tests; comparison against the same API29/30/33 scenarios required before closing P0.
 
+### Exact media grant snapshot, destructive row identity and UMP initialization (2026-12-03)
+
+MediaAccessPolicy preserves the coarse permission labels but captures independent Android grant bits and the current in-app permission dialog epoch. A scan or thumbnail started before a different grant or reselection is discarded even when both states are named partial; a pending dialog cannot publish a stale result. External selected-set changes with identical grant bits and no observed in-app dialog are not certified by this mechanism. The existing provider permissions and JS cache invalidation remain mandatory. Destructive typed MediaStore resolution requires a unique exact row ID and its non-null actual media type, not just a type returned by an unexpected row. UMP SDK initialization now checks effective current consent at the common entry; delayed debug fallback cannot acquire permission during a privacy form. No permissions, crypto/schema, ad units, SDK versions or layouts changed. Four native tests; mandatory CI pending.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

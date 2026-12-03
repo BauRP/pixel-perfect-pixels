@@ -25,6 +25,16 @@ final class MediaStoreCursorPolicy {
         return id > 0L && !cursor.moveToNext() ? id : 0L;
     }
 
+    /** The provider must return the exact requested row before a
+     * destructive operation can use its reported media type. */
+    static int uniqueMediaType(Cursor cursor, long expectedId) {
+        if (expectedId <= 0 || cursor == null || !cursor.moveToFirst()
+                || cursor.isNull(0) || cursor.isNull(1) || cursor.getLong(0) != expectedId)
+            return 0;
+        int type = cursor.getInt(1);
+        return !cursor.moveToNext() ? type : 0;
+    }
+
     /** A successful update count alone is not proof that a pending row
      * actually became public. Require the exact row and explicit pending=0.
      */

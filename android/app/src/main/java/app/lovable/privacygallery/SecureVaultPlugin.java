@@ -66,7 +66,8 @@ public class SecureVaultPlugin extends Plugin {
 
     // ── Runtime media permission (READ_MEDIA_* / READ_EXTERNAL_STORAGE) ─────
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
-    private PluginCall pendingMediaCall = null;
+    private volatile PluginCall pendingMediaCall = null;
+    private final java.util.concurrent.atomic.AtomicLong mediaAccessEpoch = new java.util.concurrent.atomic.AtomicLong();
 
     public static final int DELETE_REQUEST_CODE = 7311;
     private static final String VAULT_DIR = "nova_vault";
@@ -106,27 +107,32 @@ public class SecureVaultPlugin extends Plugin {
         return new String[] { Manifest.permission.READ_EXTERNAL_STORAGE };
     }
 
+    private int mediaGrantMask() {
+        int mask = 0;
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_IMAGES)
+                    == PackageManager.PERMISSION_GRANTED) mask |= MediaAccessPolicy.IMAGES;
+            if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_VIDEO)
+                    == PackageManager.PERMISSION_GRANTED) mask |= MediaAccessPolicy.VIDEOS;
+        } else if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED) mask |= MediaAccessPolicy.LEGACY;
+        if (Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(getContext(),
+                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED)
+            mask |= MediaAccessPolicy.SELECTED;
+        if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
+            mask |= MediaAccessPolicy.ALL_FILES;
+        return mask;
+    }
+
     /** "granted" | "partial" (Android 14 selected photos) | "denied" | "prompt". */
     private String mediaPermissionState() {
+        return mediaPermissionState(mediaGrantMask());
+    }
+
+    private String mediaPermissionState(int grants) {
         Activity a = getActivity();
-        // READ_MEDIA_VISUAL_USER_SELECTED is a separate partial-access state,
-        // not a requirement when the user has granted all images and videos.
-        boolean images = Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_IMAGES)
-                == PackageManager.PERMISSION_GRANTED;
-        boolean videos = Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_VIDEO)
-                == PackageManager.PERMISSION_GRANTED;
-        if (Build.VERSION.SDK_INT >= 33 && images && videos) return "granted";
-        if (Build.VERSION.SDK_INT >= 33 && (images || videos)) return "partial";
-        if (Build.VERSION.SDK_INT < 33 &&
-            ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_EXTERNAL_STORAGE)
-                == PackageManager.PERMISSION_GRANTED) return "granted";
-        if (Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(getContext(),
-                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED) {
-            return "partial";
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) return "granted";
+        String granted = MediaAccessPolicy.grantedState(grants);
+        if (granted != null) return granted;
         boolean asked = getContext().getSharedPreferences("nova_perm", 0).getBoolean("media_asked", false);
         if (!asked) return "prompt";
         if (a != null) {
@@ -175,6 +181,7 @@ public class SecureVaultPlugin extends Plugin {
             return;
         }
         pendingMediaCall = call;
+        mediaAccessEpoch.incrementAndGet();
         getContext().getSharedPreferences("nova_perm", 0).edit().putBoolean("media_asked", true).apply();
         Log.i("GalleryScan", "requesting media permission");
         try {
@@ -192,6 +199,7 @@ public class SecureVaultPlugin extends Plugin {
         PluginCall c = plugin.pendingMediaCall;
         plugin.pendingMediaCall = null;
         if (c == null) return;
+        plugin.mediaAccessEpoch.incrementAndGet();
         JSObject r = new JSObject();
         String st = plugin.mediaPermissionState();
         Log.i("GalleryScan", "media permission result: " + st);
@@ -205,6 +213,7 @@ public class SecureVaultPlugin extends Plugin {
         // that blocks the next bridge after rotation/manual boot recovery.
         if (instance == this) instance = null;
         PluginCall permission = pendingMediaCall;
+        mediaAccessEpoch.incrementAndGet();
         pendingMediaCall = null;
         if (permission != null) permission.reject("Media permission activity destroyed");
         PluginCall deletion = pendingDeleteCall;
@@ -227,9 +236,12 @@ public class SecureVaultPlugin extends Plugin {
     @PluginMethod
     public void getMediaItems(PluginCall call) {
         new Thread(() -> {
-            String beforePermission = mediaPermissionState();
+            long beforeEpoch = mediaAccessEpoch.get();
+            int beforeGrants = mediaGrantMask();
+            String beforePermission = mediaPermissionState(beforeGrants);
             JSArray items = new JSArray();
-            if (!"granted".equals(beforePermission) && !"partial".equals(beforePermission)) {
+            if (pendingMediaCall != null ||
+                    (!"granted".equals(beforePermission) && !"partial".equals(beforePermission))) {
                 JSObject result = new JSObject();
                 result.put("items", items);
                 result.put("permissionState", beforePermission);
@@ -291,8 +303,11 @@ public class SecureVaultPlugin extends Plugin {
                         skippedRows++;
                     }
                 }
-                String afterPermission = mediaPermissionState();
-                boolean permissionChanged = !beforePermission.equals(afterPermission);
+                int afterGrants = mediaGrantMask();
+                String afterPermission = mediaPermissionState(afterGrants);
+                boolean permissionChanged = !beforePermission.equals(afterPermission) ||
+                        !MediaAccessPolicy.isSameAccess(beforeGrants, beforeEpoch,
+                                afterGrants, mediaAccessEpoch.get(), pendingMediaCall != null);
                 JSObject result = new JSObject();
                 // A query started with a wider grant must never publish that
                 // result after the OS reports a narrower grant.
@@ -367,8 +382,10 @@ public class SecureVaultPlugin extends Plugin {
             Runnable timeout = cancellation::cancel;
             handler.postDelayed(timeout, 8000);
             try {
-                String before = mediaPermissionState();
-                if (!"granted".equals(before) && !"partial".equals(before))
+                long beforeEpoch = mediaAccessEpoch.get();
+                int beforeGrants = mediaGrantMask();
+                String before = mediaPermissionState(beforeGrants);
+                if (pendingMediaCall != null || (!"granted".equals(before) && !"partial".equals(before)))
                     throw new SecurityException("Media access unavailable");
                 ContentResolver resolver = getContext().getContentResolver();
                 if (modern) {
@@ -402,7 +419,9 @@ public class SecureVaultPlugin extends Plugin {
                 java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
                 if (!scaled.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
                         || bytes.size() <= 0 || bytes.size() > 262144
-                        || cancellation.isCanceled() || !before.equals(mediaPermissionState()))
+                        || cancellation.isCanceled() ||
+                        !MediaAccessPolicy.isSameAccess(beforeGrants, beforeEpoch, mediaGrantMask(),
+                                mediaAccessEpoch.get(), pendingMediaCall != null))
                     throw new IOException("Thumbnail unavailable");
                 JSObject result = new JSObject();
                 result.put("supported", true);
@@ -712,11 +731,9 @@ public class SecureVaultPlugin extends Plugin {
         Uri filesUri = PublicMediaDeletionPolicy.filesMediaUri(uri);
         if (filesUri == null) return null;
         try (Cursor cursor = resolver.query(filesUri,
-                new String[] { MediaStore.Files.FileColumns.MEDIA_TYPE },
+                new String[] { MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE },
                 null, null, null)) {
-            if (cursor == null || !cursor.moveToFirst() || cursor.isNull(0)) return null;
-            int mediaType = cursor.getInt(0);
-            if (cursor.moveToNext()) return null;
+            int mediaType = MediaStoreCursorPolicy.uniqueMediaType(cursor, ContentUris.parseId(filesUri));
             return PublicMediaDeletionPolicy.typedMediaUri(uri, mediaType);
         } catch (Exception ignored) {
             return null;
