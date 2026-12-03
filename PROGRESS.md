@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №335 SUCCESS; API37 №268 SUCCESS 72/72, blank=0; SDK36 provenance №293 PASS, matrix in progress. Новый пакет restore album/publication pending CI.
+> APK №336 SUCCESS: 584/584 Vitest, Java/Gradle PASS. API37 №269 compile PASS, runtime in progress. Новый пакет SDK init callback/foreground pending CI. P0 запуска открыт.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -28,7 +28,7 @@
 - 8\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 9\. Удаление и восстановление · **92%** · +1%
+- 9\. Удаление и восстановление · **92%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 10\. Реклама и UMP · **89,5%** · 0
@@ -38,15 +38,22 @@
   
   🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 7/11. Общий детальный индекс: 92,32%; предыдущий: 92,23%; прирост +0,09 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 7/11. Общий детальный индекс: 92,32%; предыдущий: 92,32%; прирост 0 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-03 (режим ускоренного завершения)
 
 > **Читать эту сводку первой после графика.** Она заменяет только устаревшие оперативные указания в исторических разделах §0/§10, не удаляет историю. Правила — AGENTS2.md §8.4; технический контракт CI — ARCHITECTURE.md, раздел «Оптимизация процесса сборки и выпуска». Сверять SHA и новые CI до работы, обновлять эту сводку при каждом запросе, не добавлять сюда длинную историю.
 
-- Этап 1, 80/20. Пакет original album + verified publication: исправлено ошибочное распознавание относительных MediaStore альбомов с именами storage/sdcard/emulated как mount path; exact prefix handling для /storage/self/primary, emulated, OEM volume и sdcard aliases, fallback для неизвестных старых metadata, unsafe directory rejected before bridge write. Native insert receipt must be typed public URI for requested MIME; no write/delete on foreign URI. После успешного publish update проверяется exact unique row ID + IS_PENDING=0; при недоступном/сомнительном результате сохраняется опубликованная копия и зашифрованный оригинал, без автоматического повторного удаления. Четыре Vitest и один native regression. Без изменения схемы, AES/PIN, UI, SDK, permissions и AdMob. Новый пакет pending CI.
-- Подтверждён SHA `a73ae72958a1fa3fe05a38c3735fa7f77492ab77`: [APK №335](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427616) SUCCESS; [API37 №268](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427554) SUCCESS, 7 Python checks, verified exact APK pair producer+consumer, 72/72 native including longUnicodeMediaNamesRestoreAndRetainExtensionOnCollision, blank=0, wrong_foreground=0. [SDK36 №293](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427573) pair producer SUCCESS, verified SHA, API26/34/36/AOSP33 PASS; remaining matrix in progress. Учтён единожды ранее реализованный Unicode restore пакет +1 п.п., индекс 92,32% (+0,09 п.п.) 7/11. Новый пакет не учтён.
-- P0 Android10–13 остаётся: прежние Google29/30/33 + AOSP29/30 FAIL, новая №293 ещё выполняется; не повторять GPU/reload. Provenance подтверждён в обеих SDK producer, API37 end-to-end, SDK36 частично; объединение дублирующих SDK36 сборок только после проверки эквивалентности и обязательной матрицы. Далее подтвердить новый restore пакет и продолжить функциональные deletion/restore, UMP, production SDK37, P0 сравнительный эксперимент и signed candidate. Личные устройства вне программного долга. AGENTS2/AGENTS/main без изменений; ARCHITECTURE/PROGRESS updated, один push.
+- Этап 1, 80/20. Основной пакет рекламы: отдельная generation ownership для каждой MobileAds initialization attempt в NativeAdSdkGate. После timeout/Activity destroy старый success/failure callback не может объявить новый SDK ready, сбросить новую инициализацию или удалить её pending load. Ошибка создания worker освобождает admission; успешный текущий init выполняет только текущий pending request. Native load admission и отложенный SDK start дополнительно требуют текущую Activity и foreground; поздний fill от уничтоженной/сменившейся Activity уничтожается. Уже начатая загрузка при уходе в фон может завершиться в кэш, но не показывается автоматически. Два native regression tests, ad IDs, UMP permission, backoff, формат Native Advanced и SDK не менялись. Новый CI pending.
+- [APK №336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052568) SUCCESS, 81/81 suites, 584/584 Vitest, compiled debug/release JVM and Gradle PASS, signed RC skipped. [API37 №269](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47070052518) compile PASS, runtime still running; предыдущий restore album/publication пакет ждёт native regression. Последний подтверждённый isolated API37 №268 72/72, blank=0. Готовность 92,32%, 7/11, прирост 0; проценты не начислять повторно или до результата.
+- P0: №293 exact SDK36 pair PASS; Google29/30/33 + AOSP29/30 FAIL, API26/34/36 + AOSP33 PASS; API24 in progress. Причина blank Android10–13 не установлена, прежние GPU/reload обходы не повторять. Full matrix не PASS, SDK36 duplication не отключать. №294 queued. Следующий шаг: подтвердить restore и новый ad lifecycle пакет; затем remaining UMP/deletion, адресный P0 route/layout/bridge experiment, production SDK37 and signed release gates. Личные устройства вне программного долга. AGENTS2/AGENTS/main без изменений, PROGRESS/ARCHITECTURE updated.
+
+> **2026-12-03 — предыдущий кодовый пакет (архив):**
+>
+> - Этап 1, 80/20. Пакет original album + verified publication: исправлено ошибочное распознавание относительных MediaStore альбомов с именами storage/sdcard/emulated как mount path; exact prefix handling для /storage/self/primary, emulated, OEM volume и sdcard aliases, fallback для неизвестных старых metadata, unsafe directory rejected before bridge write. Native insert receipt must be typed public URI for requested MIME; no write/delete on foreign URI. После успешного publish update проверяется exact unique row ID + IS_PENDING=0; при недоступном/сомнительном результате сохраняется опубликованная копия и зашифрованный оригинал, без автоматического повторного удаления. Четыре Vitest и один native regression. Без изменения схемы, AES/PIN, UI, SDK, permissions и AdMob. Новый пакет pending CI.
+> - Подтверждён SHA `a73ae72958a1fa3fe05a38c3735fa7f77492ab77`: [APK №335](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427616) SUCCESS; [API37 №268](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427554) SUCCESS, 7 Python checks, verified exact APK pair producer+consumer, 72/72 native including longUnicodeMediaNamesRestoreAndRetainExtensionOnCollision, blank=0, wrong_foreground=0. [SDK36 №293](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47066427573) pair producer SUCCESS, verified SHA, API26/34/36/AOSP33 PASS; remaining matrix in progress. Учтён единожды ранее реализованный Unicode restore пакет +1 п.п., индекс 92,32% (+0,09 п.п.) 7/11. Новый пакет не учтён.
+> - P0 Android10–13 остаётся: прежние Google29/30/33 + AOSP29/30 FAIL, новая №293 ещё выполняется; не повторять GPU/reload. Provenance подтверждён в обеих SDK producer, API37 end-to-end, SDK36 частично; объединение дублирующих SDK36 сборок только после проверки эквивалентности и обязательной матрицы. Далее подтвердить новый restore пакет и продолжить функциональные deletion/restore, UMP, production SDK37, P0 сравнительный эксперимент и signed candidate. Личные устройства вне программного долга. AGENTS2/AGENTS/main без изменений; ARCHITECTURE/PROGRESS updated, один push.
+> 
 
 > **2026-12-03 — предыдущий кодовый пакет (архив):**
 >

@@ -58,6 +58,10 @@ API37 №267 passed min/target validation and APK compile, but the successful ap
 
 Existing Safe origPath can contain a relative MediaStore path or a legacy absolute path. Only a recognized leading mount prefix is stripped; nested album names including storage, sdcard and emulated remain intact. Unavailable historical paths use the media-kind fallback, and unsafe relative/known mount destinations fail before native write. The native writer accepts only a typed public insert URI matching the requested kind. A positive IS_PENDING update is followed by verification of the exact unique row ID with non-null IS_PENDING=0. A failed confirmation after acknowledged publication retains the public copy and the Safe original (no automatic deletion or replay). Existing length/digest readback before publication and all encryption/permission gates remain intact. No metadata schema migration. New regression tests pending CI.
 
+### Mobile Ads initialization generation and foreground admission (2026-12-03)
+
+NativeAdSdkGate now owns initialization tokens separately from AdLoader request epochs. A timeout or Activity destruction retires the attempt before retry; stale success/failure callbacks cannot mutate a newer gate or consume its pending request. Worker startup failure releases the current initialization. Native load admission checks current foreground Activity before acknowledging a request; deferred startRequest revalidates original Activity ownership and foreground before actual SDK load. A late fill from a replaced Activity is destroyed; existing in-flight cache semantics on background remain unchanged. UMP authority, release/test units, backoff and placement remain intact. Two native policy regression tests; integration pending CI.
+
 ## 1. CORE TECH STACK & ENVIRONMENT
 
 ### 1.1 Runtime / framework dependencies (exact ranges from `package.json`)

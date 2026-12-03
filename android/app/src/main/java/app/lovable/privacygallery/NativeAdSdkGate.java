@@ -9,6 +9,35 @@ package app.lovable.privacygallery;
 final class NativeAdSdkGate {
     private volatile boolean ready;
     private Runnable pending;
+    // Each initialization attempt owns its callbacks independently of the
+    // ad request generation. Main-thread only.
+    private long initializationGeneration;
+    private long activeInitialization;
+
+    long beginInitialization() {
+        if (ready || activeInitialization != 0L) return 0L;
+        activeInitialization = ++initializationGeneration;
+        return activeInitialization;
+    }
+
+    boolean isCurrentInitialization(long token) {
+        return token != 0L && activeInitialization == token;
+    }
+
+    boolean completeInitialization(long token) {
+        if (!isCurrentInitialization(token)) return false;
+        complete();
+        return true;
+    }
+
+    boolean failInitialization(long token) {
+        if (!isCurrentInitialization(token)) return false;
+        return fail();
+    }
+
+    void retireInitialization() {
+        activeInitialization = 0L;
+    }
 
     boolean isReady() {
         return ready;
@@ -23,6 +52,7 @@ final class NativeAdSdkGate {
     }
 
     void complete() {
+        retireInitialization();
         ready = true;
         Runnable request = pending;
         pending = null;
@@ -38,6 +68,7 @@ final class NativeAdSdkGate {
 
     /** Drop a pending request after initialization fails. */
     boolean fail() {
+        retireInitialization();
         boolean hadPending = pending != null;
         pending = null;
         return hadPending;

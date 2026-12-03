@@ -62,4 +62,38 @@ public class NativeAdSdkGateTest {
         gate.complete();
         assertEquals(0, loaded.get());
     }
+    @Test public void retiredInitializationCannotFailOrCompleteNewRequest() {
+        NativeAdSdkGate gate = new NativeAdSdkGate();
+        AtomicInteger loaded = new AtomicInteger();
+        long old = gate.beginInitialization();
+        assertTrue(old > 0L);
+        assertEquals(0L, gate.beginInitialization());
+        Runnable oldRequest = loaded::incrementAndGet;
+        gate.await(oldRequest);
+        assertTrue(gate.expire(oldRequest));
+        gate.retireInitialization();
+        long current = gate.beginInitialization();
+        assertNotEquals(old, current);
+        gate.await(loaded::incrementAndGet);
+        assertFalse(gate.failInitialization(old));
+        assertFalse(gate.completeInitialization(old));
+        assertFalse(gate.isReady());
+        assertEquals(0L, gate.beginInitialization());
+        assertTrue(gate.completeInitialization(current));
+        assertEquals(1, loaded.get());
+        assertFalse(gate.completeInitialization(current));
+    }
+
+    @Test public void initializationFailureWithoutRequestReleasesAdmission() {
+        NativeAdSdkGate gate = new NativeAdSdkGate();
+        long first = gate.beginInitialization();
+        assertFalse(gate.failInitialization(first));
+        long next = gate.beginInitialization();
+        assertNotEquals(first, next);
+        assertTrue(next > 0L);
+        gate.retireInitialization();
+        gate.clear();
+        assertFalse(gate.completeInitialization(next));
+        assertFalse(gate.isReady());
+    }
 }

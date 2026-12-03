@@ -85,7 +85,6 @@ public class NativeAdsPlugin extends Plugin {
     private long activeLoaderStartedAt;
     private static final long LOADER_RECOVERY_AGE_MS = 45_000L;
     private final NativeAdRequestEpoch requestEpoch = new NativeAdRequestEpoch();
-    private final AtomicBoolean sdkInitStarted = new AtomicBoolean(false);
     // Google Mobile Ads initialization is asynchronous. The first AdLoader
     // must wait for its completion callback, as in the working Wave Notes app.
     private final NativeAdSdkGate sdkGate = new NativeAdSdkGate();
@@ -144,23 +143,31 @@ public class NativeAdsPlugin extends Plugin {
      * own worker thread is NOT the same as readiness.
      */
     private void initSdk() {
-        if (sdkGate.isReady() || !sdkInitStarted.compareAndSet(false, true)) return;
-        final Context appCtx = getContext().getApplicationContext();
-        new Thread(() -> {
-            try {
-                MobileAds.initialize(appCtx, status -> mainHandler.post(() -> {
-                    Log.i(TAG, "Mobile Ads SDK ready");
-                    sdkGate.complete();
-                }));
-            } catch (Throwable t) {
-                Log.w(TAG, "Mobile Ads SDK init failed", t);
-                mainHandler.post(() -> {
-                    if (sdkGate.isReady()) return;
-                    sdkInitStarted.set(false);
-                    if (sdkGate.fail()) reportAdFailure(-1001, "SDK_INIT_FAILED");
-                });
-            }
-        }, "mobile-ads-init").start();
+        final long initialization = sdkGate.beginInitialization();
+        if (initialization == 0L) return;
+        try {
+            final Context appCtx = getContext().getApplicationContext();
+            new Thread(() -> {
+                try {
+                    MobileAds.initialize(appCtx, status -> mainHandler.post(() -> {
+                        if (sdkGate.completeInitialization(initialization))
+                            Log.i(TAG, "Mobile Ads SDK ready");
+                    }));
+                } catch (Throwable t) {
+                    Log.w(TAG, "Mobile Ads SDK init failed");
+                    mainHandler.post(() -> failSdkInitialization(initialization));
+                }
+            }, "mobile-ads-init").start();
+        } catch (RuntimeException unavailable) {
+            failSdkInitialization(initialization);
+        }
+    }
+
+    private void failSdkInitialization(long initialization) {
+        // A retired worker's failure cannot reset the current attempt or
+        // clear its newer pending ad request.
+        if (sdkGate.failInitialization(initialization))
+            reportAdFailure(-1001, "SDK_INIT_FAILED");
     }
 
     /** Reports a recoverable SDK failure so JS can retry with normal backoff. */
@@ -499,6 +506,14 @@ public class NativeAdsPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        final Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || !activityForeground) {
+            ret.put("started", false);
+            ret.put("reason", "NO_ACTIVITY");
+            call.resolve(ret);
+            return;
+        }
         discardExpiredAd();
         if (nativeAd != null) {
             ret.put("started", false);
@@ -510,13 +525,6 @@ public class NativeAdsPlugin extends Plugin {
         if (loading) {
             ret.put("started", false);
             ret.put("reason", "LOAD_IN_PROGRESS");
-            call.resolve(ret);
-            return;
-        }
-        final Activity activity = getActivity();
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
-            ret.put("started", false);
-            ret.put("reason", "NO_ACTIVITY");
             call.resolve(ret);
             return;
         }
@@ -532,7 +540,8 @@ public class NativeAdsPlugin extends Plugin {
             final Runnable startRequest = () -> {
                 if (!loading || !requestEpoch.isCurrent(token)) return;
                 Activity current = getActivity();
-                if (current == null || current.isDestroyed() || current.isFinishing()) {
+                if (current != activity || current.isDestroyed() || current.isFinishing()
+                        || !activityForeground) {
                     reportAdFailure(-1002, "ACTIVITY_UNAVAILABLE");
                     return;
                 }
@@ -553,7 +562,7 @@ public class NativeAdsPlugin extends Plugin {
                                 activeLoaderStartedAt = 0;
                                 requestEpoch.invalidate();
                                 Activity a = getActivity();
-                                if (a == null || a.isDestroyed() || a.isFinishing()) {
+                                if (a != activity || a.isDestroyed() || a.isFinishing()) {
                                     ad.destroy();
                                     reportAdFailure(-1002, "ACTIVITY_UNAVAILABLE");
                                     return;
@@ -617,7 +626,7 @@ public class NativeAdsPlugin extends Plugin {
                 initSdk();
                 mainHandler.postDelayed(() -> {
                     if (requestEpoch.isCurrent(token) && sdkGate.expire(startRequest)) {
-                        sdkInitStarted.set(false);
+                        sdkGate.retireInitialization();
                         Log.w(TAG, "Mobile Ads SDK initialization deadline exceeded");
                         reportAdFailure(-1003, "SDK_INIT_TIMEOUT");
                     }
@@ -782,6 +791,7 @@ public class NativeAdsPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         privacyFormOwner.set(null);
+        sdkGate.retireInitialization();
         sdkGate.clear();
         loading = false;
         mainHandler.removeCallbacksAndMessages(null);
