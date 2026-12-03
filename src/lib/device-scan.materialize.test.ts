@@ -226,3 +226,38 @@ it("does not cache bytes that differ from the scanned metadata revision",async()
   expect(await materializeFile(media)).toBe(full);
   expect(native.readFile).toHaveBeenCalledTimes(2);
 });
+
+
+it("limits complete native reads across different items and preserves queued cancellation",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const pending:Array<(result:{data:string})=>void>=[];
+  native.readFile.mockImplementation(()=>new Promise(resolve=>pending.push(resolve)));
+  const first=materializeFile({...item(4),id:"first"});
+  const second=materializeFile({...item(4),id:"second"});
+  let current=true;
+  const third=materializeFile({...item(4),id:"third"},{fresh:true,assertCurrent:()=>{
+    if(!current)throw Error("Vault locked");
+  }});
+  const cancelled=expect(third).rejects.toThrow("Vault locked");
+  const fourth=materializeFile({...item(4),id:"fourth"});
+  expect(native.readFile).toHaveBeenCalledTimes(2);
+  current=false;
+  pending[0]({data:"AQIDBA=="});
+  await first;
+  await cancelled;
+  await vi.waitFor(()=>expect(native.readFile).toHaveBeenCalledTimes(3));
+  pending[1]({data:"AQIDBA=="});
+  pending[2]({data:"AQIDBA=="});
+  expect((await second).size).toBe(4);
+  expect((await fourth).size).toBe(4);
+});
+
+it("refuses mismatched fresh source size before decoding it",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  const decode=vi.spyOn(globalThis,"atob");
+  try{
+    native.readFile.mockResolvedValueOnce({data:"AQIDBAUGBwg="});
+    await expect(materializeFile(item(4),{fresh:true})).rejects.toThrow("Media changed or incomplete read");
+    expect(decode).not.toHaveBeenCalled();
+  }finally{decode.mockRestore();}
+});

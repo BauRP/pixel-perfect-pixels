@@ -54,16 +54,18 @@ export function createBoundedSnapshotReader<T>(
   read: () => Promise<T>, deadlineMs: number, physicalLimit = 2,
 ): () => Promise<T> {
   let outstanding = 0;
-  return async () => {
-    if (outstanding >= physicalLimit) throw new Error("native snapshot busy");
+  return () => {
+    if (outstanding >= physicalLimit) return Promise.reject(new Error("native snapshot busy"));
     outstanding++;
+    let operation: Promise<T>;
+    // Start immediately, preserving existing bridge admission ordering.
+    try { operation = Promise.resolve(read()); }
+    catch (error) { outstanding--; throw error; }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const operation = Promise.resolve().then(read).finally(() => { outstanding--; });
-      const deadline = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("native snapshot timeout")), deadlineMs);
-      });
-      return await Promise.race([operation, deadline]);
-    } finally { if (timer !== undefined) clearTimeout(timer); }
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("native snapshot timeout")), deadlineMs);
+    });
+    return Promise.race([operation.finally(() => { outstanding--; }), deadline])
+      .finally(() => { if (timer !== undefined) clearTimeout(timer); });
   };
 }

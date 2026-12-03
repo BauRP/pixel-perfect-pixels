@@ -1126,3 +1126,44 @@ it("recovers pending UMP consent when the gallery page returns and detaches on u
   expect(mock.getConsentStatus).toHaveBeenCalledTimes(reads);
   expect(mock.getNetworkState).toHaveBeenCalledTimes(netReads);
 });
+
+
+it("recovers a timed-out UMP status read on a later visible event without accepting its late grant",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  vi.useFakeTimers();
+  let late!:(v:{required:boolean;resolved:boolean;canRequestAds:boolean})=>void;
+  mock.getConsentStatus.mockImplementationOnce(()=>new Promise(resolve=>{late=resolve;}));
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.getConsentStatus).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    mock.getConsentStatus.mockResolvedValue({required:true,resolved:true,canRequestAds:false});
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.getConsentStatus).toHaveBeenCalledTimes(2);
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    late({required:false,resolved:true,canRequestAds:true});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+  }finally{stop();vi.useRealTimers();}
+});
+
+it("recovers a timed-out privacy settings status only after a later lifecycle event",async()=>{
+  const {usePrivacyOptionsRequired}=await import("./native-ads");
+  vi.useFakeTimers();
+  let late!:(v:{required:boolean})=>void;
+  mock.privacyStatus.mockImplementationOnce(()=>new Promise(resolve=>{late=resolve;}));
+  const hook=renderHook(()=>usePrivacyOptionsRequired());
+  try{
+    await act(async()=>{await vi.advanceTimersByTimeAsync(5001);});
+    expect(mock.privacyStatus).toHaveBeenCalledTimes(1);
+    mock.privacyStatus.mockResolvedValue({required:true});
+    await act(async()=>{window.dispatchEvent(new Event("focus"));await vi.advanceTimersByTimeAsync(0);});
+    expect(hook.result.current).toBe(true);
+    await act(async()=>{late({required:false});await vi.advanceTimersByTimeAsync(0);});
+    expect(hook.result.current).toBe(true);
+  }finally{hook.unmount();vi.useRealTimers();}
+});

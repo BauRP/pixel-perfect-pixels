@@ -9,6 +9,7 @@ export async function decodeBase64InBatches(
   data: string,
   batchChars = 256 * 1024,
   assertCurrent: () => void = () => {},
+  expectedBytes?: number,
 ): Promise<Uint8Array> {
   assertCurrent();
   // Browser atob() ignores HTML ASCII whitespace. Preserve that behavior
@@ -27,7 +28,13 @@ export async function decodeBase64InBatches(
       (firstPadding !== -1 && (source.length % 4 !== 0 ||
        firstPadding !== source.length - padding)))
     throw new Error("Invalid base64 padding");
-  const output = new Uint8Array(Math.max(0, Math.floor(source.length * 3 / 4) - padding));
+  const length = Math.max(0, Math.floor(source.length * 3 / 4) - padding);
+  // For destructive Safe moves, refuse a known mismatched source before
+  // allocating or decoding its full byte buffer. Keep ordinary preview
+  // reads and the original base64 compatibility behavior unchanged.
+  if (expectedBytes !== undefined && length !== expectedBytes)
+    throw new Error("Media changed or incomplete read");
+  const output = new Uint8Array(length);
   let offset = 0;
   try {
     for (let start = 0; start < source.length; start += chars) {

@@ -99,3 +99,13 @@ it("clears the partially decoded owned buffer when a later chunk is corrupt",asy
     expect(fill).toHaveBeenCalledWith(0,0,3);
   }finally{fill.mockRestore();}
 });
+
+
+it("preflights a known expected size before decoding and preserves valid padded/unpadded input",async()=>{
+  const decode=vi.spyOn(globalThis,"atob");
+  try{
+    await expect(decodeBase64InBatches("AQIDBA==",4,()=>{},3)).rejects.toThrow("Media changed or incomplete read");
+    expect(decode).not.toHaveBeenCalled();
+    expect(Array.from(await decodeBase64InBatches("AQ ID\nBA",4,()=>{},4))).toEqual([1,2,3,4]);
+  }finally{decode.mockRestore();}
+});

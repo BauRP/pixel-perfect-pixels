@@ -24,6 +24,7 @@ import { waitForNativePlugin } from "./native-ad-bridge-ready";
 import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
 import { createAsyncSnapshotGate, createRevisionReadSlot } from "./async-snapshot-gate";
 import { notifyStoreListeners } from "./store-notify";
+import { createBoundedSnapshotReader } from "./single-flight-refresh";
 
 export { cssColorToHex } from "./css-color";
 import { cssColorToHex } from "./css-color";
@@ -90,6 +91,11 @@ interface NativeAdsPlugin {
 }
 
 const NativeAds = registerPlugin<NativeAdsPlugin>("NativeAds");
+// Read-only status callbacks can disappear during Android recreation.
+// Bound outstanding physical reads and allow later visible lifecycle
+// recovery. Never apply a response after its logical deadline.
+const readNetworkSnapshot = createBoundedSnapshotReader(() => NativeAds.getNetworkState(), 5000);
+const readConsentSnapshot = createBoundedSnapshotReader(() => NativeAds.getConsentStatus(), 5000);
 
 export const isNativeAdSupported = () => Capacitor.isNativePlatform();
 
@@ -601,7 +607,7 @@ async function refreshVisibleNetwork(): Promise<void> {
   const token = networkFreshness.capture();
   pendingNetworkToken = token;
   try {
-    const snapshot = await NativeAds.getNetworkState();
+    const snapshot = await readNetworkSnapshot();
     if (networkFreshness.isCurrent(token) && inForeground() && screenActive > 0)
       onNetwork(snapshot?.status);
   } catch {
@@ -629,7 +635,7 @@ async function refreshPendingConsent(initial = false): Promise<void> {
   // consent generation; an obsolete callback cannot clear the current one.
   pendingConsentRead = token;
   try {
-    const snapshot = await NativeAds.getConsentStatus();
+    const snapshot = await readConsentSnapshot();
     if (consentFreshness.isCurrent(token)) onConsent(snapshot);
   } catch {
     // Never infer a grant from a failed initial read. If a newer event
@@ -798,6 +804,7 @@ interface ConsentPlugin {
   showPrivacyOptionsForm(): Promise<{ required: boolean; resolved?: boolean; canRequestAds?: boolean; debugFallback?: boolean }>;
 }
 const Consent = NativeAds as unknown as ConsentPlugin;
+const readPrivacySnapshot = createBoundedSnapshotReader(() => Consent.getPrivacyOptionsStatus(), 5000);
 
 let privacyRequired = false;
 let privacyRead: { token: number } | null = null;
@@ -822,7 +829,7 @@ function watchPrivacy(event?: Event) {
   // A legacy bridge can throw synchronously before returning a Promise.
   // The same cleanup must release its read guard for the next lifecycle.
   try {
-    void Consent.getPrivacyOptionsStatus().then((r) => {
+    void readPrivacySnapshot().then((r) => {
       if (privacyFreshness.isCurrent(token) && typeof r?.required === "boolean")
         setPrivacyRequired(r.required);
     }).catch(() => { /* retry on focus or next settings visit */ })
@@ -887,7 +894,7 @@ export async function showPrivacyOptions(): Promise<boolean> {
         onConsent({required:privacyRequired,resolved:false,canRequestAds:false});
         const token = consentFreshness.capture();
         try {
-          const consent = await NativeAds.getConsentStatus();
+          const consent = await readConsentSnapshot();
           if (consentFreshness.isCurrent(token)) onConsent(consent);
         } catch { /* remain consent-pending until an authoritative update */ }
       }

@@ -117,6 +117,22 @@ export function inferNativeMediaKind(mime: string | null | undefined, name: stri
 // in the WebView. The promise is discarded after completion or failure;
 // large decoded Files are never kept alive by this map.
 const materializing = new WeakMap<ScannedItem, Promise<File>>();
+// Limit complete native read/decode operations, not merely cached results.
+// The bridge returns full base64 payloads, so parallel large reads otherwise
+// multiply peak memory even if no File is retained in the cache.
+let activeMaterializations = 0;
+const materializationQueue: Array<() => void> = [];
+async function withNativeMaterialization<T>(work: () => Promise<T>): Promise<T> {
+  if (activeMaterializations >= 2) {
+    await new Promise<void>(resolve => materializationQueue.push(resolve));
+  } else activeMaterializations++;
+  try { return await work(); }
+  finally {
+    const next = materializationQueue.shift();
+    if (next) next();
+    else activeMaterializations--;
+  }
+}
 const cachedNativeFiles = new Map<ScannedItem, number>();
 const invalidatedNativeFiles = new WeakSet<ScannedItem>();
 const MAX_NATIVE_CACHE_BYTES = 32 * 1024 * 1024;
@@ -174,8 +190,10 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   if (!item.nativeUri) {
     throw new Error("Cannot read this file — no native URI available");
   }
-  const task = (async (): Promise<File> => {
-  const res = await Filesystem.readFile({ path: item.nativeUri });
+  const task = withNativeMaterialization(async (): Promise<File> => {
+  // Queued work may have lost permission or its Safe session before admission.
+  assertCurrent();
+  const res = await Filesystem.readFile({ path: item.nativeUri! });
   // Reject obsolete permission or Safe session before allocating a copy.
   assertCurrent();
   // A single atob() of a large video creates a second, full-size binary
@@ -187,8 +205,12 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   const payload: unknown = res.data;
   if (typeof payload !== "string" && !(payload instanceof Blob))
     throw new Error("Invalid Android media data");
+  const expectedSize = fresh && item.size > 0 ? item.size : undefined;
+  if (fresh && payload instanceof Blob &&
+      (payload.size === 0 || (expectedSize !== undefined && payload.size !== expectedSize)))
+    throw new Error("Media changed or incomplete read");
   const bytes = typeof payload === "string"
-    ? await decodeBase64InBatches(payload, 256 * 1024, assertCurrent) : payload;
+    ? await decodeBase64InBatches(payload, 256 * 1024, assertCurrent, expectedSize) : payload;
   const file = (() => {
     try {
       assertCurrent();
@@ -217,7 +239,7 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
     retainNativeFile(item, file);
   }
   return file;
-  })();
+  });
   // A Safe move must read the original row without reusing a cached preview.
   // A cloned row would evade permission invalidation and LRU cleanup.
   if (fresh) return task;
