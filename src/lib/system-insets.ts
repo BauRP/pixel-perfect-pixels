@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { createBoundedSnapshotReader, createSingleFlightRefresh } from "./single-flight-refresh";
+import { createRecoverableNativeListener } from "./recoverable-native-listener";
 import { normalizeSystemInsets, fitInsetsToViewport, isMeasuredViewport, isTrustedNativeInsetsSnapshot, type RawSystemInsets } from "./insets-math";
 
 type Insets = RawSystemInsets & { measured?: boolean };
@@ -127,34 +128,21 @@ export function initSystemInsets(): void {
   // Read immediately rather than waiting for native listener registration;
   // then take another snapshot once subscribed to close any startup race.
   refresh();
-  let listenerState: "idle" | "pending" | "ready" = "idle";
-  const subscribeInsets = () => {
-    if (listenerState !== "idle") return;
-    listenerState = "pending";
-    let active = true;
-    const failed = () => {
-      active = false;
-      listenerState = "idle";
-      console.warn("[insets] native listener unavailable; retrying on resume");
-      refresh();
-    };
-    try {
-      void nativeInsets.addListener("insetsChanged", (event) => {
-        // A partly installed listener may still deliver an obsolete callback
-        // after its registration failed. Only the current generation counts.
-        if (!active) return;
-        // An incomplete push cannot supersede a real measurement in flight.
-        if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
-        apply(event);
-      }).then(() => {
-        listenerState = "ready";
+  const subscribeInsets = createRecoverableNativeListener<Insets>(
+    callback => nativeInsets.addListener("insetsChanged", callback),
+    event => {
+      // An incomplete push cannot supersede a real measurement in flight.
+      if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
+      apply(event);
+    },
+    {
+      onReady: refresh,
+      onFailure: () => {
+        console.warn("[insets] native listener unavailable; retrying on resume");
         refresh();
-      }).catch(failed);
-    } catch {
-      // Older bridges can throw before returning a Promise.
-      failed();
-    }
-  };
+      },
+    },
+  );
   nativeResubscribe = () => {
     subscribeInsets();
     reapplyMeasuredInsets();

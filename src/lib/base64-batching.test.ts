@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeBase64InBatches, encodeBase64InBatches } from "./base64-batching";
+import { decodeBase64BlobInBatches, decodeBase64InBatches, encodeBase64InBatches } from "./base64-batching";
 
 afterEach(() => vi.useRealTimers());
 
@@ -108,4 +108,28 @@ it("preflights a known expected size before decoding and preserves valid padded/
     expect(decode).not.toHaveBeenCalled();
     expect(Array.from(await decodeBase64InBatches("AQ ID\nBA",4,()=>{},4))).toEqual([1,2,3,4]);
   }finally{decode.mockRestore();}
+});
+
+
+it("preserves exact Blob bytes across chunks, whitespace and padding without a whole decoded byte array",async()=>{
+  const data=Uint8Array.from({length:1025},(_,i)=>(i*71)&255);
+  const encoded=btoa(String.fromCharCode(...data));
+  const fill=vi.spyOn(Uint8Array.prototype,"fill");
+  try{
+    const blob=await decodeBase64BlobInBatches(encoded,128,()=>{},data.length);
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(data);
+    expect(fill.mock.contexts.filter(x=>x instanceof Uint8Array && x.length===96).length).toBeGreaterThan(1);
+    expect(new Uint8Array(await (await decodeBase64BlobInBatches("AQ ID\nBA",4)).arrayBuffer())).toEqual(new Uint8Array([1,2,3,4]));
+    await expect(decodeBase64BlobInBatches("AQ==Ag==",4)).rejects.toThrow();
+    await expect(decodeBase64BlobInBatches("AQIDBA==",4,()=>{},3)).rejects.toThrow("incomplete read");
+  }finally{fill.mockRestore();}
+});
+it("does not publish a partially decoded Blob after authorization changes",async()=>{
+  vi.useFakeTimers();
+  let current=true;
+  const result=decodeBase64BlobInBatches("AQIDBAUGBwgJ",4,()=>{if(!current)throw Error("Vault locked");});
+  const rejected=expect(result).rejects.toThrow("Vault locked");
+  current=false;
+  await vi.runAllTimersAsync();
+  await rejected;
 });

@@ -17,7 +17,7 @@ import { Capacitor } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { dropThumbnails } from "./thumbnails";
 import { processInBatches } from "./scan-batching";
-import { decodeBase64InBatches } from "./base64-batching";
+import { decodeBase64BlobInBatches } from "./base64-batching";
 import { groupMediaItems, groupMediaItemsInBatches } from "./media-grouping";
 import { createRemovalMatcher } from "./media-removal-match";
 import { normalizeNativeMedia, createNativeMediaDeduplicator, publicMediaRowKey } from "./native-media-normalize";
@@ -124,7 +124,18 @@ let activeMaterializations = 0;
 const materializationQueue: Array<() => void> = [];
 async function withNativeMaterialization<T>(work: () => Promise<T>): Promise<T> {
   if (activeMaterializations >= 2) {
-    await new Promise<void>(resolve => materializationQueue.push(resolve));
+    // Do not keep an unlimited number of waiting File operations alive
+    // behind a lost native callback. Fail before any read or mutation.
+    if (materializationQueue.length >= 16) throw new Error("Media reader busy");
+    await new Promise<void>((resolve, reject) => {
+      const resume = () => { clearTimeout(timer); resolve(); };
+      const timer = setTimeout(() => {
+        const index = materializationQueue.indexOf(resume);
+        if (index >= 0) materializationQueue.splice(index, 1);
+        reject(new Error("Media reader busy"));
+      }, 60_000);
+      materializationQueue.push(resume);
+    });
   } else activeMaterializations++;
   try { return await work(); }
   finally {
@@ -210,18 +221,9 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
       (payload.size === 0 || (expectedSize !== undefined && payload.size !== expectedSize)))
     throw new Error("Media changed or incomplete read");
   const bytes = typeof payload === "string"
-    ? await decodeBase64InBatches(payload, 256 * 1024, assertCurrent, expectedSize) : payload;
-  const file = (() => {
-    try {
-      assertCurrent();
-      const mime = mediaMime(item);
-      return new File([bytes], item.name, { type: mime, lastModified: item.mtime });
-    } finally {
-      // File snapshots BufferSource inputs. Retire our separate decoded
-      // allocation even when authorization or File construction fails.
-      if (bytes instanceof Uint8Array) bytes.fill(0);
-    }
-  })();
+    ? await decodeBase64BlobInBatches(payload, 256 * 1024, assertCurrent, expectedSize) : payload;
+  assertCurrent();
+  const file = new File([bytes], item.name, { type: mediaMime(item), lastModified: item.mtime });
   // A destructive Safe move requires a fresh, complete source read. If
   // MediaStore reports a known size and the provider returns different
   // bytes, refuse the move rather than encrypting a truncated replacement.

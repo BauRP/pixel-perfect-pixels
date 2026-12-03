@@ -25,6 +25,7 @@ import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
 import { createAsyncSnapshotGate, createRevisionReadSlot } from "./async-snapshot-gate";
 import { notifyStoreListeners } from "./store-notify";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
+import { createRecoverableNativeListener } from "./recoverable-native-listener";
 
 export { cssColorToHex } from "./css-color";
 import { cssColorToHex } from "./css-color";
@@ -159,8 +160,7 @@ let started = false;
 let starting: Promise<void> | null = null;
 let startRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let bridgeRetryCount = 0;
-let appLifecycleState: "idle" | "pending" | "ready" = "idle";
-let canRequestAds = false;
+ let canRequestAds = false;
 let bootReadyCancel: (() => void) | null = null;
 const networkFreshness = createAsyncSnapshotGate();
 const consentFreshness = createAsyncSnapshotGate();
@@ -568,29 +568,24 @@ async function initializeNativeAds(): Promise<void> {
 
 /** Retry a rejected optional subscription on the next visible lifecycle
  * event. Never duplicate a successful or still pending native listener. */
+const subscribeAppLifecycle = createRecoverableNativeListener<{isActive: boolean}>(
+  callback => import("@capacitor/app").then(({App}) => App.addListener("appStateChange", callback)),
+  event => {
+    if (typeof event?.isActive !== "boolean") return;
+    foreground = event.isActive;
+    if (!foreground) {
+      clearStatusTimer();
+      clearRetry();
+      if (startRetryTimer !== null) clearTimeout(startRetryTimer);
+      startRetryTimer = null;
+      hideNativeAd();
+      return;
+    }
+    resumeVisibleAds();
+  },
+);
 function ensureAppLifecycleListener() {
-  if (!started || appLifecycleState !== "idle") return;
-  appLifecycleState = "pending";
-  let active = true;
-  void import("@capacitor/app").then(({App}) =>
-    App.addListener("appStateChange", (event) => {
-      // A failed subscription may have installed a listener before its
-      // acknowledgement was rejected. Retire it and ignore invalid events.
-      if (!active || typeof event?.isActive !== "boolean") return;
-      const isActive = event.isActive;
-      foreground = isActive;
-      if (!isActive) {
-        clearStatusTimer();
-        clearRetry();
-        if (startRetryTimer !== null) clearTimeout(startRetryTimer);
-        startRetryTimer = null;
-        hideNativeAd();
-        return;
-      }
-      resumeVisibleAds();
-    }),
-  ).then(() => { appLifecycleState = "ready"; })
-    .catch(() => { active = false; appLifecycleState = "idle"; });
+  if (started) subscribeAppLifecycle();
 }
 
 let pendingConsentRead: number | null = null;

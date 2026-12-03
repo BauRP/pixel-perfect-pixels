@@ -1167,3 +1167,31 @@ it("recovers a timed-out privacy settings status only after a later lifecycle ev
     expect(hook.result.current).toBe(true);
   }finally{hook.unmount();vi.useRealTimers();}
 });
+
+
+it("recovers the optional App subscription after its acknowledgement is lost",async()=>{
+  const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
+  let late!:(h:{remove:()=>Promise<void>})=>void;
+  let obsolete!:(event:any)=>void;
+  const remove=vi.fn(async()=>{});
+  mock.appListener.mockImplementationOnce((_name,cb)=>{
+    obsolete=cb;return new Promise(r=>{late=r;});
+  });
+  vi.useFakeTimers();
+  const stop=activateNativeAdSlot();
+  try{
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getNativeAdState()).toBe("CONSENT_REQUIRED");
+    expect(mock.appListener).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5001);
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.events.has("appStateChange")).toBe(true);
+    obsolete({isActive:false});
+    late({remove});
+    mock.events.get("consentUpdated")!({required:false,resolved:true,canRequestAds:true});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.loadAd).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledTimes(1);
+  }finally{stop();vi.useRealTimers();}
+});

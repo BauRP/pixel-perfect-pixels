@@ -1,17 +1,4 @@
-/**
- * Decode Capacitor Filesystem.readFile() base64 without materializing a
- * second, full-media binary string. This does NOT make the native bridge
- * streaming: Capacitor still returns one base64 string, and File still
- * needs the complete byte buffer. It does lower peak JS duplication and
- * yields to touch/paint between bounded chunks for large photos/videos.
- */
-export async function decodeBase64InBatches(
-  data: string,
-  batchChars = 256 * 1024,
-  assertCurrent: () => void = () => {},
-  expectedBytes?: number,
-): Promise<Uint8Array> {
-  assertCurrent();
+function prepareBase64Decode(data: string, batchChars: number, expectedBytes?: number) {
   // Browser atob() ignores HTML ASCII whitespace. Preserve that behavior
   // without allocating an additional copy for normal compact base64.
   const source = /[\t\n\f\r ]/.test(data)
@@ -34,6 +21,24 @@ export async function decodeBase64InBatches(
   // reads and the original base64 compatibility behavior unchanged.
   if (expectedBytes !== undefined && length !== expectedBytes)
     throw new Error("Media changed or incomplete read");
+  return {source, chars, length};
+}
+
+/**
+ * Decode Capacitor Filesystem.readFile() base64 without materializing a
+ * second, full-media binary string. This does NOT make the native bridge
+ * streaming: Capacitor still returns one base64 string, and File still
+ * needs the complete byte buffer. It does lower peak JS duplication and
+ * yields to touch/paint between bounded chunks for large photos/videos.
+ */
+export async function decodeBase64InBatches(
+  data: string,
+  batchChars = 256 * 1024,
+  assertCurrent: () => void = () => {},
+  expectedBytes?: number,
+): Promise<Uint8Array> {
+  assertCurrent();
+  const {source, chars, length} = prepareBase64Decode(data, batchChars, expectedBytes);
   const output = new Uint8Array(length);
   let offset = 0;
   try {
@@ -52,6 +57,44 @@ export async function decodeBase64InBatches(
     // broken later chunk, retire only the bytes actually decoded so far.
     output.fill(0, 0, offset);
     throw error;
+  }
+}
+
+/**
+ * Build a Blob from bounded byte snapshots rather than allocating a second
+ * whole-file Uint8Array before File construction. Browser Blob storage is
+ * implementation-defined; this removes the full contiguous JS allocation,
+ * not the full native base64 response. No plaintext temporary file is made.
+ */
+export async function decodeBase64BlobInBatches(
+  data: string,
+  batchChars = 256 * 1024,
+  assertCurrent: () => void = () => {},
+  expectedBytes?: number,
+): Promise<Blob> {
+  assertCurrent();
+  const {source, chars, length} = prepareBase64Decode(data, batchChars, expectedBytes);
+  const parts: Blob[] = [];
+  let count = 0;
+  try {
+    for (let start = 0; start < source.length; start += chars) {
+      if (start > 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      assertCurrent();
+      const piece = atob(source.slice(start, start + chars));
+      const bytes = new Uint8Array(piece.length);
+      try {
+        for (let i = 0; i < piece.length; i++) bytes[i] = piece.charCodeAt(i);
+        // Blob snapshots the mutable byte array before we clear it.
+        parts.push(new Blob([bytes]));
+        count += bytes.length;
+      } finally { bytes.fill(0); }
+    }
+    assertCurrent();
+    if (count !== length) throw new Error("Invalid decoded media length");
+    return new Blob(parts);
+  } finally {
+    // Failed/cancelled decoding publishes no Blob; release all references.
+    parts.length = 0;
   }
 }
 

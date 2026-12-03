@@ -261,3 +261,31 @@ it("refuses mismatched fresh source size before decoding it",async()=>{
     expect(decode).not.toHaveBeenCalled();
   }finally{decode.mockRestore();}
 });
+
+
+it("expires waiting media reads without starting them or releasing an active native slot",async()=>{
+  const {materializeFile}=await import("./device-scan");
+  vi.useFakeTimers();
+  try{
+    const pending:Array<(value:{data:string})=>void>=[];
+    native.readFile.mockImplementation(()=>new Promise(resolve=>pending.push(resolve)));
+    const first=materializeFile({...item(4),id:"first"});
+    const second=materializeFile({...item(4),id:"second"});
+    const waiting=Array.from({length:16},(_,i)=>materializeFile({...item(4),id:"wait-"+i}));
+    const rejected=waiting.map(p=>expect(p).rejects.toThrow("Media reader busy"));
+    await expect(materializeFile({...item(4),id:"excess"})).rejects.toThrow("Media reader busy");
+    expect(native.readFile).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60001);
+    await Promise.all(rejected);
+    expect(native.readFile).toHaveBeenCalledTimes(2);
+    const next=materializeFile({...item(4),id:"next"});
+    pending[0]({data:"AQIDBA=="});
+    await first;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(native.readFile).toHaveBeenCalledTimes(3);
+    pending[1]({data:"AQIDBA=="});
+    pending[2]({data:"AQIDBA=="});
+    await Promise.all([second,next]);
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{vi.useRealTimers();}
+});
