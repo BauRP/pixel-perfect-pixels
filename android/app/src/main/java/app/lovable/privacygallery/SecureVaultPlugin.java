@@ -680,46 +680,64 @@ public class SecureVaultPlugin extends Plugin {
     /** Android 10 has one system permission grant per item. A cancellation
      * stops the remaining prompts; no unapproved item can be deleted. */
     private void finishAndroid10DeleteStep(int resultCode) {
-        PluginCall call = pendingDeleteCall;
-        int index = pendingAndroid10Index;
-        if (resultCode == Activity.RESULT_OK) {
-            Uri uri = pendingDeleteUris.get(index);
-            boolean removed = false;
-            try {
-                removed = getContext().getContentResolver().delete(uri, null, null) > 0;
-                if (!removed) removed = !mediaExists(uri);
-            } catch (Exception ignored) { /* not confirmed */ }
+        final PluginCall call = pendingDeleteCall;
+        final Activity owner = getActivity();
+        final int index = pendingAndroid10Index;
+        if (resultCode != Activity.RESULT_OK || owner == null ||
+                owner.isFinishing() || owner.isDestroyed()) {
+            completeAndroid10DeleteStep(owner, call, index, false, false);
+            return;
+        }
+        final Uri uri = pendingDeleteUris.get(index);
+        pendingDeleteVerifying = true;
+        // Android 10 grants access to one row at a time. Execute only this
+        // approved delete off the Activity thread; never queue later rows.
+        try {
+            new Thread(() -> {
+                if (pendingDeleteCall != call) return;
+                boolean removed = false;
+                try {
+                    removed = getContext().getContentResolver().delete(uri, null, null) > 0;
+                    if (!removed) removed = !mediaExists(uri);
+                } catch (Exception ignored) { /* not confirmed */ }
+                final boolean confirmed = removed;
+                owner.runOnUiThread(() ->
+                        completeAndroid10DeleteStep(owner, call, index, true, confirmed));
+            }, "NovaGalleryAndroid10Delete").start();
+        } catch (RuntimeException unavailable) {
+            completeAndroid10DeleteStep(owner, call, index, true, false);
+        }
+    }
+
+    private void completeAndroid10DeleteStep(Activity owner, PluginCall call,
+            int index, boolean approved, boolean removed) {
+        if (instance != this || getActivity() != owner || pendingDeleteCall != call ||
+                pendingAndroid10Index != index) return;
+        pendingDeleteVerifying = false;
+        int firstUnconfirmed = index;
+        if (approved) {
             (removed ? pendingAlreadyDeleted : pendingFailedPaths)
                     .add(pendingDeletePaths.get(index));
-            index++;
-            if (removed && index < pendingAndroid10Requests.size()) {
-                pendingAndroid10Index = index;
-                try {
-                    Activity activity = getActivity();
-                    if (activity == null || activity.isFinishing() || activity.isDestroyed())
-                        throw new IllegalStateException("Activity unavailable");
-                    activity.startIntentSenderForResult(
-                            pendingAndroid10Requests.get(index).getIntentSender(),
-                            DELETE_REQUEST_CODE, null, 0, 0, 0);
-                    return;
-                } catch (IntentSender.SendIntentException | RuntimeException ignored) {
-                    // No grant for the remaining items.
-                }
+            firstUnconfirmed++;
+        }
+        int next = Android10DeleteContinuation.nextPromptIndex(
+                index, pendingAndroid10Requests.size(), approved, removed);
+        if (next >= 0) {
+            pendingAndroid10Index = next;
+            try {
+                if (owner == null || owner.isFinishing() || owner.isDestroyed())
+                    throw new IllegalStateException("Activity unavailable");
+                owner.startIntentSenderForResult(
+                        pendingAndroid10Requests.get(next).getIntentSender(),
+                        DELETE_REQUEST_CODE, null, 0, 0, 0);
+                return;
+            } catch (IntentSender.SendIntentException | RuntimeException ignored) {
+                // No grant for any remaining item.
             }
         }
-        for (int i = index; i < pendingDeletePaths.size(); i++)
+        for (int i = firstUnconfirmed; i < pendingDeletePaths.size(); i++)
             pendingFailedPaths.add(pendingDeletePaths.get(i));
-        List<String> deleted = pendingAlreadyDeleted;
-        List<String> failed = pendingFailedPaths;
-        pendingDeleteCall = null;
-        pendingDeletePaths = null;
-        pendingDeleteUris = null;
-        pendingAlreadyDeleted = null;
-        pendingFailedPaths = null;
-        pendingAndroid10Requests = null;
-        pendingAndroid10Index = 0;
-        call.setKeepAlive(false);
-        resolveDelete(call, deleted, failed);
+        finishVerifiedDelete(owner, call, pendingAlreadyDeleted, pendingFailedPaths);
     }
 
     private boolean mediaExists(Uri uri) {

@@ -27,6 +27,8 @@ public class SystemInsetsPlugin extends Plugin {
     // Only delivered OS events participate in event deduplication. Snapshot
     // reads are independent and must not suppress the next real push.
     private String lastPublishedInsets = null;
+    private WebView observedWebView;
+    private boolean destroyed;
 
     /** One consistent snapshot for changes and for the first JS request. */
     private JSObject snapshot(View view, WindowInsetsCompat windowInsets) {
@@ -61,7 +63,7 @@ public class SystemInsetsPlugin extends Plugin {
 
     private void publish(JSObject next) {
         String signature = next.toString();
-        if (signature.equals(lastPublishedInsets)) return;
+        if (destroyed || signature.equals(lastPublishedInsets)) return;
         // Activity recreation can deliver one final WindowInsets callback
         // after the old Capacitor JavaScript bridge has been detached.
         // The old listener then throws "triggerEvent of undefined" and
@@ -70,8 +72,13 @@ public class SystemInsetsPlugin extends Plugin {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
                 || getBridge() == null || getBridge().getWebView() == null
                 || !getBridge().getWebView().isAttachedToWindow()) return;
-        notifyListeners("insetsChanged", next, true);
-        lastPublishedInsets = signature;
+        try {
+            notifyListeners("insetsChanged", next, true);
+            lastPublishedInsets = signature;
+        } catch (RuntimeException unavailable) {
+            // A detached bridge must not throw from OS layout dispatch.
+            // Leave the signature uncommitted for the next real measurement.
+        }
     }
 
     @Override
@@ -80,16 +87,28 @@ public class SystemInsetsPlugin extends Plugin {
         final Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         activity.runOnUiThread(() -> {
-            if (activity.isFinishing() || activity.isDestroyed() || getBridge() == null) return;
+            if (destroyed || activity.isFinishing() || activity.isDestroyed() || getBridge() == null) return;
             final WebView webView = getBridge().getWebView();
             if (webView == null) return;
+            observedWebView = webView;
             ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
                 publish(snapshot(view, insets));
                 return insets; // Never consume system insets.
             });
             // The native WebView may attach after the plugin has loaded.
-            webView.post(() -> ViewCompat.requestApplyInsets(webView));
+            webView.post(() -> {
+                if (!destroyed && observedWebView == webView) ViewCompat.requestApplyInsets(webView);
+            });
         });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        destroyed = true;
+        WebView oldView = observedWebView;
+        observedWebView = null;
+        if (oldView != null) ViewCompat.setOnApplyWindowInsetsListener(oldView, null);
+        super.handleOnDestroy();
     }
 
     /**

@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №324 SUCCESS: 81/81 suites, 574/574 Vitest, обе Gradle сборки и публикация SUCCESS; API37 №257 compile SUCCESS. Альбомы и настройки закрыты по §5.2; новый Back / network lease package ожидает CI. Общий P0 запуска остаётся.
+> APK №325 SUCCESS: 81/81 suites, 576/576 Vitest, обе Gradle сборки и публикация SUCCESS; API37 №258 compile SUCCESS. Back/network lease пакет учтён; Android10 delete continuation / inset cleanup / connectivity lifecycle ожидают CI. Общий P0 запуска остаётся.
 
 - 1\. 🟢 **Просмотр и редактор** · **100%** · 0
   
@@ -16,35 +16,37 @@
 - 4\. 🟢 **Производительность и память** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 5\. 🟢 **Альбомы и отправка** · **100%** · +5%
+- 5\. 🟢 **Альбомы и отправка** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 6\. 🟢 **Настройки, языки, темы** · **100%** · +6,5%
+- 6\. 🟢 **Настройки, языки, темы** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
 - 7\. Стабильность запуска · **93,5%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜
-- 8\. Системная навигация · **87,5%** · 0
+- 8\. Системная навигация · **88,5%** · +1%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
 - 9\. Удаление и восстановление · **87%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜
-- 10\. Реклама и UMP · **85,5%** · +1%
+- 10\. Реклама и UMP · **86%** · +0,5%
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜
 - 11\. Android 17 · **20%** · 0
   
   🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 6/11. Общий детальный индекс: 88,50%; предыдущий: 87,36%; прирост +1,14 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 6/11. Общий детальный индекс: 88,64%; предыдущий: 88,50%; прирост +0,14 п.п.** Историческая шкала 41/55 = 74,55% отдельно.
 
 > **Главный вход в проект для следующего ChatGPT.** Читать этот файл **первым**; после него открывать только изменённые файлы и указанные ниже узлы. Этот журнал не является доказательством прохождения тестов: доказательствами остаются конкретные коммиты, GitHub Actions, журналы и снимки экрана.
 >
 > **Дата сверки:** 2026-11-22 (Asia/Almaty). **Репозиторий:** [BauRP/pixel-perfect-pixels](https://github.com/BauRP/pixel-perfect-pixels). **Рабочая ветка:** [`chatgpt/nova-gallery-android7-17-fixes-20261031`](https://github.com/BauRP/pixel-perfect-pixels/tree/chatgpt/nova-gallery-android7-17-fixes-20261031). **Не изменять `main`.**
 >
 > **КРИТИЧЕСКОЕ ПОСТОЯННОЕ ТРЕБОВАНИЕ ВЛАДЕЛЬЦА (2026-11-06): обновлять этот же `PROGRESS.md` ПРИ КАЖДОМ запросе по Nova Gallery, даже если владелец не напомнил о журнале.** Перед завершением каждого такого ответа самостоятельно проверить актуальный HEAD и обновить файл непосредственно в согласованной рабочей ветке GitHub. Это относится к разработке, исправлениям, анализу, аудиту, обсуждению требований, проверке статуса, тестам и изменениям планов. Если код не менялся, коротко записать дату, суть запроса, проверенные факты и отсутствие изменения кода/процентов, без выдуманных достижений. Если технически невозможно записать файл, честно сообщить о блокировке и не утверждать, что обновление выполнено. Не изменять `main`, не переписывать историю и не сохранять секреты. **Это правило действует постоянно, без повторного указания пользователя.**
+> **2026-12-03 — этап 1 (80/20), Android10 async approved deletion / native inset and connectivity lifecycle.** Parent `390cba81ba5be68e6ab7d1899a93a2ea733f03d6`. [APK №325](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47044672999) SUCCESS: 81/81 suites, 576/576 Vitest, both Gradle builds and [APK publication](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-325-a1/app-debug.apk) SUCCESS. API37 №258 compile SUCCESS. Credit once: navigation 87,5→88,5 (recoverable hardware Back); ads 85,5→86 (foreground-scoped network leases). Index 88,50→88,64%, 6/11. New native code: Android10 per-item approved delete and verification off UI thread; retains pending owner/verification guard, resumes next system consent only after confirmed deletion; stops on cancellation/failure and retires destroyed Activity. New pure JVM continuation policy regression. SystemInsets detaches old WebView listener on destroy and isolates native layout from bridge exceptions. NativeAds network event delivery serialized on main handler, original callback identity checked, failed registration retries on resume. No policy, permission, SDK, crypto, storage format, ad ID, design or main changes. AGENTS2 unchanged. New package pending CI, not credited. Matrix №283 pending; Android10–13 known startup blank root cause unresolved; API37 runtime and signed release remain unconfirmed. Manual personal device checks outside backlog. Next: verify new CI; close deletion/navigation/ads when agreed software functions and essential tests are confirmed; address proven startup cause and Android17 runtime without repeated speculative compositor changes.
+>
 > **2026-12-03 — этап 1 (80/20), hardware Back registration recovery / foreground network leases.** Parent `925aee205f870a07b7602b7ea80387aa3b86a544`. [APK №324](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47043264119) SUCCESS: 81/81 suites, 574/574 Vitest, both Gradle builds and [APK publication](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-324-a1/app-debug.apk) SUCCESS; API37 №257 compile SUCCESS, signed candidate skipped. Однократно закрыты альбомы 95→100 и настройки 93,5→100 по §5.2: накопленная реализация сортировки/выбора/полной отправки, точная проверка URI и целого альбома, сохранение настроек/языка, recovery theme listener, ранее подтверждённые Android theme/Arabic flows и доступные адресные тесты. Прирост закрытия отражает завершение программного критерия, а не объём только последнего коммита; остаточные проверки принимающего приложения и общая ошибка запуска не удерживают эти направления. Native share cap 1000 unique URI remains deliberate existing guard (no truncation), biometric unlock not agreed and not added. Не заявлять актуальный полный native E2E PASS; переоткрывать направление при конкретном дефекте. UMP 84,5→85,5 за confirmed visibility-scoped consent. Index 87,36→88,50%, 6/11. Matrix №280 at review Google API24/34/36 and AOSP33 SUCCESS; Google29/30/33, AOSP29/30 FAIL; API26 in progress. API29 logs blank=6, wrong_foreground=0, repeated DOM callback timeout, root cause not proven. New code: bounded Back listener acknowledgement/recovery on lifecycle (retired callback, 2 physical cap, late remove), preserved layer priority; network read lease scoped to visibility, stale response and cleanup cannot admit a load or release newer read. Existing UMP and native network event semantics retained. Two new Vitest regressions pending CI, no new credit for them. No main, SDK, permission, crypto, storage schema, ad IDs or design changes; AGENTS2 unchanged. Manual checks outside software backlog. Next: confirm new package once, focus remaining 5 directions and concrete P0; release signing and API37 runtime separate, no speculative renderer changes.
 >
 > **2026-12-03 — этап 1 (80/20), recoverable theme listeners / foreground consent leases / complete album share.** Parent `76fc77d0f033fb93a161831d140f231216bd17ff`. [APK №323](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47041914111) SUCCESS: 81/81 suites, 571/571 Vitest, both Gradle builds and [APK publication](https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-323-a1/app-debug.apk) SUCCESS. API37 №256 compile SUCCESS. Credit once for №323: navigation 87→87,5 (retired orientation snapshots), deletion/restore 86→87 (nonblocking receipt verification and native alias preflight); index 87,23→87,36%, 4/11. New code: retries failed system theme listener registration on lifecycle without duplicate listeners; foreground-scoped read-only UMP consent leases prevent obsolete grants and preserve native authority; whole album share validates exact current authorized set, refuses unseen additions, missing or replaced rows. Three new Vitest regressions, new package not credited until CI. Matrix №281 pending at first check; prior Android10–13 blank cause unresolved, API37 runtime and signed release not confirmed. No main, SDK, permissions, crypto, storage schema, ad IDs, or visual design changes. AGENTS2 unchanged; manual device tests excluded from software backlog. Next: verify cumulative CI, account confirmed package once, prioritize real remaining release blockers, especially startup, album/settings, navigation and Android17.

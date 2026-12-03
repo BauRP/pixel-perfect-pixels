@@ -97,7 +97,7 @@ public class NativeAdsPlugin extends Plugin {
     /** Debug builds only: set when the consent flow did not finish within DEBUG_CONSENT_FALLBACK_MS. */
     private volatile boolean debugConsentFallback = false;
     private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private ConnectivityManager.NetworkCallback netCallback = null;
+    private volatile ConnectivityManager.NetworkCallback netCallback = null;
     private String lastNetKey = "";
 
     private FrameLayout clipFrame = null;
@@ -324,9 +324,16 @@ public class NativeAdsPlugin extends Plugin {
         ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null || netCallback != null) return;
         netCallback = new ConnectivityManager.NetworkCallback() {
-            @Override public void onAvailable(Network network) { emitNetwork(); }
-            @Override public void onLost(Network network) { emitNetwork(); }
-            @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) { emitNetwork(); }
+            private void changed() {
+                // Serialize event delivery with Activity lifecycle and
+                // reject queued callbacks from a retired registration.
+                mainHandler.post(() -> {
+                    if (netCallback == this) emitNetwork();
+                });
+            }
+            @Override public void onAvailable(Network network) { changed(); }
+            @Override public void onLost(Network network) { changed(); }
+            @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) { changed(); }
         };
         try {
             cm.registerDefaultNetworkCallback(netCallback);
@@ -697,6 +704,8 @@ public class NativeAdsPlugin extends Plugin {
     protected void handleOnResume() {
         super.handleOnResume();
         activityForeground = true;
+        // A failed initial connectivity registration may recover on resume.
+        registerNetworkCallback();
         // Do not show automatically: the current gallery slot must send
         // fresh bounds after navigation or foreground restoration.
         discardExpiredAd();
@@ -707,10 +716,11 @@ public class NativeAdsPlugin extends Plugin {
         sdkGate.clear();
         loading = false;
         mainHandler.removeCallbacksAndMessages(null);
-        if (netCallback != null) {
+        ConnectivityManager.NetworkCallback oldCallback = netCallback;
+        netCallback = null;
+        if (oldCallback != null) {
             ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-            try { if (cm != null) cm.unregisterNetworkCallback(netCallback); } catch (Exception ignored) {}
-            netCallback = null;
+            try { if (cm != null) cm.unregisterNetworkCallback(oldCallback); } catch (Exception ignored) {}
         }
         tearDown();
     }
