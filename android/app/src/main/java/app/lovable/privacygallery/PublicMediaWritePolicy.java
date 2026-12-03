@@ -90,7 +90,12 @@ final class PublicMediaWritePolicy {
     /** Validate the resolved legacy directory before creating any file. */
     static File legacyPublicDirectory(File root, String relative) throws IOException {
         File canonicalRoot = root.getCanonicalFile();
-        File directory = new File(canonicalRoot, relative).getCanonicalFile();
+        File requested = new File(canonicalRoot, relative);
+        File directory = requested.getCanonicalFile();
+        // A symlink to another public album is still the wrong restore
+        // destination. Reject before creating a file, not after the receipt.
+        if (!directory.equals(requested))
+            throw new IOException("Restore directory redirected");
         String prefix = canonicalRoot.getPath() + File.separator;
         if (!directory.getPath().startsWith(prefix))
             throw new IOException("Restore directory outside public storage");

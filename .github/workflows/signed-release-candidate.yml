@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   signed-release:
@@ -81,6 +82,12 @@ jobs:
           test -n "$analyzer"
           "$analyzer" manifest print app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/nova-release-manifest.xml"
           python3 ../scripts/verify_release_manifest.py "$RUNNER_TEMP/nova-release-manifest.xml" "$NOVA_RELEASE_VERSION_CODE" --target-sdk 37
+      - name: Require successful full Android matrix and SDK37 checkpoint on exact source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_release_readiness.py'
+          python3 scripts/release_readiness.py > "$RUNNER_TEMP/nova-release-readiness.txt"
       - name: Publish signed prerelease (APK and AAB)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,7 +102,7 @@ jobs:
           sha256sum "$APK" "$AAB" > nova-release-checksums.sha256
           printf 'source_sha=%s\nrun_id=%s\nrun_attempt=%s\nvariant=release\nmin_sdk=24\ntarget_sdk=37\n' \
             "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > nova-release-provenance.txt
-          cat "$RUNNER_TEMP/nova-release-signer.txt" >> nova-release-provenance.txt
+          cat "$RUNNER_TEMP/nova-release-signer.txt" "$RUNNER_TEMP/nova-release-readiness.txt" >> nova-release-provenance.txt
           TAG="nova-gallery-signed-rc-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
           gh release create "$TAG" "$APK" "$AAB" nova-release-checksums.sha256 nova-release-provenance.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \

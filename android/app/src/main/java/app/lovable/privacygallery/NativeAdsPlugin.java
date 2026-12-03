@@ -500,7 +500,8 @@ public class NativeAdsPlugin extends Plugin {
             return;
         }
         activity.runOnUiThread(() -> {
-            if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()) {
+            if (activity != getActivity() || activity.isFinishing() || activity.isDestroyed()
+                    || !activityForeground) {
                 call.reject("NO_ACTIVITY");
                 return;
             }
@@ -961,7 +962,8 @@ public class NativeAdsPlugin extends Plugin {
         consentGeneration++;
         startupFormDeferred = false;
         startupFormOwnsConsent = false;
-        privacyFormOwner.set(null);
+        PluginCall retiredPrivacyCall = privacyFormOwner.getAndSet(null);
+        if (retiredPrivacyCall != null) retiredPrivacyCall.reject("NO_ACTIVITY");
         sdkGate.retireInitialization();
         sdkGate.clear();
         loading = false;

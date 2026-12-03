@@ -17,6 +17,25 @@ public class PublicMediaFilenameTest {
         assertEquals(safe, new String(safe.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
     }
 
+    @Test public void rejectsLegacyAlbumRedirectBeforeWriting() throws Exception {
+        java.nio.file.Path root = java.nio.file.Files.createTempDirectory("nova-restore-album");
+        java.nio.file.Path other = java.nio.file.Files.createDirectory(root.resolve("Other"));
+        java.nio.file.Path alias = root.resolve("Camera");
+        try {
+            java.nio.file.Files.createSymbolicLink(alias, other);
+            assertEquals(other.toFile().getCanonicalFile(),
+                    PublicMediaWritePolicy.legacyPublicDirectory(root.toFile(), "Other"));
+            try {
+                PublicMediaWritePolicy.legacyPublicDirectory(root.toFile(), "Camera");
+                fail("Redirected album accepted");
+            } catch (java.io.IOException expected) { }
+        } finally {
+            java.nio.file.Files.deleteIfExists(alias);
+            java.nio.file.Files.deleteIfExists(other);
+            java.nio.file.Files.deleteIfExists(root);
+        }
+    }
+
     @Test public void retainsOrdinaryNamesAndLongAsciiExtensions() {
         assertEquals("семья📷.jpg", PublicMediaWritePolicy.fileName("семья📷.jpg"));
         StringBuilder original = new StringBuilder();
