@@ -1056,6 +1056,15 @@ public class SecureVaultPlugin extends Plugin {
             call.reject("Invalid wallpaper target");
             return;
         }
+        // Bind public gallery wallpaper requests to their original media grant.
+        final boolean publicMedia = call.getBoolean("publicMedia", false)
+                || (path != null && !path.isEmpty());
+        final int grants = publicMedia ? mediaGrantMask() : 0;
+        final long epoch = publicMedia ? mediaAccessEpoch.get() : 0;
+        if (publicMedia && !canReadOriginalMediaGrant(grants, epoch)) {
+            call.reject("Media access unavailable");
+            return;
+        }
         if (!WALLPAPER_BUSY.compareAndSet(false, true)) {
             call.reject("Wallpaper operation already running");
             return;
@@ -1064,6 +1073,8 @@ public class SecureVaultPlugin extends Plugin {
             Bitmap bmp = null;
             String failure = null;
             try {
+                if (publicMedia && !canReadOriginalMediaGrant(grants, epoch))
+                    throw new SecurityException("Media access unavailable");
                 if (base64 != null && !base64.isEmpty()) {
                     bmp = decodeWallpaper(() -> PublicMediaStreams.fromBase64(base64));
                 } else if (path != null && !path.isEmpty()) {
@@ -1078,6 +1089,9 @@ public class SecureVaultPlugin extends Plugin {
                 if (bmp == null) {
                     failure = "Image could not be decoded";
                 } else {
+                    // Decoding may outlive a permission or foreground change.
+                    if (publicMedia && !canReadOriginalMediaGrant(grants, epoch))
+                        throw new SecurityException("Media access unavailable");
                     WallpaperManager wm = WallpaperManager.getInstance(getContext());
                     int flags = WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK;
                     if ("home".equals(target)) flags = WallpaperManager.FLAG_SYSTEM;

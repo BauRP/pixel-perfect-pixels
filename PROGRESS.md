@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №358 SUCCESS; SDK37 №291 SUCCESS, 99/99 native tests, blank=0 wrong_foreground=0. Matrix №316: API24/34/36/37 and AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 cancelled. UMP confirmed green; current native read/initial layout package pending CI.
+> APK №359 SUCCESS; SDK37 №292 SUCCESS, 100/100 native tests, blank=0 wrong_foreground=0. Matrix №317: API24/34/36/37 and AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 in progress at review. Current wallpaper/release manifest package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -35,17 +35,41 @@
 - 10\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **70,2%** · 🟢 +1,0 п.п.
+- 11\. Android 17 · **71,4%** · 🟢 +1,2 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 96,75%; предыдущий: 96,65%; прирост +0,09 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 96,85%; предыдущий: 96,75%; прирост +0,11 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-04 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
 
-**Текущий учёт реализации:** пакет «Bind native media read admission and measure initial layout at native commit» (родительский SHA e8b3e159868bea0034c208c4d8be271aed8784d6; точный SHA пакета — коммит с этой записью). Реклама/UMP 100%, зелёное после PASS №358/№291, прирост 0 (не повторять ранее начисленное). Android17 +1,0 п.п. за фиксацию исходного grant fingerprint/lifecycle epoch при admission native MediaStore scan и image/video thumbnail, повторную проверку перед worker read и перед публикацией, обработку невозможности запустить scan worker. Запуск 94%, 0: внедрён один контролируемый native-only эксперимент по фактическим данным №316, причинное исправление ещё не подтверждено. Остальные 0. Среднее 1064,2/11 = 96,74545% (96,75%), прирост 1,0/11 = 0,0909 п.п. (+0,09). Девять зелёных направлений. CI отдельно.
+**Текущий учёт реализации:** пакет «Guard gallery wallpaper access and verify packaged Android release permissions» (родительский SHA 75348ae0cf489e84dc7bb919c26bd2f22d4e1cec; точный SHA пакета — коммит с этой записью). Android17 +1,2 п.п. за привязку установки обоев к действующей media selection/foreground epoch (0,7), включая повторную проверку fallback после декодирования, и проверку реально упакованных media permissions, resizeable Activity и FileProvider в signed APK (0,5). Запуск 94%, 0: предыдущий эксперимент не устранил blank; повторно не начислять. Остальные 0. Среднее 1065,4/11 = 96,854545% (96,85%), прирост 1,2/11 = 0,10909 п.п. (+0,11). Девять зелёных направлений, CI отдельно.
+
+> **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
+
+**Пункт №3. Чтение AGENTS2.md**
+
+Если правила не менялись, использовать уже известные инструкции. Не перечитывать весь документ заново.
+
+**Пункт №5. Чтение PROGRESS.md**
+
+Читать только актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.
+
+**Пункт №6. Чтение ARCHITECTURE.md**
+
+Читать только описание той части приложения, над которой предстоит работать.
+
+Сверять актуальность правил по версии файла; при изменении или отсутствии известных инструкций прочитать необходимые правила. Использовать доступное ограниченное чтение по диапазонам строк, а не загружать весь неизменившийся документ для получения сводки. AGENTS.md Lovable учитывать и не изменять. Полное техническое получение файла, когда оно необходимо исключительно для безопасного сохранения документации и истории, не является повторным изучением истории.
+
+- Этап 1, 80/20. Gallery wallpaper action captures the authorized row and permission generation; path fallback and encoded edited bytes recheck admission. Native wallpaper worker checks original grant and foreground before decode and before applying bitmap. Existing target/codec/downsample and ordinary base64 policy preserved. Packaged signed APK verifier now requires original scoped media permissions and legacy SDK caps, resizable application/Activity and non-exported FileProvider with URI grants, and checks alternate uses-permission-sdk-23 declarations for broad access. Existing signing and exact-source acceptance gates unchanged. Two focused TS tests and expanded manifest regression cases; structural edit assertions only; new CI pending. No new requested permissions, SDK, design, encryption, signing identity or main changes.
+- [APK №359](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47325796755) SUCCESS; [SDK37 №292](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47325796622) compile/runtime SUCCESS 100/100, blank=0 wrong_foreground=0 on parent 75348ae0cf489e84dc7bb919c26bd2f22d4e1cec. [Matrix №317](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47325796634) producer/API24/34/36/37/AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 in progress at review. API29 100 tests/9 failures, blank=6, 13/13 initial layout reports finished, 12 DOM callback timeouts, NATIVE_INSETS_PENDING, only 1 confirmed layout. Direct initial layout report does not resolve the recurring failure; do not repeat rAF/timer/GPU/reload changes without a distinct supported hypothesis. Exact-source full manual matrix and SDK37 checkpoint remain mandatory; actual signed RC not built, credentials unverified. Personal-device checks excluded.
+- Next: finish Android17 original permissions/system constraints and signed integration; startup causal comparison of native bridge/insets delivery, not repeated initial geometry. AGENTS2.md unchanged; no passive waiting.
+
+> **2026-12-04 — preceding native read and initial layout experiment (archive):**
+>
+> **Текущий учёт реализации:** пакет «Bind native media read admission and measure initial layout at native commit» (родительский SHA e8b3e159868bea0034c208c4d8be271aed8784d6; точный SHA пакета — коммит с этой записью). Реклама/UMP 100%, зелёное после PASS №358/№291, прирост 0 (не повторять ранее начисленное). Android17 +1,0 п.п. за фиксацию исходного grant fingerprint/lifecycle epoch при admission native MediaStore scan и image/video thumbnail, повторную проверку перед worker read и перед публикацией, обработку невозможности запустить scan worker. Запуск 94%, 0: внедрён один контролируемый native-only эксперимент по фактическим данным №316, причинное исправление ещё не подтверждено. Остальные 0. Среднее 1064,2/11 = 96,74545% (96,75%), прирост 1,0/11 = 0,0909 п.п. (+0,09). Девять зелёных направлений. CI отдельно.
 
 > **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
 

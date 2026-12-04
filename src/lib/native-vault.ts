@@ -36,7 +36,7 @@ export interface SecureVaultPlugin {
   requestAllFilesAccess(): Promise<{ granted: boolean }>;
   deleteOriginals(options: { paths: string[] }): Promise<DeleteResult>;
   setWallpaper(options: {
-    path?: string; base64?: string; target?: "home" | "lock" | "both";
+    path?: string; base64?: string; target?: "home" | "lock" | "both"; publicMedia?: boolean;
   }): Promise<{ success: boolean }>;
   saveImage(options: { base64: string; name?: string; mime?: string; expectedBytes: number }): Promise<{ path: string; bytesWritten?: number }>;
   shareFile(options: {
@@ -211,22 +211,25 @@ export async function setWallpaperSafely(opts: {
   target?: "home" | "lock" | "both";
   /** Lazily produces raw base64 bytes for the fallback attempt. */
   getBase64?: () => Promise<string>;
+  /** A captured gallery access generation must survive every fallback. */
+  isCurrent?: () => boolean;
 }): Promise<boolean> {
-  if (!isNative() || wallpaperInFlight) return false;
+  const current = () => opts.isCurrent?.() !== false;
+  if (!isNative() || wallpaperInFlight || !current()) return false;
   wallpaperInFlight = true;
   try {
     const target = opts.target ?? "both";
     if (opts.path) {
       try {
-        const res = await SecureVault.setWallpaper({ path: opts.path, target });
+        const res = await SecureVault.setWallpaper({ path: opts.path, target, publicMedia: true });
         if (res?.success === true) return true;
       } catch { /* fall through to the base64 attempt */ }
     }
-    if (opts.getBase64) {
+    if (opts.getBase64 && current()) {
       try {
         const base64 = await opts.getBase64();
-        if (compactBase64Length(base64) === null) return false;
-        const res = await SecureVault.setWallpaper({ base64, target });
+        if (!current() || compactBase64Length(base64) === null) return false;
+        const res = await SecureVault.setWallpaper({ base64, target, publicMedia: opts.isCurrent !== undefined });
         return res?.success === true;
       } catch { return false; }
     }

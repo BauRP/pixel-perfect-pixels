@@ -32,11 +32,32 @@ def verify_manifest(xml: str, expected_version: str, target_sdk: int = 37) -> No
             meta[name] = item.get(ANDROID + "value")
     if meta.get(AD_DEBUGGER) != "false" or meta.get("com.google.android.gms.ads.APPLICATION_ID") != AD_APP_ID:
         raise ValueError("Unexpected packaged advertising metadata")
-    permissions = {node.get(ANDROID + "name") for node in root.findall("uses-permission")}
+    permission_nodes = root.findall("uses-permission") + root.findall("uses-permission-sdk-23")
+    permissions = {node.get(ANDROID + "name") for node in permission_nodes}
     if "android.permission.MANAGE_EXTERNAL_STORAGE" in permissions:
         raise ValueError("Release APK requests unrestricted file access")
     if "com.google.android.gms.permission.AD_ID" not in permissions:
         raise ValueError("Release APK lacks advertising permission")
+    for name, max_sdk in (
+        ("READ_MEDIA_IMAGES", None), ("READ_MEDIA_VIDEO", None),
+        ("READ_MEDIA_VISUAL_USER_SELECTED", None),
+        ("READ_EXTERNAL_STORAGE", "32"), ("WRITE_EXTERNAL_STORAGE", "29"),
+    ):
+        matching = [node for node in permission_nodes
+                    if node.get(ANDROID + "name") == "android.permission." + name]
+        if len(matching) != 1 or matching[0].get(ANDROID + "maxSdkVersion") != max_sdk:
+            raise ValueError("Unexpected packaged media permission: " + name)
+    if app.get(ANDROID + "resizeableActivity") != "true":
+        raise ValueError("Release application must support resizable Android windows")
+    activities = [node for node in app.findall("activity")
+                  if node.get(ANDROID + "name") in (".MainActivity", APP_ID + ".MainActivity")]
+    if len(activities) != 1 or activities[0].get(ANDROID + "resizeableActivity") != "true":
+        raise ValueError("Release gallery Activity must be resizable")
+    providers = [node for node in app.findall("provider")
+                 if node.get(ANDROID + "authorities") == APP_ID + ".fileprovider"]
+    if (len(providers) != 1 or providers[0].get(ANDROID + "exported") != "false"
+            or providers[0].get(ANDROID + "grantUriPermissions") != "true"):
+        raise ValueError("Release FileProvider must use explicit URI grants")
 
 
 if __name__ == "__main__":

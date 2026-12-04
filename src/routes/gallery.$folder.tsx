@@ -517,6 +517,7 @@ function FolderView() {
         onClose={() => setViewer(null)}
         onDelete={deleteFromViewer}
         onShare={shareItem}
+        captureMediaAccess={(item) => deviceScan.captureAuthorizedMedia(folder.id, item)}
       />
     </AppShell>
   );
@@ -540,12 +541,13 @@ const PRESET_CSS: Record<FilterPreset, string> = {
 };
 
 function MediaViewer({
-  item, onClose, onDelete, onShare,
+  item, onClose, onDelete, onShare, captureMediaAccess,
 }: {
   item: ScannedItem | null;
   onClose: () => void;
   onDelete: (item: ScannedItem) => void | Promise<void>;
   onShare: (item: ScannedItem) => void;
+  captureMediaAccess: (item: ScannedItem) => () => boolean;
 }) {
   const t = useT();
   const flags = usePhotoFlags();
@@ -667,9 +669,11 @@ function MediaViewer({
       // thread, so the UI stays responsive instead of freezing.
       // Path first (decoded + downsampled on a native worker thread), with a
       // raw-bytes fallback so a SAF-only URI can never leave the UI stuck.
+      const isCurrent = captureMediaAccess(item);
       const ok = hasEdits
-        ? await setWallpaperSafely({ getBase64: () => renderEdited(item.url, edits) })
+        ? await setWallpaperSafely({ isCurrent, getBase64: () => renderEdited(item.url, edits) })
         : await setWallpaperSafely({
+            isCurrent,
             path: item.nativeUri ?? item.path,
             getBase64: () => renderEdited(item.url, {
               rotation: 0, flipH: false, flipV: false,

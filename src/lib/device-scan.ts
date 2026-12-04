@@ -1060,6 +1060,15 @@ export const deviceScan = {
     finally { if (activeBrowserPicker === picker) activeBrowserPicker = null; }
   },
   getAlbum(id: string) { return state.albums.find((a) => a.id === id); },
+  /** Retain the original access generation even if a later scan reuses rows. */
+  captureAuthorizedMedia(id: string, item: ScannedItem): () => boolean {
+    const version = mediaAccessVersion;
+    const current = () => version === mediaAccessVersion &&
+      (typeof document === "undefined" || document.visibilityState !== "hidden") &&
+      deviceScan.getAuthorizedAlbum(id)?.items.includes(item) === true;
+    const admitted = current();
+    return () => admitted && current();
+  },
   /** A retained album can still be displayed after a transient provider error,
    * but it cannot authorize a new external share or destructive operation. */
   getAuthorizedAlbum(id: string) {
