@@ -38,7 +38,7 @@ export interface SecureVaultPlugin {
   setWallpaper(options: {
     path?: string; base64?: string; target?: "home" | "lock" | "both"; publicMedia?: boolean;
   }): Promise<{ success: boolean }>;
-  saveImage(options: { base64: string; name?: string; mime?: string; expectedBytes: number }): Promise<{ path: string; bytesWritten?: number }>;
+  saveImage(options: { base64: string; name?: string; mime?: string; expectedBytes: number; publicMedia?: boolean }): Promise<{ path: string; bytesWritten?: number }>;
   shareFile(options: {
     path?: string; base64?: string; name?: string; mime?: string; title?: string; expectedBytes?: number;
   }): Promise<{ success: boolean }>;
@@ -270,7 +270,8 @@ export async function saveEditedImage(
     throw new Error("Invalid edited image data");
   return withPublicMediaWrite(async () => {
     if (isCurrent?.() === false) throw new Error("Media access changed");
-    const res = await SecureVault.saveImage({ base64, name, mime: normalizedMime, expectedBytes });
+    const res = await SecureVault.saveImage({ base64, name, mime: normalizedMime, expectedBytes,
+      ...(isCurrent ? {publicMedia:true} : {}) });
     const path = res?.path;
     if (!isPublishedMediaDestination(path) || res?.bytesWritten !== expectedBytes ||
         (path.startsWith("content://") && path.split("/")[4] !== "images"))

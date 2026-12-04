@@ -603,3 +603,17 @@ it.each(["same-full-receipt", "partial-to-full-check"] as const)("retires old ro
   mock.read.mockResolvedValueOnce({data:"BAUG"});
   await expect(materializeFile(current)).resolves.toBeInstanceOf(File);
 });
+
+it("expires a gallery action across a full-grant reselect even if the same row is reused", async () => {
+  mock.check.mockResolvedValue({state:"granted"});
+  mock.request.mockResolvedValue({state:"granted"});
+  const {deviceScan}=await import("./device-scan");
+  await deviceScan.scan();
+  const original=deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  const admitted=deviceScan.captureAuthorizedMedia("DCIM", original);
+  expect(admitted()).toBe(true);
+  await deviceScan.changeMediaAccess();
+  expect(admitted()).toBe(false);
+  const current=deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
+  expect(deviceScan.captureAuthorizedMedia("DCIM",current)()).toBe(true);
+});

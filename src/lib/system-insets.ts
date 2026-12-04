@@ -110,6 +110,7 @@ export function initSystemInsets(): void {
   // cannot update CSS and at most two native callbacks can be outstanding.
   const readSnapshot = createBoundedSnapshotReader(() => nativeInsets.getInsets(), 5000);
   let firstRequestLogged = false;
+  let firstReplyLogged = false;
   let firstTrustedReplyLogged = false;
   const refresh = createSingleFlightRefresh(async () => {
     const versionAtRequest = pushedVersion;
@@ -119,6 +120,10 @@ export function initSystemInsets(): void {
     }
     try {
       const snapshot = await readSnapshot();
+      if (!firstReplyLogged) {
+        firstReplyLogged = true;
+        console.info("[NovaBoot] insets-read-replied");
+      }
       if (versionAtRequest === pushedVersion) {
         if (!firstTrustedReplyLogged && isTrustedNativeInsetsSnapshot(snapshot)) {
           firstTrustedReplyLogged = true;

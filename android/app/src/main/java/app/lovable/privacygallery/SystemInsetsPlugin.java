@@ -67,7 +67,16 @@ public class SystemInsetsPlugin extends Plugin {
 
     private void publish(JSObject next) {
         String signature = next.toString();
-        if (destroyed || signature.equals(lastPublishedInsets)) return;
+        if (destroyed) return;
+        // Insets are snapshots, not a historical event stream. Capacitor's
+        // retained notifications can replay obsolete rotations on the next
+        // listener registration. JS explicitly reads the current OS insets
+        // after registration, so never accumulate a pre-subscription backlog.
+        if (!hasListeners("insetsChanged")) {
+            lastPublishedInsets = null;
+            return;
+        }
+        if (signature.equals(lastPublishedInsets)) return;
         // Activity recreation can deliver one final WindowInsets callback
         // after the old Capacitor JavaScript bridge has been detached.
         // The old listener then throws "triggerEvent of undefined" and
@@ -77,7 +86,7 @@ public class SystemInsetsPlugin extends Plugin {
                 || getBridge() == null || getBridge().getWebView() == null
                 || !getBridge().getWebView().isAttachedToWindow()) return;
         try {
-            notifyListeners("insetsChanged", next, true);
+            notifyListeners("insetsChanged", next, false);
             lastPublishedInsets = signature;
         } catch (RuntimeException unavailable) {
             // A detached bridge must not throw from OS layout dispatch.

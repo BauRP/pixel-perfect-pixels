@@ -64,6 +64,8 @@ describe("verified edited image export",()=>{
     mock.save.mockResolvedValueOnce({path,bytesWritten:2});
     await expect(saveEditedImage("AQI=","edited.jpg","image/jpeg",()=>true)).resolves.toBe(path);
     expect(mock.save).toHaveBeenCalledTimes(1);
+    expect(mock.save).toHaveBeenCalledWith({base64:"AQI=",name:"edited.jpg",
+      mime:"image/jpeg",expectedBytes:2,publicMedia:true});
   });
   it("rejects incomplete and wrong-collection export confirmations",async()=>{
     const {saveEditedImage}=await import("./native-vault");

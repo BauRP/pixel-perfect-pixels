@@ -85,6 +85,10 @@ start_app() {
       echo "FAIL: gallery resumed without its focused window for $1" | tee -a emulator-diagnostics/foreground.txt
     fi
     if (( attempt == 1 )); then
+      # HOME alone leaves the same singleTask Activity alive; API34 run319
+      # reported that Activity resumed behind a focused NexusLauncher.
+      # Retry a genuinely new process without clearing data or grants.
+      adb shell am force-stop "$PACKAGE" >/dev/null 2>&1 || true
       adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
       sleep 2
     fi
@@ -99,19 +103,34 @@ start_app() {
   adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -4 || true
   adb shell dumpsys activity top > "emulator-diagnostics/activity-$1.txt" 2>&1 || true
   adb shell dumpsys window > "emulator-diagnostics/window-$1.txt" 2>&1 || true
-  local imageOk=0
+  local imageOk=0 focusLost=0 captureFocus beforeFocus screenshot
+  screenshot="emulator-diagnostics/$1.png"
   for attempt in 1 2; do
-    adb shell screencap -p "/sdcard/nova-$1.png" >/dev/null 2>&1 || true
-    adb pull "/sdcard/nova-$1.png" "emulator-diagnostics/$1.png" >/dev/null 2>&1 || true
-    if java scripts/ValidateScreenshot.java "emulator-diagnostics/$1.png"; then
-      imageOk=1
-      break
+    # Stream the actual current frame, never accept a stale file after a
+    # failed capture, and require focus on both sides of the capture.
+    rm -f "$screenshot"
+    beforeFocus="$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)"
+    if adb exec-out screencap -p > "$screenshot"; then
+      captureFocus="$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)"
+      if [[ "$beforeFocus" != *"$PACKAGE"* || "$captureFocus" != *"$PACKAGE"* ]] ||
+         ! adb shell pidof "$PACKAGE" >/dev/null 2>&1; then
+        focusLost=1
+        echo "Rejected screenshot without gallery focus for $1: $captureFocus" | tee -a emulator-diagnostics/foreground.txt
+      elif java scripts/ValidateScreenshot.java "$screenshot"; then
+        imageOk=1
+        break
+      fi
     fi
     if (( attempt == 1 )); then
-      echo "Unpainted screenshot for $1, confirming after a further frame delay"
+      echo "Unverified screenshot for $1, confirming after a further frame delay"
       sleep 3
     fi
   done
+  if (( imageOk == 0 && focusLost == 1 )); then
+    echo "FAIL: gallery focus not maintained during $1 screenshot"
+    wrongForeground=$((wrongForeground + 1))
+    return 1
+  fi
   if (( imageOk == 0 )); then
     echo "FAIL: actual $1 screenshot has no readable gallery pixels"
     failedScreenshots=$((failedScreenshots + 1))

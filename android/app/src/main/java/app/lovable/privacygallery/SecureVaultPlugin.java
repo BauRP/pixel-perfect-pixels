@@ -1537,7 +1537,15 @@ public class SecureVaultPlugin extends Plugin {
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private void writePublicFileAsync(PluginCall call, String base64, String name,
-            String mime, String relative, long expectedBytes) {
+            String mime, String relative, long expectedBytes, boolean publicSource) {
+        // Edited gallery bytes belong to the source grant at bridge admission.
+        // A Safe restore is an independent write of already decrypted bytes.
+        final long sourceEpoch = publicSource ? mediaAccessEpoch.get() : 0;
+        final int sourceGrants = publicSource ? mediaGrantMask() : 0;
+        if (publicSource && !canReadOriginalMediaGrant(sourceGrants, sourceEpoch)) {
+            call.reject("Media access changed");
+            return;
+        }
         if (!PUBLIC_WRITE_BUSY.compareAndSet(false, true)) {
             call.reject("Public media write already running");
             return;
@@ -1546,6 +1554,11 @@ public class SecureVaultPlugin extends Plugin {
             String savedPath = null;
             boolean complete = false;
             try (InputStream bytes = PublicMediaStreams.fromBase64(base64)) {
+                // Do not start publication under a newer grant if the worker
+                // was delayed. Once admitted, retain the existing verified
+                // write/rollback contract; do not delete a committed copy.
+                if (publicSource && !canReadOriginalMediaGrant(sourceGrants, sourceEpoch))
+                    throw new SecurityException("Media access changed");
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     Uri collection = mime.startsWith("video/")
                             ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -1621,7 +1634,7 @@ public class SecureVaultPlugin extends Plugin {
             return;
         }
 
-        writePublicFileAsync(call, base64, name, mime, relative, expectedBytes);
+        writePublicFileAsync(call, base64, name, mime, relative, expectedBytes, false);
     }
 
     // ── save an edited image back to public storage ──────────────────────
@@ -1648,6 +1661,7 @@ public class SecureVaultPlugin extends Plugin {
             return;
         }
         writePublicFileAsync(call, base64, name, mime,
-                Environment.DIRECTORY_PICTURES + "/NovaGallery", expectedBytes);
+                Environment.DIRECTORY_PICTURES + "/NovaGallery", expectedBytes,
+                Boolean.TRUE.equals(call.getBoolean("publicMedia", false)));
     }
 }
