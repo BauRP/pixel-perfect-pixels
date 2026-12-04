@@ -1418,3 +1418,23 @@ it.each(["resolved", "rejected", "legacy"] as const)("recovers a missed final co
     expect(mock.privacyForm).toHaveBeenCalledTimes(1);
   } finally {stop();}
 });
+
+it("recovers pending UMP on actual reconnection without repeating reads or requesting ads after denial", async () => {
+  mock.getNetworkState.mockResolvedValue({status:"none"});
+  mock.getConsentStatus.mockResolvedValue({required:true,resolved:false,canRequestAds:false});
+  const {activateNativeAdSlot,getNativeAdState} = await import("./native-ads");
+  const stop = activateNativeAdSlot();
+  try {
+    await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_PENDING"));
+    await vi.waitFor(() => expect(mock.getConsentStatus).toHaveBeenCalledTimes(1));
+    await new Promise(resolve => setTimeout(resolve,0));
+    mock.getConsentStatus.mockResolvedValue({required:true,resolved:true,canRequestAds:false});
+    mock.events.get("networkChanged")!({status:"online"});
+    mock.events.get("networkChanged")!({status:"online"});
+    await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
+    mock.events.get("networkChanged")!({status:"none"});
+    mock.events.get("networkChanged")!({status:"online"});
+    expect(mock.getConsentStatus).toHaveBeenCalledTimes(2);
+    expect(mock.loadAd).not.toHaveBeenCalled();
+  } finally {stop();}
+});

@@ -226,7 +226,7 @@ function normalizeNetwork(status: unknown): NetStatus {
   return status === "online" || status === "none" ? status : "unvalidated";
 }
 
-function onNetwork(raw: unknown) {
+function onNetwork(raw: unknown, nativeEvent = false) {
   const status = normalizeNetwork(raw);
   const wasWaiting = waitingForCurrentNetwork();
   networkFreshness.advance();
@@ -234,7 +234,13 @@ function onNetwork(raw: unknown) {
   net = status;
   // Connectivity is independent of UMP. Never overwrite a pending/refused
   // consent state with a network error while requests are forbidden.
-  if (!canRequestAds) return;
+  if (!canRequestAds) {
+    // Recover a lost UMP callback on an actual reconnection, not on every
+    // duplicate online event or after an explicit final refusal.
+    if (nativeEvent && prev !== "online" && status === "online" && state === "CONSENT_PENDING")
+      void refreshPendingConsent();
+    return;
+  }
   if (state === "LOADED") {
     // A native creative can expire while disconnected without a delivered
     // adGone callback. Verify the existing creative once on reconnection
@@ -513,7 +519,7 @@ async function initializeNativeAds(): Promise<void> {
   // Retire queued callbacks from a partially registered listener generation.
   let active = true;
   try {
-    handles.push(await registerAdListener("networkChanged", () => NativeAds.addListener("networkChanged", (d) => { if (active) onNetwork(d?.status); })));
+    handles.push(await registerAdListener("networkChanged", () => NativeAds.addListener("networkChanged", (d) => { if (active) onNetwork(d?.status, true); })));
     // A creative event received before the bridge verifies its build
     // identity cannot authorize display. The subsequent load call can
     // recover an existing native creative via ALREADY_LOADED.

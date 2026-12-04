@@ -27,6 +27,18 @@ public class MediaAccessPolicyTest {
         assertTrue(MediaAccessPolicy.isSameAccess(selected, 10, selected, 10, false, true));
     }
 
+    @Test public void publicShareCannotOutliveItsOriginalGrantOrForeground() {
+        int selected = MediaAccessPolicy.SELECTED;
+        int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
+        assertTrue(SecureVaultPlugin.canSharePublicSelection(selected, 2, selected, 2, false, true));
+        assertTrue(SecureVaultPlugin.canSharePublicSelection(full, 2, full, 2, false, true));
+        assertFalse(SecureVaultPlugin.canSharePublicSelection(selected, 2, full, 2, false, true));
+        assertFalse(SecureVaultPlugin.canSharePublicSelection(full, 2, full, 3, false, true));
+        assertFalse(SecureVaultPlugin.canSharePublicSelection(full, 2, full, 2, true, true));
+        assertFalse(SecureVaultPlugin.canSharePublicSelection(full, 2, full, 2, false, false));
+        assertFalse(SecureVaultPlugin.canSharePublicSelection(0, 2, 0, 2, false, true));
+    }
+
     @Test public void destructiveSelectionExpiresOnPermissionOrLifecycleChange() {
         int partial = MediaAccessPolicy.SELECTED;
         assertTrue(MediaAccessPolicy.canUseDeletionSelection(partial, 2, partial, 2, false, true));

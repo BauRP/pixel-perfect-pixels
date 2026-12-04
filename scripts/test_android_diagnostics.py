@@ -44,6 +44,21 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(summary["app_crashes"], 1)
         self.assertEqual(summary["diagnosis"], "GALLERY_PROCESS_CRASH")
 
+    def test_separate_root_provider_and_dom_probe_markers_do_not_infer_success(self):
+        log = "\n".join([
+            "[NovaBoot] react-root-committed",
+            "[NovaBoot] react-initial-flush-finished",
+            "[NovaBoot] router-provider-committed",
+            "[NovaBoot] root-route-committed",
+            "W/NovaGalleryBoot( 7): DOM probe stage=before-reload result=CALLBACK_TIMEOUT",
+            "W/NovaGalleryBoot( 7): DOM probe stage=native-fallback result=CALLBACK_TIMEOUT",
+        ])
+        summary = classify(log, "Java tests: 1 | native shell smoke: 1 | script: 1", "", "painted")
+        for name in ("react_initial_flush_finished", "router_provider_committed", "root_route_committed"):
+            self.assertEqual(summary["boot_phases"][name], 1)
+        self.assertEqual(summary["dom_probe_callback_timeouts"], 2)
+        self.assertEqual(summary["diagnosis"], "ROUTE_NOT_VISIBLE_AFTER_REACT_COMMIT")
+
     def test_router_failure_precedes_generic_route_timeout(self):
         summary = classify(
             "[NovaBoot] react-root-committed\n[NovaBoot] router-load-rejected",

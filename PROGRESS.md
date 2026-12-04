@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №356 SUCCESS; SDK37 №289 SUCCESS, 98/98 native tests, blank=0 wrong_foreground=0. Matrix №314: API34/36/37 PASS; Google29/30/33 and AOSP29/30/33 FAIL; API24/26 cancelled. Current grant receipt/UMP legacy form package pending CI.
+> APK №357 SUCCESS; SDK37 №290 SUCCESS, 98/98 native tests, blank=0 wrong_foreground=0. Matrix №315: API24/34/36/37 and AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 cancelled. Current share/UMP package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -29,23 +29,47 @@
 - 8\. 🟢 **Удаление и восстановление** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 9\. Реклама и UMP · **99,8%** · 🟢 +0,3 п.п.
+- 9\. Реклама и UMP · **100%** · 🟢 +0,2 п.п. (реализация; CI pending)
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
 - 10\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **68,2%** · 🟢 +0,8 п.п.
+- 11\. Android 17 · **69,2%** · 🟢 +1,0 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 8/11 зелёных. Общий детальный индекс: 96,55%; предыдущий: 96,45%; прирост +0,10 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 по реализации, 8/11 зелёных. Общий детальный индекс: 96,65%; предыдущий: 96,55%; прирост +0,11 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-04 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
 
-**Текущий учёт реализации:** пакет «Retire changed media grant rows and reconcile incomplete UMP form receipts» (родительский SHA dd4b2f42218f04ab6281d7d215a7a5943872ce9a; точный SHA пакета — коммит с этой записью). Android17 +0,8 п.п. за retirement старых native row objects, кэша и pending reads при подтверждённой смене permission, включая unchanged-full native receipt и partial-to-full upgrade до неудачного MediaStore query. UMP +0,3 п.п. за bounded reconciliation неполного/legacy ответа закрытия формы при более новом pending-событии и потерянном финальном событии. Остальные 0. Среднее 1062/11 = 96,54545% (96,55%), прирост 1,1/11 = 0,10 п.п. Восемь зелёных направлений, CI отдельно. Не начислять предыдущий PASS повторно.
+**Текущий учёт реализации:** пакет «Bind public media share admission and recover pending consent on reconnect» (родительский SHA 63a2bbf35922ffe7d13dfde26ff45bd1dacf50ce; точный SHA пакета — коммит с этой записью). Android17 +1,0 п.п. за native public-share admission under original grant fingerprint, lifecycle epoch and foreground across provider checks and chooser launch, both single and album, including legacy public file staging. UMP +0,2 п.п. за reconciliation pending consent on actual native network reconnect, without repeat reads or retry after final refusal: 100% implementation pending targeted CI; not green yet. Startup 94%, 0: diagnostics extended, no causal fix yet. Остальные 0. Среднее 1063,2/11 = 96,654545% (96,65%), прирост 1,2/11 = 0,10909 п.п. (+0,11). Восемь зелёных, один 100% pending; CI отдельно. No repeated credit for parent PASS.
+
+> **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
+
+**Пункт №3. Чтение AGENTS2.md**
+
+Если правила не менялись, использовать уже известные инструкции. Не перечитывать весь документ заново.
+
+**Пункт №5. Чтение PROGRESS.md**
+
+Читать только актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.
+
+**Пункт №6. Чтение ARCHITECTURE.md**
+
+Читать только описание той части приложения, над которой предстоит работать.
+
+Сверять актуальность правил по версии файла; при изменении или отсутствии известных инструкций прочитать необходимые правила. Использовать доступное ограниченное чтение по диапазонам строк, а не загружать весь неизменившийся документ для получения сводки. AGENTS.md Lovable учитывать и не изменять. Полное техническое получение файла, когда оно необходимо исключительно для безопасного сохранения документации и истории, не является повторным изучением истории.
+
+- Этап 1, 80/20. Native public single/album share requires original grant and foreground epoch at admission, worker and chooser; a changed permission or hidden Activity refuses stale sharing, staged public copy cleaned on failure. Decrypted Safe base64 flow retains existing policy. UMP pending-only status recovery on actual native offline-to-online edge, no duplicate reads, no retry after final refusal. Startup diagnostic summary separates existing initial flush/provider/root markers and DOM probe callback timeouts without changing PASS criteria or runtime. Added focused TS, native and Python regression cases. No SDK, new permissions, encryption, ad IDs, design, signing or main changes. Structural edit assertions only; local Android execution not claimed; current CI pending.
+- [APK №357](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47218573766) SUCCESS (81 TS test files passed); [SDK37 №290](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47218573773) compile/runtime SUCCESS, 98/98, blank=0 wrong_foreground=0 on parent 63a2bbf35922ffe7d13dfde26ff45bd1dacf50ce. [Matrix №315](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47218573758) producer/API24/34/36/37/AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 cancelled. API29 98 tests/9 failures, blank=6, no gallery process crash; no new causal startup fix. Signed RC skipped, credentials unverified; exact-source matrix and SDK37 checkpoint remain mandatory.
+- Next: confirm UMP and mark green if addressed checks pass; focus Android17 remaining original criteria and causal startup investigation based on new diagnostics. Physical-device checks excluded; no passive waiting. AGENTS2.md unchanged.
+
+> **2026-12-04 — preceding changed grant row and incomplete UMP receipt package (archive):**
+>
+> **Текущий учёт реализации:** пакет «Retire changed media grant rows and reconcile incomplete UMP form receipts» (родительский SHA dd4b2f42218f04ab6281d7d215a7a5943872ce9a; точный SHA пакета — коммит с этой записью). Android17 +0,8 п.п. за retirement старых native row objects, кэша и pending reads при подтверждённой смене permission, включая unchanged-full native receipt и partial-to-full upgrade до неудачного MediaStore query. UMP +0,3 п.п. за bounded reconciliation неполного/legacy ответа закрытия формы при более новом pending-событии и потерянном финальном событии. Остальные 0. Среднее 1062/11 = 96,54545% (96,55%), прирост 1,1/11 = 0,10 п.п. Восемь зелёных направлений, CI отдельно. Не начислять предыдущий PASS повторно.
 
 > **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
 

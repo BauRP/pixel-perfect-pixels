@@ -1127,24 +1127,44 @@ public class SecureVaultPlugin extends Plugin {
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private static final class ShareTicket {
         final Activity owner;
+        final boolean publicMedia;
+        final int grants;
+        final long epoch;
         final java.util.concurrent.atomic.AtomicBoolean completed =
                 new java.util.concurrent.atomic.AtomicBoolean(false);
-        ShareTicket(Activity owner) { this.owner = owner; }
+        ShareTicket(Activity owner, boolean publicMedia, int grants, long epoch) {
+            this.owner = owner;
+            this.publicMedia = publicMedia;
+            this.grants = grants;
+            this.epoch = epoch;
+        }
     }
 
-    private ShareTicket beginNativeShare(PluginCall call) {
+    static boolean canSharePublicSelection(int originalGrants, long originalEpoch,
+            int currentGrants, long currentEpoch, boolean permissionDialogOpen, boolean foreground) {
+        return MediaAccessPolicy.canUseDeletionSelection(originalGrants, originalEpoch,
+                currentGrants, currentEpoch, permissionDialogOpen, foreground);
+    }
+
+    private ShareTicket beginNativeShare(PluginCall call, boolean publicMedia) {
         Activity owner = getActivity();
+        long epoch = publicMedia ? mediaAccessEpoch.get() : 0;
+        int grants = publicMedia ? mediaGrantMask() : 0;
         if (owner == null || owner.isFinishing() || owner.isDestroyed()
+                || (publicMedia && !canSharePublicSelection(grants, epoch,
+                        mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground))
                 || !SHARE_BUSY.compareAndSet(false, true)) {
             call.reject("Share unavailable or busy");
             return null;
         }
-        return new ShareTicket(owner);
+        return new ShareTicket(owner, publicMedia, grants, epoch);
     }
 
     private boolean ownsShare(ShareTicket ticket) {
         return getActivity() == ticket.owner && !ticket.owner.isFinishing()
-                && !ticket.owner.isDestroyed();
+                && !ticket.owner.isDestroyed()
+                && (!ticket.publicMedia || canSharePublicSelection(ticket.grants, ticket.epoch,
+                        mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground));
     }
 
     private void finishNativeShare(PluginCall call, ShareTicket ticket, boolean success, File staged) {
@@ -1194,11 +1214,12 @@ public class SecureVaultPlugin extends Plugin {
         // chunks off the Android UI thread, using a distinct private directory
         // for every share so repeated names can never overwrite another export.
         final File cacheRoot = getContext().getCacheDir();
-        final ShareTicket ticket = beginNativeShare(call);
+        final ShareTicket ticket = beginNativeShare(call, expectedBytes < 0);
         if (ticket == null) return;
         Runnable worker = () -> {
             File staged = null;
             try {
+                if (!ownsShare(ticket)) throw new IOException("Share unavailable");
                 final Uri uri;
                 String effectiveMime = mime;
                 if (base64 != null && !base64.isEmpty()) {
@@ -1317,7 +1338,7 @@ public class SecureVaultPlugin extends Plugin {
             // An unreadable or removed item must not launch a partial share.
             final String mime = MediaSharePolicy.chooserMimeForUris(uris);
             final String title = call.getString("title", "Share album");
-            final ShareTicket ticket = beginNativeShare(call);
+            final ShareTicket ticket = beginNativeShare(call, true);
             if (ticket == null) return;
             Runnable worker = () -> {
                 try {
