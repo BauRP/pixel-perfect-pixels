@@ -253,16 +253,16 @@ public class SecureVaultPlugin extends Plugin {
     // Read shared media by MediaStore content URIs: works with scoped storage.
     @PluginMethod
     public void getMediaItems(PluginCall call) {
-        new Thread(() -> {
-            long beforeEpoch = mediaAccessEpoch.get();
-            int beforeGrants = mediaGrantMask();
-            String beforePermission = mediaPermissionState(beforeGrants);
+        final long beforeEpoch = mediaAccessEpoch.get();
+        final int beforeGrants = mediaGrantMask();
+        final String beforePermission = mediaPermissionState(beforeGrants);
+        final boolean admitted = canReadOriginalMediaGrant(beforeGrants, beforeEpoch);
+        Runnable worker = () -> {
             JSArray items = new JSArray();
-            if (!mediaForeground || pendingMediaCall != null ||
-                    (!"granted".equals(beforePermission) && !"partial".equals(beforePermission))) {
+            if (!admitted || !canReadOriginalMediaGrant(beforeGrants, beforeEpoch)) {
                 JSObject result = new JSObject();
                 result.put("items", items);
-                result.put("permissionState", beforePermission);
+                result.put("permissionState", mediaPermissionState());
                 result.put("permissionChanged", true);
                 call.resolve(result);
                 return;
@@ -324,8 +324,7 @@ public class SecureVaultPlugin extends Plugin {
                 int afterGrants = mediaGrantMask();
                 String afterPermission = mediaPermissionState(afterGrants);
                 boolean permissionChanged = !beforePermission.equals(afterPermission) ||
-                        !MediaAccessPolicy.isSameAccess(beforeGrants, beforeEpoch,
-                                afterGrants, mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground);
+                        !canReadOriginalMediaGrant(beforeGrants, beforeEpoch);
                 JSObject result = new JSObject();
                 // A query started with a wider grant must never publish that
                 // result after the OS reports a narrower grant.
@@ -338,7 +337,14 @@ public class SecureVaultPlugin extends Plugin {
                 // Avoid exposing any personal filenames from provider exceptions.
                 call.reject("MediaStore scan temporarily unavailable");
             }
-        }, "nova-media-scan").start();
+        };
+        try { new Thread(worker, "nova-media-scan").start(); }
+        catch (RuntimeException unavailable) { call.reject("MediaStore scan temporarily unavailable"); }
+    }
+
+    private boolean canReadOriginalMediaGrant(int grants, long epoch) {
+        return instance == this && MediaAccessPolicy.canReadPublicMedia(grants, epoch,
+                mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground);
     }
 
     // Across activity recreation, a stalled legacy provider must not create
@@ -388,6 +394,12 @@ public class SecureVaultPlugin extends Plugin {
             call.resolve(result);
             return;
         }
+        final long beforeEpoch = mediaAccessEpoch.get();
+        final int beforeGrants = mediaGrantMask();
+        if (!canReadOriginalMediaGrant(beforeGrants, beforeEpoch)) {
+            call.reject("Media access unavailable");
+            return;
+        }
         if (!IMAGE_THUMBNAIL_PERMITS.tryAcquire()) {
             call.reject("Thumbnail workers temporarily busy");
             return;
@@ -400,10 +412,7 @@ public class SecureVaultPlugin extends Plugin {
             Runnable timeout = cancellation::cancel;
             handler.postDelayed(timeout, 8000);
             try {
-                long beforeEpoch = mediaAccessEpoch.get();
-                int beforeGrants = mediaGrantMask();
-                String before = mediaPermissionState(beforeGrants);
-                if (!mediaForeground || pendingMediaCall != null || (!"granted".equals(before) && !"partial".equals(before)))
+                if (!canReadOriginalMediaGrant(beforeGrants, beforeEpoch))
                     throw new SecurityException("Media access unavailable");
                 ContentResolver resolver = getContext().getContentResolver();
                 if (modern) {
@@ -438,8 +447,7 @@ public class SecureVaultPlugin extends Plugin {
                 if (!scaled.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
                         || bytes.size() <= 0 || bytes.size() > 262144
                         || cancellation.isCanceled() ||
-                        !MediaAccessPolicy.isSameAccess(beforeGrants, beforeEpoch, mediaGrantMask(),
-                                mediaAccessEpoch.get(), pendingMediaCall != null, mediaForeground))
+                        !canReadOriginalMediaGrant(beforeGrants, beforeEpoch))
                     throw new IOException("Thumbnail unavailable");
                 JSObject result = new JSObject();
                 result.put("supported", true);

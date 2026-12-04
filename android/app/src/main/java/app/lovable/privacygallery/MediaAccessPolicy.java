@@ -21,6 +21,14 @@ final class MediaAccessPolicy {
         return null;
     }
 
+    /** Public read admission must retain the grant/epoch captured by the
+     * bridge caller, not borrow a newer grant when a worker finally starts. */
+    static boolean canReadPublicMedia(int before, long beforeEpoch, int after, long afterEpoch,
+                                      boolean permissionDialogOpen, boolean foreground) {
+        return grantedState(before) != null
+                && isSameAccess(before, beforeEpoch, after, afterEpoch, permissionDialogOpen, foreground);
+    }
+
     /** Destructive selection preflight expires on access/lifecycle changes.
      * Partial grants still allow explicitly selected, provider-checked rows. */
     static boolean canUseDeletionSelection(int before, long beforeEpoch, int after, long afterEpoch,

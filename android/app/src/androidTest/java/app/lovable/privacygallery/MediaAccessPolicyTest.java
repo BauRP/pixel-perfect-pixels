@@ -27,6 +27,18 @@ public class MediaAccessPolicyTest {
         assertTrue(MediaAccessPolicy.isSameAccess(selected, 10, selected, 10, false, true));
     }
 
+    @Test public void delayedScanAndThumbnailCannotBorrowNewGrantAtWorkerStart() {
+        int selected = MediaAccessPolicy.SELECTED;
+        int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
+        assertTrue(MediaAccessPolicy.canReadPublicMedia(selected, 7, selected, 7, false, true));
+        assertTrue(MediaAccessPolicy.canReadPublicMedia(full, 7, full, 7, false, true));
+        assertFalse(MediaAccessPolicy.canReadPublicMedia(selected, 7, full, 7, false, true));
+        assertFalse(MediaAccessPolicy.canReadPublicMedia(full, 7, full, 9, false, true));
+        assertFalse(MediaAccessPolicy.canReadPublicMedia(full, 7, full, 7, true, true));
+        assertFalse(MediaAccessPolicy.canReadPublicMedia(full, 7, full, 7, false, false));
+        assertFalse(MediaAccessPolicy.canReadPublicMedia(0, 7, 0, 7, false, true));
+    }
+
     @Test public void publicShareCannotOutliveItsOriginalGrantOrForeground() {
         int selected = MediaAccessPolicy.SELECTED;
         int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;

@@ -59,6 +59,20 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(summary["dom_probe_callback_timeouts"], 2)
         self.assertEqual(summary["diagnosis"], "ROUTE_NOT_VISIBLE_AFTER_REACT_COMMIT")
 
+    def test_initial_commit_layout_report_is_not_a_paint_certificate(self):
+        log = "\n".join([
+            "[NovaBoot] react-root-committed",
+            "[NovaBoot] initial-layout-report-start",
+            "[NovaBoot] initial-layout-report-finished",
+            "[NovaBoot] initial-layout-report-start",
+            "[NovaBoot] initial-layout-report-failed",
+        ])
+        result = classify(log, "Java tests: 1 | native shell smoke: 1 | script: 1", "", "painted")
+        self.assertEqual(result["boot_phases"]["initial_layout_report_start"], 2)
+        self.assertEqual(result["boot_phases"]["initial_layout_report_finished"], 1)
+        self.assertEqual(result["boot_phases"]["initial_layout_report_failed"], 1)
+        self.assertNotEqual(result["diagnosis"], "PASS_WITH_CONFIRMED_PAINT")
+
     def test_router_failure_precedes_generic_route_timeout(self):
         summary = classify(
             "[NovaBoot] react-root-committed\n[NovaBoot] router-load-rejected",

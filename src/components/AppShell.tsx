@@ -279,6 +279,20 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", schedule);
     window.addEventListener("focus", schedule);
+    if (import.meta.env.VITE_CAPACITOR_BUILD === "1") {
+      // Matrix 316: the native root and its child route committed on API29,
+      // but deferred layout reporting did not reliably reach Android.
+      // Take one real measurement inside the native layout commit, before
+      // depending on rAF/timer callbacks. Keep the existing watchdog and
+      // strict native acknowledgement; this is NOT a readiness shortcut.
+      console.info("[NovaBoot] initial-layout-report-start");
+      try {
+        report();
+        console.info("[NovaBoot] initial-layout-report-finished");
+      } catch {
+        console.warn("[NovaBoot] initial-layout-report-failed");
+      }
+    }
     return () => {
       disposed = true;
       publishLayout.dispose();

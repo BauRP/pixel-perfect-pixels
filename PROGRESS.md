@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №357 SUCCESS; SDK37 №290 SUCCESS, 98/98 native tests, blank=0 wrong_foreground=0. Matrix №315: API24/34/36/37 and AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 cancelled. Current share/UMP package pending CI.
+> APK №358 SUCCESS; SDK37 №291 SUCCESS, 99/99 native tests, blank=0 wrong_foreground=0. Matrix №316: API24/34/36/37 and AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 cancelled. UMP confirmed green; current native read/initial layout package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -29,23 +29,47 @@
 - 8\. 🟢 **Удаление и восстановление** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 9\. Реклама и UMP · **100%** · 🟢 +0,2 п.п. (реализация; CI pending)
+- 9\. 🟢 **Реклама и UMP** · **100%** · 0
   
-  🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
+  🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
 - 10\. Стабильность запуска · **94%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **69,2%** · 🟢 +1,0 п.п.
+- 11\. Android 17 · **70,2%** · 🟢 +1,0 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 по реализации, 8/11 зелёных. Общий детальный индекс: 96,65%; предыдущий: 96,55%; прирост +0,11 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 96,75%; предыдущий: 96,65%; прирост +0,09 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-04 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
 
-**Текущий учёт реализации:** пакет «Bind public media share admission and recover pending consent on reconnect» (родительский SHA 63a2bbf35922ffe7d13dfde26ff45bd1dacf50ce; точный SHA пакета — коммит с этой записью). Android17 +1,0 п.п. за native public-share admission under original grant fingerprint, lifecycle epoch and foreground across provider checks and chooser launch, both single and album, including legacy public file staging. UMP +0,2 п.п. за reconciliation pending consent on actual native network reconnect, without repeat reads or retry after final refusal: 100% implementation pending targeted CI; not green yet. Startup 94%, 0: diagnostics extended, no causal fix yet. Остальные 0. Среднее 1063,2/11 = 96,654545% (96,65%), прирост 1,2/11 = 0,10909 п.п. (+0,11). Восемь зелёных, один 100% pending; CI отдельно. No repeated credit for parent PASS.
+**Текущий учёт реализации:** пакет «Bind native media read admission and measure initial layout at native commit» (родительский SHA e8b3e159868bea0034c208c4d8be271aed8784d6; точный SHA пакета — коммит с этой записью). Реклама/UMP 100%, зелёное после PASS №358/№291, прирост 0 (не повторять ранее начисленное). Android17 +1,0 п.п. за фиксацию исходного grant fingerprint/lifecycle epoch при admission native MediaStore scan и image/video thumbnail, повторную проверку перед worker read и перед публикацией, обработку невозможности запустить scan worker. Запуск 94%, 0: внедрён один контролируемый native-only эксперимент по фактическим данным №316, причинное исправление ещё не подтверждено. Остальные 0. Среднее 1064,2/11 = 96,74545% (96,75%), прирост 1,0/11 = 0,0909 п.п. (+0,09). Девять зелёных направлений. CI отдельно.
+
+> **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
+
+**Пункт №3. Чтение AGENTS2.md**
+
+Если правила не менялись, использовать уже известные инструкции. Не перечитывать весь документ заново.
+
+**Пункт №5. Чтение PROGRESS.md**
+
+Читать только актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.
+
+**Пункт №6. Чтение ARCHITECTURE.md**
+
+Читать только описание той части приложения, над которой предстоит работать.
+
+Сверять актуальность правил по версии файла; при изменении или отсутствии известных инструкций прочитать необходимые правила. Использовать доступное ограниченное чтение по диапазонам строк, а не загружать весь неизменившийся документ для получения сводки. AGENTS.md Lovable учитывать и не изменять. Полное техническое получение файла, когда оно необходимо исключительно для безопасного сохранения документации и истории, не является повторным изучением истории.
+
+- Этап 1, 80/20. MediaStore scan and image/video thumbnails now capture the original media grant and lifecycle epoch before starting the worker, validate at worker entry and before publishing, and reject retired Activity/permission/foreground. A scan that loses authorization returns an empty changed-grant receipt, not a successful empty library. Thumbnail workers retain prior memory/size/cancellation limits. Native-only initial layout measurement runs once in the layout commit, independent of the first deferred rAF/timer; existing native geometry and screenshot acceptance are unchanged. The diagnostic markers distinguish report start/finish/failure. Two focused native/Python regression cases; structural edit assertions only, new CI pending. No SDK, requested permissions, crypto, data format, ad IDs, design, signing or main changes.
+- [APK №358](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47247306698) SUCCESS (81 TS test files passed); [SDK37 №291](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47247306685) compile/runtime SUCCESS 99/99, blank=0 wrong_foreground=0 on parent e8b3e159868bea0034c208c4d8be271aed8784d6. [Matrix №316](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47247306679) producer/API24/34/36/37/AOSP33 PASS; Google29/30/33 and AOSP29/30 FAIL; API26 cancelled. API29 99 tests/9 failures, blank=6, 13 initial flush/provider/root commits, 13 route-load-resolved and 13 waiting-for-layout markers, only 1 native layout ready and 12 DOM callback timeouts. Healthy AOSP33 99/99, 0 timeouts and 0 blanks. Hypothesis: the first actual geometry report may be starved after commit; one direct initial report only, no GPU/reload changes and no weakened acceptance. Counts are aggregate observations, not matched per launch. Signed RC skipped, credentials unverified, exact-source matrix and SDK37 checkpoint remain mandatory.
+- Next: inspect initial-layout markers and real screenshot/foreground results of this experiment, finish remaining Android17 permissions/system/release criteria. Personal-device testing excluded; no passive waiting. AGENTS2.md unchanged.
+
+> **2026-12-04 — preceding public-share and UMP reconnect package (archive):**
+>
+> **Текущий учёт реализации:** пакет «Bind public media share admission and recover pending consent on reconnect» (родительский SHA 63a2bbf35922ffe7d13dfde26ff45bd1dacf50ce; точный SHA пакета — коммит с этой записью). Android17 +1,0 п.п. за native public-share admission under original grant fingerprint, lifecycle epoch and foreground across provider checks and chooser launch, both single and album, including legacy public file staging. UMP +0,2 п.п. за reconciliation pending consent on actual native network reconnect, without repeat reads or retry after final refusal: 100% implementation pending targeted CI; not green yet. Startup 94%, 0: diagnostics extended, no causal fix yet. Остальные 0. Среднее 1063,2/11 = 96,654545% (96,65%), прирост 1,2/11 = 0,10909 п.п. (+0,11). Восемь зелёных, один 100% pending; CI отдельно. No repeated credit for parent PASS.
 
 > **Читать только эту актуальную сводку, оставшиеся задачи и точку остановки. Не перечитывать всю историю разработки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Обновлять сводку при изменении кода, утверждённых правил/плана, значимых результатов CI или точки продолжения. Обычный вопрос без новых фактов — без записи/коммита. Исторические разделы сохранены.
 
