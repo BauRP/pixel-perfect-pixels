@@ -638,10 +638,13 @@ function MediaViewer({
     if (item.kind !== "image") { setEditMode(false); return; }
     setBusy(true);
     try {
+      const native = isNative();
+      const isCurrent = native ? captureMediaAccess(item) : undefined;
+      if (isCurrent?.() === false) throw new Error("Media access changed");
       const base64 = await renderEdited(item.url, edits);
       const name = `${item.name.replace(/\.[^.]+$/, "")}_edited.jpg`;
-      if (isNative()) {
-        await saveEditedImage(base64, name, "image/jpeg");
+      if (native) {
+        await saveEditedImage(base64, name, "image/jpeg", isCurrent);
         await deviceScan.scan();
       } else {
         const a = document.createElement("a");

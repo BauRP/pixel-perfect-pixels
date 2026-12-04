@@ -260,7 +260,7 @@ async function withPublicMediaWrite<T>(write: () => Promise<T>): Promise<T> {
 }
 
 export async function saveEditedImage(
-  base64: string, name: string, mime = "image/jpeg",
+  base64: string, name: string, mime = "image/jpeg", isCurrent?: () => boolean,
 ): Promise<string> {
   if (!isNative()) return "";
   const expectedBytes = compactBase64Length(base64);
@@ -269,6 +269,7 @@ export async function saveEditedImage(
       !/^image\/[a-z0-9][a-z0-9.+-]*$/.test(normalizedMime))
     throw new Error("Invalid edited image data");
   return withPublicMediaWrite(async () => {
+    if (isCurrent?.() === false) throw new Error("Media access changed");
     const res = await SecureVault.saveImage({ base64, name, mime: normalizedMime, expectedBytes });
     const path = res?.path;
     if (!isPublishedMediaDestination(path) || res?.bytesWritten !== expectedBytes ||

@@ -200,8 +200,15 @@ public class MainActivity extends BridgeActivity {
 
     /** Called by the SystemInsets plugin after the React gallery shell mounts. */
     public void onGalleryUiReady(JSObject metrics) {
-        mainHandler.post(() -> {
-            if (isFinishing() || isDestroyed()) return;
+        onGalleryUiReady(metrics, () -> {}, () -> {});
+    }
+
+    void onGalleryUiReady(JSObject metrics, Runnable processed, Runnable unavailable) {
+        if (!mainHandler.post(() -> {
+            if (isFinishing() || isDestroyed()) {
+                unavailable.run();
+                return;
+            }
             latestUiLayout = metrics;
             String issue = metrics == null
                     ? "MISSING_METRICS" : metrics.optString("layoutIssue", "NO_LAYOUT_VERDICT");
@@ -215,7 +222,13 @@ public class MainActivity extends BridgeActivity {
             boolean valid = "OK".equals(issue) && metrics != null
                     && metrics.optBoolean("nativeInsetsReady", false)
                     && metrics.optInt("links", 0) == 3;
-            if (!valid) return;
+            if (!valid) {
+                // Negative evidence is useful and may be acknowledged;
+                // an invalid claimed OK must never become JS readiness.
+                if ("OK".equals(issue)) unavailable.run();
+                else processed.run();
+                return;
+            }
             boolean firstMount = !galleryUiReady;
             galleryUiReady = true;
             if (firstMount) Log.i("NovaGalleryBoot", "React gallery UI mounted");
@@ -229,7 +242,8 @@ public class MainActivity extends BridgeActivity {
                 if (parent != null) parent.removeView(bootRecoveryView);
                 bootRecoveryView = null;
             }
-        });
+            processed.run();
+        })) unavailable.run();
     }
 
     /**

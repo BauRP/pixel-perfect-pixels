@@ -29,6 +29,10 @@ public class SystemInsetsPlugin extends Plugin {
     private String lastPublishedInsets = null;
     private WebView observedWebView;
     private boolean destroyed;
+    private final java.util.concurrent.atomic.AtomicBoolean firstReadLogged =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private boolean firstMeasuredLogged;
+    private boolean firstPendingLogged;
 
     /** One consistent snapshot for changes and for the first JS request. */
     private JSObject snapshot(View view, WindowInsetsCompat windowInsets) {
@@ -156,12 +160,16 @@ public class SystemInsetsPlugin extends Plugin {
             call.reject("Gallery activity is not available");
             return;
         }
-        ((MainActivity) activity).onGalleryUiReady(call.getData());
-        call.resolve();
+        // Resolve only after the Activity has actually consumed the
+        // evidence on the UI thread, not merely queued a Runnable.
+        ((MainActivity) activity).onGalleryUiReady(call.getData(), call::resolve,
+                () -> call.reject("Gallery layout evidence unavailable"));
     }
 
     @PluginMethod
     public void getInsets(PluginCall call) {
+        if (firstReadLogged.compareAndSet(false, true))
+            android.util.Log.i("NovaGalleryBoot", "Insets bridge request received");
         // JS may request insets before an onApplyWindowInsets event arrives.
         // Obtain a fresh root snapshot on the UI thread, and keep the
         // subscription for later changes (rotation/buttons/gestures/keyboard).
@@ -191,6 +199,10 @@ public class SystemInsetsPlugin extends Plugin {
                 // Real OS WindowInsets events continue through publish() in
                 // onApplyWindowInsets, so gesture/3-button/IME updates remain.
                 JSObject measured = snapshot(source, current);
+                if (!firstMeasuredLogged) {
+                    firstMeasuredLogged = true;
+                    android.util.Log.i("NovaGalleryBoot", "Insets bridge measured reply");
+                }
                 call.resolve(measured);
                 return;
             }
@@ -198,6 +210,10 @@ public class SystemInsetsPlugin extends Plugin {
             ViewCompat.requestApplyInsets(source);
             JSObject pending = new JSObject();
             pending.put("measured", false);
+            if (!firstPendingLogged) {
+                firstPendingLogged = true;
+                android.util.Log.i("NovaGalleryBoot", "Insets bridge pending reply");
+            }
             call.resolve(pending);
         });
     }

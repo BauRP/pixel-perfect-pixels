@@ -57,6 +57,14 @@ describe("verified edited image export",()=>{
     mock.save.mockResolvedValueOnce({path:"/storage/emulated/0/Pictures/NovaGallery/edited.jpg",bytesWritten:1});
     expect(await saveEditedImage("AQ==","edited.jpg")).toContain("/Pictures/NovaGallery/");
   });
+  it("does not submit an edited gallery export after its original authorization expires",async()=>{
+    const {saveEditedImage}=await import("./native-vault");
+    await expect(saveEditedImage("AQI=","edited.jpg","image/jpeg",()=>false)).rejects.toThrow("Media access changed");
+    expect(mock.save).not.toHaveBeenCalled();
+    mock.save.mockResolvedValueOnce({path,bytesWritten:2});
+    await expect(saveEditedImage("AQI=","edited.jpg","image/jpeg",()=>true)).resolves.toBe(path);
+    expect(mock.save).toHaveBeenCalledTimes(1);
+  });
   it("rejects incomplete and wrong-collection export confirmations",async()=>{
     const {saveEditedImage}=await import("./native-vault");
     for(const receipt of [null,{path},{path,bytesWritten:1},{path,bytesWritten:3},

@@ -109,11 +109,23 @@ export function initSystemInsets(): void {
   // Only read-only snapshots may be retired on timeout. A late result
   // cannot update CSS and at most two native callbacks can be outstanding.
   const readSnapshot = createBoundedSnapshotReader(() => nativeInsets.getInsets(), 5000);
+  let firstRequestLogged = false;
+  let firstTrustedReplyLogged = false;
   const refresh = createSingleFlightRefresh(async () => {
     const versionAtRequest = pushedVersion;
+    if (!firstRequestLogged) {
+      firstRequestLogged = true;
+      console.info("[NovaBoot] insets-read-start");
+    }
     try {
       const snapshot = await readSnapshot();
-      if (versionAtRequest === pushedVersion) apply(snapshot);
+      if (versionAtRequest === pushedVersion) {
+        if (!firstTrustedReplyLogged && isTrustedNativeInsetsSnapshot(snapshot)) {
+          firstTrustedReplyLogged = true;
+          console.info("[NovaBoot] insets-read-measured");
+        }
+        apply(snapshot);
+      }
     } catch {
       // Activity recreation can reject an obsolete call. We will obtain a
       // fresh snapshot on the next lifecycle event; do not log private data.
@@ -152,7 +164,17 @@ export function initSystemInsets(): void {
   // a compositor frame. Keep prompt CSS padding from cached real insets,
   // but coalesce the bridge reads into a single bounded timer per burst.
   let queuedWindowRefresh = false;
+  let windowWidth = window.innerWidth;
+  let windowHeight = window.innerHeight;
   const refreshForWindow = () => {
+    // Multi-window/fold resize need not dispatch orientationchange. Retire
+    // reads from the previous window size before they can replace insets.
+    // Same-size scroll/resize bursts do not invalidate valid replies.
+    if (window.innerWidth !== windowWidth || window.innerHeight !== windowHeight) {
+      windowWidth = window.innerWidth;
+      windowHeight = window.innerHeight;
+      pushedVersion++;
+    }
     nativeResubscribe?.();
     if (queuedWindowRefresh) return;
     queuedWindowRefresh = true;
