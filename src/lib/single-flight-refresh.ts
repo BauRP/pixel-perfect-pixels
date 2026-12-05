@@ -69,3 +69,15 @@ export function createBoundedSnapshotReader<T>(
       .finally(() => { if (timer !== undefined) clearTimeout(timer); });
   };
 }
+
+/** Optional platform appearance calls may resolve after the frame is hidden
+ * or its theme has changed. Recheck admission between actual commands; a
+ * failed unsupported legacy command does not block a still-current refresh. */
+export async function runCurrentSystemBarCommands(
+  current: () => boolean, commands: ReadonlyArray<() => Promise<unknown>>,
+): Promise<void> {
+  for (const command of commands) {
+    if (!current()) return;
+    try { await command(); } catch { /* unsupported optional platform operation */ }
+  }
+}

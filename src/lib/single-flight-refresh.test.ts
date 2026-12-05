@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBoundedSnapshotReader, createSingleFlightRefresh, createSystemBarRefresh } from "./single-flight-refresh";
+import { createBoundedSnapshotReader, createSingleFlightRefresh, createSystemBarRefresh, runCurrentSystemBarCommands } from "./single-flight-refresh";
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -95,4 +95,23 @@ it("retires a missing native snapshot callback without unlimited outstanding bri
     expect(await snapshot()).toBe(24);
     expect(vi.getTimerCount()).toBe(0);
   }finally{vi.useRealTimers();}
+});
+
+it("retires optional system bar commands when the visible frame or theme changes", async () => {
+  let valid=true;
+  let finish!:()=>void;
+  const style=vi.fn(()=>new Promise<void>(resolve=>{finish=resolve;}));
+  const background=vi.fn().mockResolvedValue(undefined);
+  const show=vi.fn().mockResolvedValue(undefined);
+  const task=runCurrentSystemBarCommands(()=>valid,[style,background,show]);
+  expect(style).toHaveBeenCalledTimes(1);
+  valid=false;
+  finish();
+  await task;
+  expect(background).not.toHaveBeenCalled();
+  expect(show).not.toHaveBeenCalled();
+  valid=true;
+  await runCurrentSystemBarCommands(()=>valid,[()=>Promise.reject(new Error("edge to edge")),background,show]);
+  expect(background).toHaveBeenCalledTimes(1);
+  expect(show).toHaveBeenCalledTimes(1);
 });

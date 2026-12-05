@@ -78,8 +78,15 @@ class PackagedReleaseManifestTest(unittest.TestCase):
           <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
           <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
           <application android:debuggable="false" android:allowBackup="false" android:usesCleartextTraffic="false" android:resizeableActivity="true">
-            <activity android:name="app.lovable.privacygallery.MainActivity" android:resizeableActivity="true"/>
-            <provider android:authorities="app.lovable.privacygallery.fileprovider" android:exported="false" android:grantUriPermissions="true"/>
+            <activity android:name="app.lovable.privacygallery.MainActivity" android:resizeableActivity="true" android:exported="true">
+              <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+              </intent-filter>
+            </activity>
+            <provider android:name="androidx.core.content.FileProvider" android:authorities="app.lovable.privacygallery.fileprovider" android:exported="false" android:grantUriPermissions="true">
+              <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/>
+            </provider>
             <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9902253594429663~9587409077"/>
             <meta-data android:name="com.google.android.gms.ads.flag.NATIVE_AD_DEBUGGER_ENABLED" android:value="false"/>
           </application>
@@ -107,6 +114,12 @@ class PackagedReleaseManifestTest(unittest.TestCase):
             ('android:resizeableActivity="true"', 'android:resizeableActivity="false"'),
             ('android:exported="false"', 'android:exported="true"'),
             ('android:grantUriPermissions="true"', 'android:grantUriPermissions="false"'),
+            ('android:exported="true"', 'android:exported="false"'),
+            ('android.intent.action.MAIN', 'android.intent.action.VIEW'),
+            ('android.intent.category.LAUNCHER', 'android.intent.category.DEFAULT'),
+            ('androidx.core.content.FileProvider', 'wrong.Provider'),
+            ('android.support.FILE_PROVIDER_PATHS', 'wrong.paths'),
+            ('android:resource="@xml/file_paths"', 'android:resource=""'),
         ):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 verify_manifest(xml.replace(old, new), "257", 36)

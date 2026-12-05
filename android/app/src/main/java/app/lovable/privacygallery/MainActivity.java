@@ -54,6 +54,10 @@ public class MainActivity extends BridgeActivity {
     private FrameLayout bootRecoveryView;
     private boolean softwarePaintRetryAttempted = false;
     private boolean initialPaintVerified = false;
+    // PixelCopy is asynchronous. A screenshot from before a rotation,
+    // permission dialog or focus change cannot authorize a recovery reload.
+    private long paintWindowGeneration;
+    private boolean paintCopyPending;
     private final long bootStartedAt = SystemClock.elapsedRealtime();
     private final Runnable verifyPaint = this::verifyWindowPaint;
 
@@ -68,12 +72,16 @@ public class MainActivity extends BridgeActivity {
         // its pixels resemble a blank startup window.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing() || isDestroyed()
                 || initialPaintVerified || SystemClock.elapsedRealtime() - bootStartedAt > 45_000L
-                || !galleryUiReady || bootRecoveryView != null || !hasWindowFocus()) return;
+                || !galleryUiReady || bootRecoveryView != null || !hasWindowFocus()
+                || paintCopyPending) return;
         View decor = getWindow().getDecorView();
         if (decor.getWidth() < 100 || decor.getHeight() < 100) return;
-        final int width = Math.min(360, decor.getWidth());
+        final int sourceWidth = decor.getWidth();
+        final int sourceHeight = decor.getHeight();
+        final long generation = paintWindowGeneration;
+        final int width = Math.min(360, sourceWidth);
         final int height = Math.max(100,
-                Math.round((float) width * decor.getHeight() / decor.getWidth()));
+                Math.round((float) width * sourceHeight / sourceWidth));
         Bitmap sample;
         try {
             sample = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
@@ -81,11 +89,24 @@ public class MainActivity extends BridgeActivity {
             Log.w("NovaGalleryBoot", "Skipping compositor check", error);
             return;
         }
+        paintCopyPending = true;
         try {
             PixelCopy.request(getWindow(), sample, result -> {
+                paintCopyPending = false;
                 try {
-                    if (result != PixelCopy.SUCCESS || isFinishing() || isDestroyed()
-                            || !galleryUiReady || !hasWindowFocus()) return;
+                    if (isFinishing() || isDestroyed() || initialPaintVerified ||
+                            !galleryUiReady || bootRecoveryView != null) return;
+                    View current = getWindow().getDecorView();
+                    if (!BootRecoveryPolicy.isCurrentPaintSample(generation, paintWindowGeneration,
+                            sourceWidth, sourceHeight, current.getWidth(), current.getHeight(),
+                            hasWindowFocus(), SystemClock.elapsedRealtime() - bootStartedAt)) {
+                        // A current foreground window may still use the existing
+                        // bounded startup verification, not the retired sample.
+                        if (hasWindowFocus() && SystemClock.elapsedRealtime() - bootStartedAt < 40_000L)
+                            schedulePaintVerification();
+                        return;
+                    }
+                    if (result != PixelCopy.SUCCESS) return;
                     if (RenderedSurfaceProbe.hasUiContrast(sample)) {
                         initialPaintVerified = true;
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
@@ -114,6 +135,7 @@ public class MainActivity extends BridgeActivity {
                 }
             }, mainHandler);
         } catch (RuntimeException error) {
+            paintCopyPending = false;
             sample.recycle();
             Log.w("NovaGalleryBoot", "Unable to sample Android window", error);
         }
@@ -223,6 +245,9 @@ public class MainActivity extends BridgeActivity {
                     && metrics.optBoolean("nativeInsetsReady", false)
                     && metrics.optInt("links", 0) == 3;
             if (!valid) {
+                // A previous sample is no longer evidence for this window.
+                // Never turn an obsolete uniform image into a reload.
+                paintWindowGeneration++;
                 // Negative evidence is useful and may be acknowledged;
                 // an invalid claimed OK must never become JS readiness.
                 if ("OK".equals(issue)) unavailable.run();
@@ -482,13 +507,21 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        paintWindowGeneration++;
         refreshSystemAreas();
         if (galleryUiReady && !initialPaintVerified) schedulePaintVerification();
     }
 
     @Override
+    public void onPause() {
+        paintWindowGeneration++;
+        super.onPause();
+    }
+
+    @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        paintWindowGeneration++;
         refreshSystemAreas();
         if (galleryUiReady && !initialPaintVerified) schedulePaintVerification();
     }
@@ -497,6 +530,7 @@ public class MainActivity extends BridgeActivity {
     public void onMultiWindowModeChanged(boolean inMultiWindowMode,
                                          Configuration newConfig) {
         super.onMultiWindowModeChanged(inMultiWindowMode, newConfig);
+        paintWindowGeneration++;
         // Some OEM split-screen transitions do not dispatch the usual
         // orientation callback. Never keep stale side/caption-bar insets.
         refreshSystemAreas();
@@ -505,6 +539,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        paintWindowGeneration++;
         if (hasFocus && !isFinishing() && !isDestroyed()) {
             // Gesture/3-button mode can change while we are backgrounded.
             refreshSystemAreas();
@@ -531,6 +566,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        paintWindowGeneration++;
         mainHandler.removeCallbacksAndMessages(null);
         latestUiLayout = null;
         lastLayoutIssue = "";

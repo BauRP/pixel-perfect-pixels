@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №366 SUCCESS; SDK37 №299 SUCCESS. Matrix №321 API29 6 blank failures; №324 running at review. Parent APK367/SDK37-300 queued, matrix325 pending. New Android permission, foreground admission, route retry and release evidence package pending CI.
+> APK №367 SUCCESS; SDK37 №299 SUCCESS; №300 cancelled. Matrix №324 FAIL: API29/30/33 Google 6/101 blank each; AOSP29/30 FAIL, AOSP33 PASS. Parent APK368/SDK37-301 queued, matrix326 pending. New paint sample ownership, system-bar lifecycle and release manifest package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -35,15 +35,25 @@
 - 10\. Стабильность запуска · **95%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **78,0%** · 🟢 +1,4 п.п.
+- 11\. Android 17 · **79,2%** · 🟢 +1,2 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 97,55%; предыдущий: 97,42%; прирост +0,13 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 97,65%; предыдущий: 97,55%; прирост +0,11 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-05 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Текущий учёт реализации:** пакет «Protect startup paint samples and complete Android window/launcher admission» (родительский SHA 68056d4699021749b3847678cc147c919c277743; точный SHA — коммит с этой записью). Android17 +1,2 п.п. engineering estimate: 0,5 for foreground window sample ownership and bounded native copy admission, 0,4 for late bridge and current-window system bar command admission, 0,3 for checking the existing packaged launcher/share contract. Запуск 95%, 0: matrix324 still fails, no credit for eliminating blank screen. Остальные 0. Среднее 1074,2/11 = 97,654545% (97,65%), прирост 1,2/11 = 0,10909 п.п. (+0,11). Nine green; CI separate.
+
+> **Читать только актуальную сводку, оставшиеся задачи и точку остановки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Исторические разделы сохранены.
+
+- Этап 1, 80/20. PixelCopy startup sampling now allows one physical copy at a time, captures foreground/window generation and original dimensions, and refuses stale results after focus, pause/resume, resize/configuration or negative native layout evidence. A still-current focused startup may use its existing bounded verification schedule; no GPU setting, timeout, classifier or permission gate changes. Android-only system appearance subscribes to existing lifecycle/layout-ready events even before late bridge injection; optional status commands revalidate current frame/theme between async operations, with separate existing mandatory scheduler retained. Packaged release manifest checks the actual launcher exported MAIN/LAUNCHER filter and the existing private FileProvider class/path declaration, not only resizeability and URI flags. Added two JVM policy cases, one TS regression, expanded Python negative fixtures. Exact-source structural edits verified; actual new CI pending. No SDK, permissions, storage/crypto, design, ads or signing identity changes.
+- Latest confirmed [APK №367](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47528892762) SUCCESS. [SDK37 №299](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47526737154) SUCCESS; №300 cancelled. [Matrix №324](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47526737231) FAIL on fc41df0: producer and API24/26/34/36/37/AOSP33 pass; Google29/30/33 and AOSP29/30 fail. Google29/30/33 each 101 tests with 6 failures and 6 blank captures, wrong_foreground=0. Native layout accepted 13/12/13, JS layout acknowledgement 1/1/0, ready marker 1/1/0; initial immediate recheck did not resolve missing delivery. API29 DOM timeouts 2. Parent APK368/SDK37-301 queued, matrix326 pending at review. Latest published preview367, not signed release. Signed candidate and full exact-source manual matrix required; signing credentials unverified. No owner-device tests in program debt.
+- Next: controlled investigation of missing native-to-JS layout acknowledgement transport (not another timer or GPU change); continue original Android17 permission/system/release criteria. AGENTS2.md unchanged. No passive waiting.
+
+> **2026-12-05 — preceding permission and release evidence package (archive):**
 
 **Текущий учёт реализации:** пакет «Complete Android permission interruption, foreground admission and exact release evidence» (родительский SHA 9248723cca29344bb06a614b7c06e9c518c60d99; точный SHA — коммит с этой записью). Android17 +1,4 п.п. engineering estimate: 0,5 for interrupted native permission transaction recovery and authoritative grant retirement before a new dialog; 0,5 for foreground media admission and hidden publication guards; 0,4 for exact job run/attempt/source binding in signed release verification. Запуск 95%, 0: one-time route retry now retires on actual first route observation, but no new causal blank-screen result; no credit as black screen fix. Остальные 0. Среднее 1073/11 = 97,54545% (97,55%), прирост 1,4/11 = 0,12727 п.п. (+0,13). Nine green; CI separate.
 

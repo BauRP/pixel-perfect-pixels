@@ -53,11 +53,29 @@ def verify_manifest(xml: str, expected_version: str, target_sdk: int = 37) -> No
                   if node.get(ANDROID + "name") in (".MainActivity", APP_ID + ".MainActivity")]
     if len(activities) != 1 or activities[0].get(ANDROID + "resizeableActivity") != "true":
         raise ValueError("Release gallery Activity must be resizable")
+    activity = activities[0]
+    if activity.get(ANDROID + "exported") != "true":
+        raise ValueError("Packaged gallery launcher is not exported")
+    # MAIN and LAUNCHER must belong to the same intent filter. An isolated
+    # MAIN or category on a different filter cannot launch the installed app.
+    if not any(
+        any(action.get(ANDROID + "name") == "android.intent.action.MAIN" for action in intent.findall("action"))
+        and any(category.get(ANDROID + "name") == "android.intent.category.LAUNCHER" for category in intent.findall("category"))
+        for intent in activity.findall("intent-filter")
+    ):
+        raise ValueError("Packaged gallery launcher filter missing")
     providers = [node for node in app.findall("provider")
                  if node.get(ANDROID + "authorities") == APP_ID + ".fileprovider"]
     if (len(providers) != 1 or providers[0].get(ANDROID + "exported") != "false"
             or providers[0].get(ANDROID + "grantUriPermissions") != "true"):
         raise ValueError("Release FileProvider must use explicit URI grants")
+    provider = providers[0]
+    if provider.get(ANDROID + "name") != "androidx.core.content.FileProvider":
+        raise ValueError("Unexpected packaged media sharing provider")
+    paths = [node for node in provider.findall("meta-data")
+             if node.get(ANDROID + "name") == "android.support.FILE_PROVIDER_PATHS"]
+    if len(paths) != 1 or not paths[0].get(ANDROID + "resource"):
+        raise ValueError("Packaged media sharing paths missing")
 
 
 if __name__ == "__main__":

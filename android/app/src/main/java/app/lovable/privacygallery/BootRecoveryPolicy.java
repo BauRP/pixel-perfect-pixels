@@ -15,6 +15,16 @@ public final class BootRecoveryPolicy {
         return emulator && (sdk == 29 || sdk == 33);
     }
 
+    /** Only a sample of the current focused startup window can drive recovery. */
+    public static boolean isCurrentPaintSample(long sampleGeneration, long currentGeneration,
+            int sampleWidth, int sampleHeight, int currentWidth, int currentHeight,
+            boolean focused, long startupAgeMs) {
+        return focused && startupAgeMs >= 0 && startupAgeMs <= 45_000L
+                && sampleGeneration == currentGeneration
+                && sampleWidth == currentWidth && sampleHeight == currentHeight
+                && currentWidth >= 100 && currentHeight >= 100;
+    }
+
     public static boolean trySoftwareFallback(
             int webProgress, boolean hasValidatedReactGeometry, boolean alreadyAttempted,
             boolean emulator) {

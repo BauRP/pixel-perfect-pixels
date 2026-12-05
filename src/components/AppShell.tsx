@@ -9,7 +9,7 @@ import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refr
 import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
 import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness } from "@/lib/native-startup-state";
-import { createSystemBarRefresh } from "@/lib/single-flight-refresh";
+import { createSystemBarRefresh, runCurrentSystemBarCommands } from "@/lib/single-flight-refresh";
 
 /**
  * First launch after install: detect the device locale, map it to one of the
@@ -37,7 +37,8 @@ function useResolvedLanguage() {
 // Serialize optional native appearance commands and read the latest theme
 // when a queued refresh begins. Mandatory startup geometry runs first.
 function maySyncSystemBars() {
-  return Capacitor.isNativePlatform() && !!document.querySelector("[data-app-shell]") &&
+  return Capacitor.isNativePlatform() && document.visibilityState !== "hidden" &&
+    !!document.querySelector("[data-app-shell]") &&
     (import.meta.env.VITE_CAPACITOR_BUILD !== "1" ||
       document.documentElement.dataset.novaBootPhase === "gallery-layout-ready");
 }
@@ -50,6 +51,7 @@ const syncSystemStatusBar = createSystemBarRefresh(async () => {
   if (!maySyncSystemBars()) return;
   try {
     const { StatusBar, Style } = await import("@capacitor/status-bar");
+    if (!maySyncSystemBars()) return;
     const light = document.documentElement.classList.contains("light");
     const bg = cssColorToHex(
       getComputedStyle(document.documentElement).getPropertyValue("--color-background").trim(),
@@ -57,9 +59,13 @@ const syncSystemStatusBar = createSystemBarRefresh(async () => {
     );
     // Android edge-to-edge can reject the legacy background colour command.
     // Failure of that optional command must not skip navigation icon contrast.
-    await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }).catch(() => {});
-    if (/^#[0-9a-f]{6}$/i.test(bg)) await StatusBar.setBackgroundColor({ color: bg }).catch(() => {});
-    await StatusBar.show().catch(() => {});
+    const current = () => maySyncSystemBars() &&
+      document.documentElement.classList.contains("light") === light;
+    await runCurrentSystemBarCommands(current, [
+      () => StatusBar.setStyle({ style: light ? Style.Light : Style.Dark }),
+      () => /^#[0-9a-f]{6}$/i.test(bg) ? StatusBar.setBackgroundColor({ color: bg }) : Promise.resolve(),
+      () => StatusBar.show(),
+    ]);
     // If the theme changed during an optional call, its late status style
     // may now be stale. The queued latest refresh will restore both bars.
   } catch { console.warn("[status-bar] unavailable"); }
@@ -67,24 +73,30 @@ const syncSystemStatusBar = createSystemBarRefresh(async () => {
 function useSystemStatusBar() {
   const theme = useVault((s) => s.theme);
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    initSystemInsets();
-    const frame = requestAnimationFrame(syncSystemStatusBar);
-    const observer = new MutationObserver(syncSystemStatusBar);
+    if (import.meta.env.VITE_CAPACITOR_BUILD !== "1" && !Capacitor.isNativePlatform()) return;
+    const refresh = () => {
+      // Android bridge injection may finish after the first React effect.
+      // Reuse the existing lifecycle and layout-ready events; no polling.
+      if (!Capacitor.isNativePlatform() || document.visibilityState === "hidden") return;
+      initSystemInsets();
+      syncSystemStatusBar();
+    };
+    const frame = requestAnimationFrame(refresh);
+    const observer = new MutationObserver(refresh);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    document.addEventListener("nova-gallery-layout-ready", syncSystemStatusBar);
-    window.addEventListener("focus", syncSystemStatusBar);
-    window.addEventListener("pageshow", syncSystemStatusBar);
+    document.addEventListener("nova-gallery-layout-ready", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
     const onVisible = () => {
-      if (document.visibilityState === "visible") syncSystemStatusBar();
+      if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      document.removeEventListener("nova-gallery-layout-ready", syncSystemStatusBar);
-      window.removeEventListener("focus", syncSystemStatusBar);
-      window.removeEventListener("pageshow", syncSystemStatusBar);
+      document.removeEventListener("nova-gallery-layout-ready", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [theme]);
