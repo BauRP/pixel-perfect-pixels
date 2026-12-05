@@ -78,6 +78,8 @@ jobs:
           test -n "$analyzer"
           "$analyzer" manifest print "$apk" > android37-release-manifest.xml
           python3 scripts/verify_release_manifest.py android37-release-manifest.xml 1 --target-sdk 37
+          python3 -m unittest discover -s scripts -p 'test_verify_release_payload.py'
+          python3 scripts/verify_release_payload.py "$apk" "$aab" > android37-offline-payload.txt
           sha256sum "$apk" "$aab" > android37-unsigned-release-checksums.txt
           echo 'Unsigned migration evidence only; not a distribution artifact.'
       - name: Preserve exact target-37 APK pair for runtime tests
@@ -110,6 +112,7 @@ jobs:
             android37-apk-badging.txt
             android37-release-manifest.xml
             android37-unsigned-release-checksums.txt
+            android37-offline-payload.txt
           if-no-files-found: warn
           retention-days: 3
 

@@ -1,0 +1,74 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import warnings
+from zipfile import ZipFile
+from verify_release_payload import verify_payload
+
+
+class ReleasePayloadTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.apk = Path(self.temp.name) / "test.apk"
+        self.aab = Path(self.temp.name) / "test.aab"
+        self.config = {"appId": "app.lovable.privacygallery", "server": {"androidScheme": "https"},
+                       "plugins": {"SystemBars": {"insetsHandling": "disable"}}}
+        self.assets = {"public/index.html": b"<html></html>", "public/assets/app.js": b"console.log(1)",
+                       "capacitor.config.json": json.dumps(self.config).encode(),
+                       "capacitor.plugins.json": b"[]"}
+
+    def write(self, path, prefix, assets):
+        with ZipFile(path, "w") as archive:
+            for name, body in assets.items():
+                archive.writestr(prefix + name, body)
+
+    def pair(self, assets=None, other=None):
+        self.write(self.apk, "assets/", self.assets if assets is None else assets)
+        self.write(self.aab, "base/assets/", self.assets if other is None else other)
+
+    def test_matching_payload_and_stable_digest(self):
+        self.pair()
+        count, digest = verify_payload(self.apk, self.aab)
+        self.assertEqual(count, 4)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+        self.pair(other=dict(reversed(list(self.assets.items()))))
+        self.assertEqual(verify_payload(self.apk, self.aab), (count, digest))
+
+    def test_missing_and_changed_assets(self):
+        self.pair(other={**self.assets, "public/assets/app.js": b"console.log(2)"})
+        with self.assertRaisesRegex(ValueError, "bytes differ"):
+            verify_payload(self.apk, self.aab)
+        self.pair(other={**self.assets, "public/extra.js": b"extra"})
+        with self.assertRaisesRegex(ValueError, "sets differ"):
+            verify_payload(self.apk, self.aab)
+        missing = {k: v for k, v in self.assets.items() if k != "public/index.html"}
+        self.pair(missing, missing)
+        with self.assertRaisesRegex(ValueError, "Missing or empty"):
+            verify_payload(self.apk, self.aab)
+
+    def test_remote_origin_and_wrong_insets_policy_are_rejected_even_when_equal(self):
+        for config in ({**self.config, "server": {"androidScheme": "https", "url": "https://example.com"}},
+                       {**self.config, "plugins": {"SystemBars": {"insetsHandling": "css"}}}):
+            with self.subTest(config=config):
+                changed = {**self.assets, "capacitor.config.json": json.dumps(config).encode()}
+                self.pair(changed, changed)
+                with self.assertRaises(ValueError):
+                    verify_payload(self.apk, self.aab)
+
+    def test_duplicate_and_unsafe_entries_rejected(self):
+        self.pair()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with ZipFile(self.aab, "a") as archive:
+                archive.writestr("base/assets/public/index.html", b"duplicate")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            verify_payload(self.apk, self.aab)
+        self.pair(other={**self.assets, "public/../outside.js": b"bad"})
+        with self.assertRaisesRegex(ValueError, "Unsafe"):
+            verify_payload(self.apk, self.aab)
+
+
+if __name__ == "__main__":
+    unittest.main()
