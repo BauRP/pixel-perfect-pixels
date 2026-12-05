@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
+import { initSystemInsets } from "./lib/system-insets";
 import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
@@ -221,6 +222,12 @@ try {
     );
   });
   boot("react-initial-flush-finished");
+  // Matrix 320: Android received/measured all 13 requests, but only one
+  // Promise replied in JS after the full route mounted. Start the existing
+  // single-flight read in the lightweight shell, before importing routes.
+  // No media/ads are started here; the real layout acknowledgement remains.
+  try { initSystemInsets(); }
+  catch { console.warn("[NovaBoot] early-insets-unavailable"); }
 } catch (error) {
   boot("react-mount-error");
   // The exception message can contain a user-supplied URI or private path.

@@ -27,6 +27,16 @@ public class MediaAccessPolicyTest {
         assertTrue(MediaAccessPolicy.isSameAccess(selected, 10, selected, 10, false, true));
     }
 
+    @Test public void delayedPermissionDialogCannotOutliveItsOriginalActivityEpoch() {
+        int selected = MediaAccessPolicy.SELECTED;
+        assertTrue(MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(0, 4, 0, 4, false, true));
+        assertTrue(MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(selected, 4, selected, 4, false, true));
+        assertFalse(MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(0, 4, 0, 5, false, true));
+        assertFalse(MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(0, 4, selected, 4, false, true));
+        assertFalse(MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(0, 4, 0, 4, true, true));
+        assertFalse(MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(0, 4, 0, 4, false, false));
+    }
+
     @Test public void delayedScanAndThumbnailCannotBorrowNewGrantAtWorkerStart() {
         int selected = MediaAccessPolicy.SELECTED;
         int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;

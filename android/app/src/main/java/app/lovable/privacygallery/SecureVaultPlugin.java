@@ -73,7 +73,7 @@ public class SecureVaultPlugin extends Plugin {
     public static final int DELETE_REQUEST_CODE = 7311;
     private static final String VAULT_DIR = "nova_vault";
 
-    private static SecureVaultPlugin instance = null;
+    private static volatile SecureVaultPlugin instance = null;
     private volatile PluginCall pendingDeleteCall;
     private boolean pendingDeleteVerifying;
     private List<String> pendingDeletePaths;
@@ -154,16 +154,20 @@ public class SecureVaultPlugin extends Plugin {
 
     @PluginMethod
     public void requestMediaPermission(PluginCall call) {
+        final long epoch = mediaAccessEpoch.get();
+        final int grants = mediaGrantMask();
         Activity activity = getActivity();
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+        if (instance != this || !mediaForeground || activity == null ||
+                activity.isFinishing() || activity.isDestroyed()) {
             call.reject("Media permission activity unavailable");
             return;
         }
-        activity.runOnUiThread(() -> requestMediaPermissionOnMain(call, activity));
+        activity.runOnUiThread(() -> requestMediaPermissionOnMain(call, activity, grants, epoch));
     }
 
-    private void requestMediaPermissionOnMain(PluginCall call, Activity owner) {
-        if (instance != this || owner != getActivity() || owner.isFinishing() || owner.isDestroyed()) {
+    private void requestMediaPermissionOnMain(PluginCall call, Activity owner, int grants, long epoch) {
+        if (instance != this || !mediaForeground || owner != getActivity() ||
+                owner.isFinishing() || owner.isDestroyed()) {
             call.reject("Media permission activity unavailable");
             return;
         }
@@ -180,6 +184,14 @@ public class SecureVaultPlugin extends Plugin {
             JSObject r = new JSObject();
             r.put("state", st);
             call.resolve(r);
+            return;
+        }
+        // The user may have left the gallery or changed the grant while
+        // this UI-thread request was queued. Never launch a stale dialog.
+        if (!MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(
+                grants, epoch, mediaGrantMask(), mediaAccessEpoch.get(),
+                pendingMediaCall != null, mediaForeground)) {
+            call.reject("Media permission request superseded");
             return;
         }
         pendingMediaCall = call;

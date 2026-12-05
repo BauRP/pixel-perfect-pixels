@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { useNativeFirstPaint } from "../lib/native-first-paint";
+import { afterInitialInsetsOpportunity } from "../lib/initial-insets-opportunity";
 
 /**
  * On older WebViews, a synchronous import of the generated route tree
  * evaluates every page, vault/ad module and UI component before any React
  * startup pixels can be committed. Load the full router as a separate,
  * local-only APK chunk after the first lightweight frame or the bounded
- * 450ms compositor fallback. All screens still mount normally afterwards.
+ * 450ms compositor fallback. Give the already-started native inset read
+ * at most another 300ms before importing routes. This is an ordering
+ * experiment, never a replacement for actual geometry or paint evidence.
  */
 export function NativeFirstPaintRouter({ onRouterLoaded }: { onRouterLoaded: () => void }) {
   const ready = useNativeFirstPaint();
@@ -21,16 +24,19 @@ export function NativeFirstPaintRouter({ onRouterLoaded }: { onRouterLoaded: () 
   useEffect(() => {
     if (!ready) return;
     let active = true;
-    void import("../native-router-provider").then(({ NativeRouterProvider }) => {
+    const cancel = afterInitialInsetsOpportunity(() => {
       if (!active) return;
-      reportLoaded.current();
-      // First router mount must not depend on a deferred React scheduler
-      // turn after the offline startup surface had its paint opportunity.
-      flushSync(() => setProvider(() => NativeRouterProvider));
-    }).catch(() => {
-      if (active) flushSync(() => setFailed(true));
+      void import("../native-router-provider").then(({ NativeRouterProvider }) => {
+        if (!active) return;
+        reportLoaded.current();
+        // First router mount must not depend on a deferred React scheduler
+        // turn after the offline startup surface had its paint opportunity.
+        flushSync(() => setProvider(() => NativeRouterProvider));
+      }).catch(() => {
+        if (active) flushSync(() => setFailed(true));
+      });
     });
-    return () => { active = false; };
+    return () => { active = false; cancel(); };
   }, [ready]);
 
   // The outer error boundary renders an accessible Retry action. Never
