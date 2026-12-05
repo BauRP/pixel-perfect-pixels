@@ -147,13 +147,28 @@ public class SecureVaultPlugin extends Plugin {
 
     @PluginMethod
     public void checkMediaPermission(PluginCall call) {
-        if (pendingMediaCall != null) {
-            call.reject("Media permission decision pending");
+        final Activity owner = getActivity();
+        final int grants = mediaGrantMask();
+        final long epoch = mediaAccessEpoch.get();
+        if (owner == null || owner.isFinishing() || owner.isDestroyed()) {
+            call.reject("Media permission activity unavailable");
             return;
         }
-        JSObject r = new JSObject();
-        r.put("state", mediaPermissionState());
-        call.resolve(r);
+        // Read the permission label and rationale under one main-thread
+        // lifecycle generation, just like a queued permission request.
+        owner.runOnUiThread(() -> {
+            if (instance != this || owner != getActivity() ||
+                    owner.isFinishing() || owner.isDestroyed() ||
+                    !MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(
+                            grants, epoch, mediaGrantMask(), mediaAccessEpoch.get(),
+                            pendingMediaCall != null, mediaForeground)) {
+                call.reject("Media permission snapshot superseded");
+                return;
+            }
+            JSObject r = new JSObject();
+            r.put("state", mediaPermissionState(grants));
+            call.resolve(r);
+        });
     }
 
     @PluginMethod
@@ -184,19 +199,19 @@ public class SecureVaultPlugin extends Plugin {
             call.reject("Media permission decision pending");
             return;
         }
+        // Even the no-dialog fast path must belong to the original
+        // foreground grant. A newer grant cannot settle a retired request.
+        if (!MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(
+                grants, epoch, mediaGrantMask(), mediaAccessEpoch.get(),
+                pendingMediaCall != null, mediaForeground)) {
+            call.reject("Media permission request superseded");
+            return;
+        }
         if (!MediaPermissionDialogPolicy.shouldLaunchDialog(
                 st, reselect, false, a != null)) {
             JSObject r = new JSObject();
             r.put("state", st);
             call.resolve(r);
-            return;
-        }
-        // The user may have left the gallery or changed the grant while
-        // this UI-thread request was queued. Never launch a stale dialog.
-        if (!MediaPermissionDialogPolicy.canLaunchUnderOriginalAccess(
-                grants, epoch, mediaGrantMask(), mediaAccessEpoch.get(),
-                pendingMediaCall != null, mediaForeground)) {
-            call.reject("Media permission request superseded");
             return;
         }
         pendingMediaCall = call;

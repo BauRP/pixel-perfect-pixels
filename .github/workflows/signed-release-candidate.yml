@@ -97,6 +97,28 @@ jobs:
           "$analyzer" manifest print app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/nova-release-manifest.xml"
           python3 ../scripts/verify_release_manifest.py "$RUNNER_TEMP/nova-release-manifest.xml" "$NOVA_RELEASE_VERSION_CODE" --target-sdk 37
           python3 ../scripts/verify_release_payload.py app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/nova-release-offline-payload.txt"
+      - name: Verify signing identity against the previous published candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous="$(git ls-remote --tags --refs origin 'refs/tags/nova-gallery-signed-rc-*' | python3 scripts/verify_release_version.py "$GITHUB_RUN_NUMBER" --previous-tag)"
+          if [[ -n "$previous" ]]; then
+            # Compare real verified APK certificates, not a mutable text
+            # field in a release description or an unverified fingerprint.
+            prior_dir="$(mktemp -d "$RUNNER_TEMP/nova-prior.XXXXXX")"
+            trap 'rm -rf "$prior_dir"' EXIT
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern app-release.apk --dir "$prior_dir"
+            prior_signer="$(java --class-path "$ANDROID_HOME/build-tools/37.0.0/lib/apksigner.jar" scripts/VerifyApkSigner.java "$prior_dir/app-release.apk")"
+            current_signer="$(sed -n 's/^signing_cert_sha256=//p' "$RUNNER_TEMP/nova-release-signer.txt")"
+            if [[ ! "$prior_signer" =~ ^[0-9a-f]{64}$ || "$prior_signer" != "$current_signer" ]]; then
+              echo "::error::Previous signed candidate uses a different signing identity; no release published."
+              exit 1
+            fi
+            printf 'previous_signed_candidate=%s\n' "$previous" > "$RUNNER_TEMP/nova-release-continuity.txt"
+          else
+            printf 'previous_signed_candidate=none\n' > "$RUNNER_TEMP/nova-release-continuity.txt"
+          fi
       - name: Require successful full Android matrix and SDK37 checkpoint on exact source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -119,7 +141,7 @@ jobs:
           printf 'source_sha=%s\nrun_id=%s\nrun_attempt=%s\nvariant=release\nmin_sdk=24\ntarget_sdk=37\n' \
             "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > nova-release-provenance.txt
           printf 'version_code=%s\n' "$GITHUB_RUN_NUMBER" >> nova-release-provenance.txt
-          cat "$RUNNER_TEMP/nova-release-signer.txt" "$RUNNER_TEMP/nova-release-readiness.txt" "$RUNNER_TEMP/nova-release-offline-payload.txt" >> nova-release-provenance.txt
+          cat "$RUNNER_TEMP/nova-release-signer.txt" "$RUNNER_TEMP/nova-release-readiness.txt" "$RUNNER_TEMP/nova-release-offline-payload.txt" "$RUNNER_TEMP/nova-release-continuity.txt" >> nova-release-provenance.txt
           TAG="nova-gallery-signed-rc-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
           gh release create "$TAG" "$APK" "$AAB" nova-release-checksums.sha256 nova-release-provenance.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \

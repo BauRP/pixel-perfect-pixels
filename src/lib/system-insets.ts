@@ -18,6 +18,7 @@ interface SystemInsetsPlugin {
 const nativeInsets = registerPlugin<SystemInsetsPlugin>("SystemInsets");
 let initialized = false;
 let pushedVersion = 0;
+let windowVersion = 0;
 const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 let lastAppliedNativeInsets: Insets | null = null;
 let nativeRefresh: (() => void) | null = null;
@@ -46,8 +47,9 @@ export function initSystemInsets(): void {
   // A native read and event are captured on Android's main thread, but
   // their callbacks may arrive in the reverse order. Reject old receipts
   // before they can overwrite the current window's geometry.
-  const isNewReceipt = (i: Insets) => i.revision === undefined ||
-    (Number.isSafeInteger(i.revision) && i.revision > lastNativeRevision);
+  const isNewReceipt = (i: Insets) => i.revision === undefined
+    ? lastNativeRevision === 0
+    : Number.isSafeInteger(i.revision) && i.revision > lastNativeRevision;
   // Cached CSS padding may be displayed while returning to the app, but
   // it is not evidence that the new foreground window has been measured.
   let needsForegroundSnapshot = !visible();
@@ -131,6 +133,7 @@ export function initSystemInsets(): void {
   const refresh = createSingleFlightRefresh(async () => {
     if (!visible()) return;
     const versionAtRequest = pushedVersion;
+    const windowAtRequest = windowVersion;
     if (!firstRequestLogged) {
       firstRequestLogged = true;
       console.info("[NovaBoot] insets-read-start");
@@ -141,7 +144,11 @@ export function initSystemInsets(): void {
         firstReplyLogged = true;
         console.info("[NovaBoot] insets-read-replied");
       }
-      if (visible() && versionAtRequest === pushedVersion) {
+      // Window generations are independent of event ordering. With native
+      // revisions, a newer explicit read must not be discarded solely
+      // because an older push arrived while its Promise was pending.
+      if (visible() && windowAtRequest === windowVersion &&
+          (snapshot?.revision !== undefined || versionAtRequest === pushedVersion)) {
         if (!firstTrustedReplyLogged && isTrustedNativeInsetsSnapshot(snapshot)) {
           firstTrustedReplyLogged = true;
           console.info("[NovaBoot] insets-read-measured");
@@ -204,7 +211,10 @@ export function initSystemInsets(): void {
     if (window.innerWidth !== windowWidth || window.innerHeight !== windowHeight) {
       windowWidth = window.innerWidth;
       windowHeight = window.innerHeight;
-      pushedVersion++;
+      windowVersion++;
+      // Preserve cached padding, but not its proof of safe current geometry.
+      needsForegroundSnapshot = true;
+      document.documentElement.dataset.novaInsetsReady = "pending";
     }
     nativeResubscribe?.();
     if (queuedWindowRefresh) return;
@@ -227,7 +237,9 @@ export function initSystemInsets(): void {
   window.addEventListener("orientationchange", () => {
     // A reply captured in the old orientation is not the current safe area.
     // Keep the last measured layout until the new native measurement arrives.
-    pushedVersion++;
+    windowVersion++;
+    needsForegroundSnapshot = true;
+    document.documentElement.dataset.novaInsetsReady = "pending";
     refreshForLifecycle();
   });
   window.visualViewport?.addEventListener("resize", refreshForWindow);
@@ -236,7 +248,7 @@ export function initSystemInsets(): void {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refreshForLifecycle();
     else if (document.visibilityState === "hidden") {
-      pushedVersion++;
+      windowVersion++;
       needsForegroundSnapshot = true;
       document.documentElement.dataset.novaInsetsReady = "pending";
       if (pendingRetry !== undefined) clearTimeout(pendingRetry);

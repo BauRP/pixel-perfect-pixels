@@ -1,6 +1,6 @@
 import unittest
 from release_readiness import MATRIX, CHECKPOINT, select_run, verify_jobs
-from verify_release_version import verify_version
+from verify_release_version import verify_version, latest_signed_candidate
 
 
 class ReleaseReadinessTest(unittest.TestCase):
@@ -46,6 +46,13 @@ class ReleaseVersionTest(unittest.TestCase):
         for code in ("20", "19", "0", "01", "1000000000"):
             with self.subTest(code=code), self.assertRaises(ValueError):
                 verify_version(code, refs)
+
+    def test_latest_prior_signed_candidate_uses_numeric_version_and_attempt(self):
+        sha = "a" * 40
+        refs = "\n".join(f"{sha}\trefs/tags/nova-gallery-signed-rc-{code}-a{attempt}"
+                         for code, attempt in ((9, 99), (20, 2), (20, 11), (20, 3)))
+        self.assertEqual(latest_signed_candidate(refs), (20, 11, "nova-gallery-signed-rc-20-a11"))
+        self.assertEqual(latest_signed_candidate(""), (0, 0, ""))
 
     def test_ambiguous_history_fails_closed(self):
         for line in ("invalid", "a" * 40 + "\trefs/tags/nova-gallery-signed-rc-unknown"):

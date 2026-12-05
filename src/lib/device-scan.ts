@@ -729,6 +729,7 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
   try {
     let st = (await readMediaPermission())?.state;
     if (!current()) return "unavailable";
+    if (!visible()) { mediaAccessNeedsRefresh = true; return "unavailable"; }
     if (!isMediaPermissionState(st)) return "unavailable";
     // A confirmed loss of access is authoritative before a new dialog.
     // Never retain old previews while waiting for a new permission receipt.
@@ -992,8 +993,16 @@ export const deviceScan = {
       if (mediaAccessNeedsRefresh) deviceScan.requestRescan();
       return;
     }
-    if ((!androidBuild && !Capacitor.isNativePlatform()) || mediaAccessChanging ||
-        (state.mediaPermission !== "partial" && state.mediaPermission !== "granted")) return;
+    if ((!androidBuild && !Capacitor.isNativePlatform()) || mediaAccessChanging) return;
+    // Retire a pending read even before the first permission label is
+    // known. The OS's own permission dialog is the sole exception: it
+    // must retain its original transaction until its decision returns.
+    if (activePermissionRequest) {
+      mediaAccessNeedsRefresh = true;
+      return;
+    }
+    if (!state.scanning && state.mediaPermission !== "partial" &&
+        state.mediaPermission !== "granted") return;
     mediaAccessVersion++;
     mediaAccessNeedsRefresh = true;
     for (const item of cachedNativeFiles.keys()) releaseNativeFile(item);
@@ -1029,6 +1038,13 @@ export const deviceScan = {
     try {
       const status = (await requestNativeMediaAccess(true))?.state;
       if (!isMediaPermissionState(status)) throw new Error("Invalid permission response");
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        // The dialog can finish while another Activity owns the screen.
+        // Leave authorization closed until the next foreground snapshot.
+        dropRemovedThumbnails([]);
+        set({ albums: [], mediaPermission: "unknown", nativeScanUnavailable: true });
+        return;
+      }
       if (status === "partial" || status === "denied" || status === "prompt") {
         dropRemovedThumbnails([]);
         set({ albums: [], mediaPermission: status });

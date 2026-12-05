@@ -1,13 +1,15 @@
 import { expect,it,vi } from "vitest";
-const mock=vi.hoisted(()=>({read:vi.fn()}));
+const mock=vi.hoisted(()=>({read:vi.fn(),register:vi.fn()}));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{isNativePlatform:()=>true},
-  registerPlugin:()=>({getInsets:mock.read,addListener:async()=>({remove:async()=>{}})}),
+  registerPlugin:()=>({getInsets:mock.read,addListener:mock.register}),
 }));
 it("does not publish inset reads captured before orientation or window size changes",async()=>{
   vi.useFakeTimers();
   try{
     const good={measured:true,top:26,bottom:32,left:0,right:0,keyboardVisible:false};
+    let push!:(value:typeof good & {revision?:number})=>void;
+    mock.register.mockImplementation(async(_name,callback)=>{push=callback;return {remove:async()=>{}};});
     mock.read.mockResolvedValue(good);
     const {initSystemInsets,refreshSystemInsetsForViewport}=await import("./system-insets");
     initSystemInsets();
@@ -18,6 +20,7 @@ it("does not publish inset reads captured before orientation or window size chan
     refreshSystemInsetsForViewport();
     await vi.advanceTimersByTimeAsync(1);
     window.dispatchEvent(new Event("orientationchange"));
+    expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
     mock.read.mockResolvedValue({...good,bottom:18});
     finish({...good,bottom:99});
     await vi.advanceTimersByTimeAsync(1);
@@ -33,6 +36,7 @@ it("does not publish inset reads captured before orientation or window size chan
     Object.defineProperty(window, "innerWidth", { configurable:true, value:width - 20 });
     try {
       window.dispatchEvent(new Event("resize"));
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
       mock.read.mockResolvedValue({...good,bottom:24});
       finishResize({...good,bottom:88});
       await vi.advanceTimersByTimeAsync(1);
@@ -43,5 +47,20 @@ it("does not publish inset reads captured before orientation or window size chan
       if (descriptor) Object.defineProperty(window, "innerWidth", descriptor);
       else Reflect.deleteProperty(window, "innerWidth");
     }
+    // Restore a real measurement for the restored viewport before testing
+    // ordering independently from window retirement.
+    window.dispatchEvent(new Event("resize"));
+    mock.read.mockResolvedValue({...good,bottom:24,revision:10});
+    await vi.advanceTimersByTimeAsync(200);
+    let newest!:(value:typeof good & {revision:number})=>void;
+    mock.read.mockImplementationOnce(()=>new Promise(resolve=>{newest=resolve;}));
+    refreshSystemInsetsForViewport();
+    await vi.advanceTimersByTimeAsync(1);
+    push({...good,bottom:25,revision:11});
+    newest({...good,bottom:26,revision:12});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("26px");
+    push({...good,bottom:99});
+    expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("26px");
   }finally{vi.useRealTimers();}
 });

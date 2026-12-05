@@ -744,3 +744,49 @@ it("does not launch an explicit permission dialog from a hidden gallery",async()
     expect(mock.check).not.toHaveBeenCalled();
   } finally {visibility.mockRestore();}
 });
+
+it("retires the first unknown permission snapshot across a complete background cycle",async()=>{
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  try {
+    let complete!:(value:{state:string})=>void;
+    mock.check.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+    const {deviceScan}=await import("./device-scan");
+    const initial=deviceScan.scan();
+    await vi.waitFor(()=>expect(mock.check).toHaveBeenCalledTimes(1));
+    visibility.mockReturnValue("hidden");
+    deviceScan.onVisibilityChanged();
+    visibility.mockReturnValue("visible");
+    deviceScan.onVisibilityChanged();
+    mock.check.mockResolvedValue({state:"denied"});
+    complete({state:"granted"});
+    await initial;
+    expect(mock.items).not.toHaveBeenCalled();
+    expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+    await deviceScan.scan();
+    expect(mock.items).not.toHaveBeenCalled();
+  }finally{visibility.mockRestore();}
+});
+
+it("does not publish an explicit permission result until a fresh foreground read",async()=>{
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  try {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan}=await import("./device-scan");
+    await deviceScan.scan();
+    let complete!:(value:{state:string})=>void;
+    mock.request.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+    const change=deviceScan.changeMediaAccess();
+    await vi.waitFor(()=>expect(mock.request).toHaveBeenCalledTimes(1));
+    visibility.mockReturnValue("hidden");
+    deviceScan.onVisibilityChanged();
+    complete({state:"granted"});
+    await change;
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    expect(mock.items).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue("visible");
+    deviceScan.onVisibilityChanged();
+    mock.check.mockResolvedValue({state:"partial"});
+    await deviceScan.scan();
+    expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
+  }finally{visibility.mockRestore();}
+});

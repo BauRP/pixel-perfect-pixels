@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №373 SUCCESS 620/620 TS; SDK37 №305 SUCCESS, №306 queued at review. Matrix №330 FAIL: Google29/30/33 each 6/103 failures and six blank screenshots; producer/API24/26/34/36/37/AOSP33 PASS. Matrix331 pending. New sequenced insets, permission receipt and signed version guard package pending CI.
+> APK №373 SUCCESS 620/620 TS; SDK37 №305 SUCCESS. APK374/SDK37-307 queued at review, matrix331/332 pending. Matrix330 FAIL: Google29/30/33 six blank each. New window-generation, permission-snapshot and signed-update continuity package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -35,15 +35,26 @@
 - 10\. Стабильность запуска · **95,4%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **84,1%** · 🟢 +2,0 п.п.
+- 11\. Android 17 · **86,0%** · 🟢 +1,9 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,14%; предыдущий: 97,95%; прирост +0,18 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,31%; предыдущий: 98,14%; прирост +0,17 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-06 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Текущий учёт реализации:** пакет «Bind current Android snapshots and verify signed update continuity» (родительский SHA 1a8684b929627302c01f4d844cff82cd0fe1cef7; точный SHA — коммит с этой записью). Android17 +1,9 п.п. engineering estimate: 0,7 current-window inset snapshot admission and ordered read/push reconciliation, 0,7 foreground permission snapshot admission and first-scan/explicit-result lifecycle, 0,5 signed update identity continuity. Запуск 95,4%, 0: no new causal matrix result, no repeated failed transport or graphics experiment. Остальные 0. Среднее 1081,4/11 = 98,30909% (98,31%); прирост 1,9/11 = 0,172727 п.п. (+0,17). Nine green; CI separate.
+
+> **Читать только актуальную сводку, оставшиеся задачи и точку остановки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Исторические разделы сохранены.
+
+- Этап 1, 80/20. Inset window generation and native delivery order now independent: current sequenced explicit read is not lost solely because an older push arrives first, and unsequenced receipts cannot replace a previously sequenced measurement. Rotation/real resize retires readiness until an explicit fresh read while cached safe padding remains. No new polling or timings. Native permission snapshots and no-dialog completion verify the original grant/epoch on the main thread; initial unknown permission reads retire across background/resume, while an actual outstanding OS permission transaction remains intact. Hidden explicit dialog result cannot publish albums or authorize bytes; next foreground scan revalidates. Expanded window-order regression plus two TS media lifecycle regressions. No permission additions, SDK/design/storage/encryption changes.
+- Signed update continuity: serialized workflow locates previous signed candidate by numeric version/attempt, downloads its actual published APK and independently verifies its certificate with existing SDK verifier. Mismatching/unavailable previous signer fails closed before publication. No prior candidate means first signing identity is not externally certified; existing key/Play history outside repository remains owner-controlled. Provenance records previous tag, existing version guard and full CI gate remain. Added Python numeric history regression. No signing identity or credentials changed. New CI pending; no local runtime execution claimed.
+- Latest [APK373](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47560874248) PASS 620/620 TS, [SDK37-305](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47553742630) PASS on predecessor; [APK374](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47565885466)/[SDK37-307](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47565885432) queued, [matrix331](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47560874273)/[matrix332](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47565885540) pending at review. Latest completed matrix330 remains FAIL six blanks each Google29/30/33; no new causal conclusion. Preview373 remains downloadable at review. Full exact-source manual matrix and signed candidate required; signing secrets unverified. No personal device tests in program debt.
+- Next: compare next completed matrix against previous failures and isolate startup cause before further P0 experiment; continue original Android17 system/media/release criteria. AGENTS2.md unchanged. No passive waiting.
+
+> **2026-12-06 — preceding sequenced receipt and version admission package (archive):**
 
 **Текущий учёт реализации:** пакет «Order Android window and permission receipts and protect signed update versions» (родительский SHA ee1c14db88c2309053e33a99018353235778e307; точный SHA — коммит с этой записью). Android17 +2,0 п.п. engineering estimate: 0,8 for native sequenced inset delivery and explicit foreground read admission, 0,6 for exact completed permission result coverage, 0,6 for serialized monotonic signed candidate version guard and provenance. Запуск 95,4%, 0: native paint sampling additionally requires the most recent valid layout and re-arms on a fresh valid receipt, but no new causal blank-screen success; do not award duplicate startup credit. Остальные 0. Среднее 1079,5/11 = 98,13636% (98,14%); прирост 2,0/11 = 0,18182 п.п. (+0,18). Nine green; CI separate.
 
