@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №365 SUCCESS; SDK37 №298 SUCCESS 101/101, blank=0 wrong_foreground=0. Matrix №321 API29 inset JS replies 13/13, failures 6/101, blank=6; not green. Matrix №323 pending at review. Current layout acknowledgement/frame ownership package pending CI.
+> APK №366 SUCCESS; SDK37 №299 SUCCESS on parent fc41df0. Matrix №321 API29 inset JS replies 13/13, failures 6/101, blank=6; not green. Matrix №323 cancelled; №324 queued at review. New foreground layout generation package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -32,18 +32,28 @@
 - 9\. 🟢 **Реклама и UMP** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 10\. Стабильность запуска · **95%** · 🟢 +1,0 п.п.
+- 10\. Стабильность запуска · **95%** · 0
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **76,3%** · 🟢 +0,5 п.п.
+- 11\. Android 17 · **76,6%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 97,39%; предыдущий: 97,25%; прирост +0,14 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 97,42%; предыдущий: 97,39%; прирост +0,03 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-05 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Текущий учёт реализации:** пакет «Retire Android layout readiness across foreground window generations» (родительский SHA fc41df00d82c29c33add7a8b5692946cb41db532; точный SHA — коммит с этой записью). Android17 +0,3 п.п. за отзыв ранее подтверждённой готовности при изменённой/неподтверждённой геометрии и за независимый foreground generation admission (fresh native acknowledgement after background). Запуск 95%, 0: no new causal screenshot result, previous startup experiment unchanged. Остальные 0. Среднее 1071,6/11 = 97,41818% (97,42%); прирост 0,3/11 = 0,02727 п.п. (+0,03). Nine green; CI separate.
+
+> **Читать только актуальную сводку, оставшиеся задачи и точку остановки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Исторические разделы сохранены.
+
+- Этап 1, 80/20. Native AppShell retires previously accepted readiness when fresh measured geometry is invalid or unacknowledged; the current matching native acknowledgement is still mandatory. Hidden frame retires its marker and logical layout flight; a late reply cannot restore it, and physical outstanding slots remain charged until settlement. Hidden scheduled reports cannot publish readiness; existing visibility event resumes the bounded measurement path without new polling or timing changes. Web behavior unchanged. Two targeted TS regressions cover stale generations/physical caps and marker transitions. Structural exact-source checks performed; runtime tests and APK CI pending for this package. No permissions, SDK, storage/crypto, design, signing identity or screenshot acceptance changes.
+- Parent [APK №366](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47526737151) and [SDK37 №299](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47526737154) SUCCESS on fc41df00d82c29c33add7a8b5692946cb41db532. [Matrix №324](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47526737231) queued at review; [№323](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47524430516) cancelled. Matrix321 remains the latest examined failure evidence: API29 6 blank screenshots; no full launch fix claimed. Latest published APK preview №366 (not a signed RC). Signed release and full exact-source manual matrix remain required, signing credentials unverified. No owner-device tests in program debt.
+- Next: evaluate actual screenshot and callback verdict for the previous startup package when evidence arrives, continue remaining original Android17 permission/system/release criteria; do not repeat the startup experiment blindly. AGENTS2.md unchanged. No passive waiting.
+
+> **2026-12-05 — preceding layout acknowledgement package (archive):**
 
 **Текущий учёт реализации:** пакет «Recheck acknowledged Android layout immediately and retire stale frame readiness» (родительский SHA 3e6d9dbdcd671237c664cc7096c3e9694fd5446b; точный SHA пакета — коммит с этой записью). Запуск +1,0 п.п. за ранее не учтённый исправленный этап native inset transport: controlled matrix321 reports 13/13 measured JS replies versus 1/13 in matrix320, 13 native OK/mount versus 1, 6/101 failures versus 9/100, DOM callback timeouts 2 versus 12. This is credit for the now evidenced previously uncredited implementation, not a second credit for CI; six blank captures remain and causal full startup fix not proven. New immediate acknowledgement experiment not credited as a blank fix. Android17 +0,5 п.п. for frame-owned layout readiness, preservation against late bootstrap markers, and current readiness revalidation at optional startup admission. Остальные 0. Среднее 1071,3/11 = 97,390909% (97,39%); прирост 1,5/11 = 0,136364 п.п. (+0,14). Девять зелёных; CI отдельно.
 

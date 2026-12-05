@@ -59,3 +59,16 @@ export function clearGalleryLayoutReadiness(root: HTMLElement): void {
   if (root.dataset.novaBootPhase === "gallery-layout-ready")
     delete root.dataset.novaBootPhase;
 }
+
+/** Reconcile a measured frame with its actual native acknowledgement.
+ * Return true only for a new ready transition; unrelated diagnostics survive
+ * a negative result. Never leave earlier readiness on changed geometry. */
+export function reconcileGalleryLayoutReadiness(root: HTMLElement, ready: boolean): boolean {
+  if (!ready) {
+    clearGalleryLayoutReadiness(root);
+    return false;
+  }
+  const first = root.dataset.novaBootPhase !== "gallery-layout-ready";
+  root.dataset.novaBootPhase = "gallery-layout-ready";
+  return first;
+}

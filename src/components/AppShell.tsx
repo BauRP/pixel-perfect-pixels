@@ -8,7 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
 import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
-import { clearGalleryLayoutReadiness } from "@/lib/native-startup-state";
+import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness } from "@/lib/native-startup-state";
 import { createSystemBarRefresh } from "@/lib/single-flight-refresh";
 
 /**
@@ -151,6 +151,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     const MAX_WATCHDOG_CHECKS = 30;
     const MAX_INSET_RETRIES = 8;
     const report = () => {
+      if (disposed || (nativeFrame && document.visibilityState === "hidden")) return;
       const shell = document.querySelector("[data-app-shell]");
       const nav = document.querySelector("[data-bottom-nav]");
       const content = document.querySelector("[data-app-content]");
@@ -192,9 +193,12 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
           : assessGalleryLayout(values);
       const signal = { ...values, layoutIssue };
       const acknowledged = publishLayout.isAcknowledged(signal);
-      if (layoutIssue === "OK" && acknowledged) {
-        const firstReady = root.dataset.novaBootPhase !== "gallery-layout-ready";
-        root.dataset.novaBootPhase = "gallery-layout-ready";
+      const ready = layoutIssue === "OK" && acknowledged;
+      // A previously accepted frame is not proof of its changed geometry.
+      // In native mode, retire readiness until the current measurement is accepted.
+      if (nativeFrame && !ready) reconcileGalleryLayoutReadiness(root, false);
+      if (ready) {
+        const firstReady = reconcileGalleryLayoutReadiness(root, true);
         if (firstReady) {
           if (nativeFrame) console.info("[NovaBoot] layout-js-ready");
           document.dispatchEvent(new Event("nova-gallery-layout-ready"));
@@ -239,6 +243,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       }
     };
     const schedule = () => {
+      if (disposed || (nativeFrame && document.visibilityState === "hidden")) return;
       // A ResizeObserver/inset storm previously cancelled and recreated
       // the same two rAF callbacks and timeout repeatedly before first
       // paint on the affected old WebView. One pending batch is enough.
@@ -293,6 +298,16 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       navObserver = new ResizeObserver(schedule);
       navObserver.observe(nav);
     }
+    const onVisibility = () => {
+      if (!nativeFrame) return;
+      if (document.visibilityState === "hidden") {
+        clearGalleryLayoutReadiness(document.documentElement);
+        publishLayout.invalidate();
+      } else if (document.visibilityState === "visible") {
+        schedule();
+      }
+    };
+    if (nativeFrame) document.addEventListener("visibilitychange", onVisibility);
     document.addEventListener("nova-native-insets", schedule);
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", schedule);
@@ -322,6 +337,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       cancelAnimationFrame(secondFrame);
       routeObserver.disconnect();
       navObserver?.disconnect();
+      if (nativeFrame) document.removeEventListener("visibilitychange", onVisibility);
       document.removeEventListener("nova-native-insets", schedule);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", schedule);

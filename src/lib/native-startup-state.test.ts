@@ -80,3 +80,17 @@ it("keeps native layout acknowledgement authoritative over late boot markers and
   clearGalleryLayoutReadiness(root);
   expect(root.dataset.novaBootPhase).toBe("react-render-error");
 });
+
+it("retires changed or unacknowledged frame geometry and signals a new accepted transition once", async () => {
+  const { reconcileGalleryLayoutReadiness } = await import("./native-startup-state");
+  const root = document.createElement("div");
+  root.dataset.novaBootPhase = "router-created";
+  expect(reconcileGalleryLayoutReadiness(root, false)).toBe(false);
+  expect(root.dataset.novaBootPhase).toBe("router-created");
+  expect(reconcileGalleryLayoutReadiness(root, true)).toBe(true);
+  expect(reconcileGalleryLayoutReadiness(root, true)).toBe(false);
+  expect(reconcileGalleryLayoutReadiness(root, false)).toBe(false);
+  expect(root.dataset.novaBootPhase).toBeUndefined();
+  expect(reconcileGalleryLayoutReadiness(root, true)).toBe(true);
+  expect(root.dataset.novaBootPhase).toBe("gallery-layout-ready");
+});

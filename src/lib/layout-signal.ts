@@ -18,6 +18,7 @@ export function createLayoutSignalPublisher(
   acknowledgementDeadlineMs = 5_000,
 ): ((signal: NativeLayoutSignal) => boolean) & {
   isAcknowledged: (signal: NativeLayoutSignal) => boolean;
+  invalidate: () => void;
   dispose: () => void;
 } {
   let lastSignature: string | null = null;
@@ -70,14 +71,21 @@ export function createLayoutSignalPublisher(
     }
     return true;
   };
+  // A backgrounded window cannot lend its acknowledgement to the next
+  // visible generation. Retire the logical flight, but keep outstanding
+  // physical slots charged until their actual replies settle.
+  const invalidate = () => {
+    if (flight?.timer !== undefined) clearTimeout(flight.timer);
+    flight = null;
+    forget();
+  };
   return Object.assign(send, {
+    invalidate,
     isAcknowledged: (signal: NativeLayoutSignal) =>
       !disposed && flight === null && lastSignature === JSON.stringify(signal),
     dispose: () => {
       disposed = true;
-      if (flight?.timer !== undefined) clearTimeout(flight.timer);
-      flight = null;
-      forget();
+      invalidate();
     },
   });
 }

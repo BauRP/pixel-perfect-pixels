@@ -212,3 +212,34 @@ it("allows an immediate acknowledgement recheck but never certifies changed DOM 
   expect(ready).toBe(true);
   publish.dispose();
 });
+
+it("retires background acknowledgements without releasing physical bridge slots", async () => {
+  let oldReply!: () => void;
+  let newReply!: () => void;
+  const notify = vi.fn();
+  const send = vi.fn()
+    .mockImplementationOnce(() => new Promise<void>(resolve => { oldReply = resolve; }))
+    .mockImplementationOnce(() => new Promise<void>(resolve => { newReply = resolve; }));
+  const publish = createLayoutSignalPublisher(send, 10000, () => 100, notify);
+  expect(publish(evidence)).toBe(true);
+  publish.invalidate();
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  expect(publish(evidence)).toBe(true);
+  publish.invalidate();
+  expect(publish(evidence)).toBe(false);
+  oldReply();
+  await Promise.resolve();
+  expect(notify).not.toHaveBeenCalled();
+  newReply();
+  await Promise.resolve();
+  expect(notify).not.toHaveBeenCalled();
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  send.mockResolvedValueOnce(undefined);
+  expect(publish(evidence)).toBe(true);
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(true);
+  expect(notify).toHaveBeenCalledTimes(1);
+  publish.invalidate();
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  publish.dispose();
+});
