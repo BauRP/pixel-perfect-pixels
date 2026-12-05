@@ -2,8 +2,6 @@ package app.lovable.privacygallery;
 
 import android.app.Activity;
 import android.webkit.WebView;
-import android.webkit.WebMessage;
-import android.net.Uri;
 import android.view.View;
 import android.os.Build;
 import android.graphics.Color;
@@ -173,37 +171,8 @@ public class SystemInsetsPlugin extends Plugin {
         }
         // Resolve only after the Activity has actually consumed the
         // evidence on the UI thread, not merely queued a Runnable.
-        final String token = call.getString("acknowledgementToken");
-        ((MainActivity) activity).onGalleryUiReady(call.getData(), () -> {
-            // Only accepted OK geometry reaches the alternate transport.
-            // Never acknowledge negative evidence via this channel.
-            if ("OK".equals(call.getData().optString("layoutIssue", "")))
-                sendLayoutWebMessage(activity, token);
-            call.resolve();
-        }, () -> call.reject("Gallery layout evidence unavailable"));
-    }
-
-    /** Controlled alternate transport for the three reproduced legacy
-     * WebView failures. Native-to-page only, exact offline origin, no JS
-     * source injection, no media data, and a single correlated token.
-     * Ordinary Capacitor acknowledgement remains available on every API. */
-    private void sendLayoutWebMessage(Activity activity, String token) {
-        int sdk = Build.VERSION.SDK_INT;
-        if ((sdk != 29 && sdk != 30 && sdk != 33) || destroyed ||
-                token == null || !token.matches("[0-9a-f]{32}") ||
-                activity.isFinishing() || activity.isDestroyed() || getBridge() == null) return;
-        WebView web = getBridge().getWebView();
-        if (web == null || !web.isAttachedToWindow() || web.getUrl() == null) return;
-        try {
-            Uri current = Uri.parse(web.getUrl());
-            if (!"https".equals(current.getScheme()) || !"localhost".equals(current.getHost())
-                    || current.getUserInfo() != null || (current.getPort() != -1 && current.getPort() != 443)) return;
-            web.postWebMessage(new WebMessage("nova-layout-accepted:" + token), Uri.parse("https://localhost"));
-            android.util.Log.i("NovaGalleryBoot", "Layout web-message posted");
-        } catch (RuntimeException unavailable) {
-            // Optional route only. The standard native reply is still sent.
-            android.util.Log.w("NovaGalleryBoot", "Layout web-message unavailable");
-        }
+        ((MainActivity) activity).onGalleryUiReady(call.getData(), call::resolve,
+                () -> call.reject("Gallery layout evidence unavailable"));
     }
 
     @PluginMethod

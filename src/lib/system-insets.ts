@@ -1,7 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { createBoundedSnapshotReader, createSingleFlightRefresh } from "./single-flight-refresh";
 import { createRecoverableNativeListener } from "./recoverable-native-listener";
-import { createLayoutAckTransport, layoutAckNonce } from "./layout-ack-transport";
 import { normalizeSystemInsets, fitInsetsToViewport, isMeasuredViewport, isTrustedNativeInsetsSnapshot, type RawSystemInsets } from "./insets-math";
 
 type Insets = RawSystemInsets & { measured?: boolean };
@@ -10,7 +9,7 @@ export type { GalleryLayoutEvidence } from "./gallery-geometry";
 
 interface SystemInsetsPlugin {
   getInsets(): Promise<Insets>;
-  signalUiReady(options: GalleryLayoutEvidence & { acknowledgementToken?: string }): Promise<void>;
+  signalUiReady(options: GalleryLayoutEvidence): Promise<void>;
   setSystemBarAppearance(options: { lightBackground: boolean }): Promise<void>;
   addListener(name: "insetsChanged", cb: (insets: Insets) => void):
     Promise<{ remove: () => Promise<void> }>;
@@ -19,6 +18,7 @@ interface SystemInsetsPlugin {
 const nativeInsets = registerPlugin<SystemInsetsPlugin>("SystemInsets");
 let initialized = false;
 let pushedVersion = 0;
+const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 let lastAppliedNativeInsets: Insets | null = null;
 let nativeRefresh: (() => void) | null = null;
 let nativeResubscribe: (() => void) | null = null;
@@ -28,7 +28,7 @@ let nativeResubscribe: (() => void) | null = null;
  * a fresh native read. This prevents stale padding during fold/rotation.
  */
 export function refreshSystemInsetsForViewport(): void {
-  if (!Capacitor.isNativePlatform()) return;
+  if (!Capacitor.isNativePlatform() || !visible()) return;
   nativeResubscribe?.();
   nativeRefresh?.();
 }
@@ -42,6 +42,9 @@ export function initSystemInsets(): void {
   if (initialized || !Capacitor.isNativePlatform() || typeof document === "undefined") return;
   initialized = true;
   let last = "";
+  // Cached CSS padding may be displayed while returning to the app, but
+  // it is not evidence that the new foreground window has been measured.
+  let needsForegroundSnapshot = !visible();
   // Some older Android WebViews first return an unmeasured inset snapshot
   // even after a real WindowInsets event. A late "pending" response must
   // never revoke a known-good safe-area layout.
@@ -49,17 +52,18 @@ export function initSystemInsets(): void {
   let pendingRetryCount = 0;
   const MAX_PENDING_RETRIES = 4;
   const retryPending = () => {
-    if (lastAppliedNativeInsets || pendingRetry !== undefined ||
-        pendingRetryCount >= MAX_PENDING_RETRIES) return;
+    if (!visible() || (lastAppliedNativeInsets && !needsForegroundSnapshot) ||
+        pendingRetry !== undefined || pendingRetryCount >= MAX_PENDING_RETRIES) return;
     pendingRetryCount++;
     pendingRetry = setTimeout(() => {
       pendingRetry = undefined;
       nativeRefresh?.();
     }, pendingRetryCount * 400);
   };
-  const apply = (i: Insets) => {
+  const apply = (i: Insets, authoritative = true) => {
+    if (!visible()) return;
     if (!isTrustedNativeInsetsSnapshot(i)) {
-      if (!lastAppliedNativeInsets) {
+      if (!lastAppliedNativeInsets || needsForegroundSnapshot) {
         // No trustworthy measurements yet: retry the native snapshot a
         // bounded number of times without claiming that bars are zero.
         document.documentElement.dataset.novaInsetsReady = "pending";
@@ -68,11 +72,14 @@ export function initSystemInsets(): void {
       // A transient unmeasured read cannot undo an earlier trusted event.
       return;
     }
-    lastAppliedNativeInsets = i;
-    pendingRetryCount = 0;
-    if (pendingRetry !== undefined) {
-      clearTimeout(pendingRetry);
-      pendingRetry = undefined;
+    if (authoritative) {
+      lastAppliedNativeInsets = i;
+      needsForegroundSnapshot = false;
+      pendingRetryCount = 0;
+      if (pendingRetry !== undefined) {
+        clearTimeout(pendingRetry);
+        pendingRetry = undefined;
+      }
     }
     const safe = fitInsetsToViewport(normalizeSystemInsets(i),
       window.innerWidth, window.innerHeight);
@@ -83,7 +90,7 @@ export function initSystemInsets(): void {
     const key = values.join(":") + ":" + keyboard +
       ":" + window.innerWidth + ":" + window.innerHeight;
     const root = document.documentElement;
-    const ready = isMeasuredViewport(window.innerWidth, window.innerHeight)
+    const ready = !needsForegroundSnapshot && isMeasuredViewport(window.innerWidth, window.innerHeight)
       ? "true" : "pending";
     // A discarded early native snapshot may flip readiness to pending even
     // if the physical bar dimensions are identical. Do NOT stop there:
@@ -114,6 +121,7 @@ export function initSystemInsets(): void {
   let firstReplyLogged = false;
   let firstTrustedReplyLogged = false;
   const refresh = createSingleFlightRefresh(async () => {
+    if (!visible()) return;
     const versionAtRequest = pushedVersion;
     if (!firstRequestLogged) {
       firstRequestLogged = true;
@@ -125,7 +133,7 @@ export function initSystemInsets(): void {
         firstReplyLogged = true;
         console.info("[NovaBoot] insets-read-replied");
       }
-      if (versionAtRequest === pushedVersion) {
+      if (visible() && versionAtRequest === pushedVersion) {
         if (!firstTrustedReplyLogged && isTrustedNativeInsetsSnapshot(snapshot)) {
           firstTrustedReplyLogged = true;
           console.info("[NovaBoot] insets-read-measured");
@@ -141,7 +149,7 @@ export function initSystemInsets(): void {
   });
   nativeRefresh = refresh;
   const reapplyMeasuredInsets = () => {
-    if (lastAppliedNativeInsets) apply(lastAppliedNativeInsets);
+    if (lastAppliedNativeInsets) apply(lastAppliedNativeInsets, false);
   };
   // Read immediately rather than waiting for native listener registration;
   // then take another snapshot once subscribed to close any startup race.
@@ -149,6 +157,7 @@ export function initSystemInsets(): void {
   const subscribeInsets = createRecoverableNativeListener<Insets>(
     callback => nativeInsets.addListener("insetsChanged", callback),
     event => {
+      if (!visible()) return;
       // An incomplete push cannot supersede a real measurement in flight.
       if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
       apply(event);
@@ -162,10 +171,11 @@ export function initSystemInsets(): void {
     },
   );
   nativeResubscribe = () => {
+    if (!visible()) return;
     subscribeInsets();
     reapplyMeasuredInsets();
   };
-  subscribeInsets();
+  if (visible()) subscribeInsets();
   // Android resize/visualViewport.scroll may fire dozens of times before
   // a compositor frame. Keep prompt CSS padding from cached real insets,
   // but coalesce the bridge reads into a single bounded timer per burst.
@@ -173,6 +183,7 @@ export function initSystemInsets(): void {
   let windowWidth = window.innerWidth;
   let windowHeight = window.innerHeight;
   const refreshForWindow = () => {
+    if (!visible()) return;
     // Multi-window/fold resize need not dispatch orientationchange. Retire
     // reads from the previous window size before they can replace insets.
     // Same-size scroll/resize bursts do not invalidate valid replies.
@@ -193,7 +204,7 @@ export function initSystemInsets(): void {
     // A real foreground/window transition can make a previously unavailable
     // Android view measurable. Renew an exhausted startup budget once,
     // without allowing resize/scroll bursts to restart the retry loop.
-    if (!lastAppliedNativeInsets && pendingRetry === undefined &&
+    if ((!lastAppliedNativeInsets || needsForegroundSnapshot) && pendingRetry === undefined &&
         pendingRetryCount >= MAX_PENDING_RETRIES) pendingRetryCount = 0;
     refreshForWindow();
   };
@@ -210,7 +221,14 @@ export function initSystemInsets(): void {
   window.addEventListener("resize", refreshForWindow);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refreshForLifecycle();
-    else if (document.visibilityState === "hidden") pushedVersion++;
+    else if (document.visibilityState === "hidden") {
+      pushedVersion++;
+      needsForegroundSnapshot = true;
+      document.documentElement.dataset.novaInsetsReady = "pending";
+      if (pendingRetry !== undefined) clearTimeout(pendingRetry);
+      pendingRetry = undefined;
+      pendingRetryCount = 0;
+    }
   });
 }
 
@@ -224,20 +242,11 @@ export async function updateSystemBarAppearance(lightBackground: boolean): Promi
  * Only the mounted gallery UI sends this native handshake.
  * A WebView's loading progress alone cannot certify React has rendered.
  */
-let layoutAckTransport: ReturnType<typeof createLayoutAckTransport> | undefined;
 export async function signalGalleryUiReady(evidence: GalleryLayoutEvidence): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
     if (import.meta.env.VITE_CAPACITOR_BUILD === "1")
       throw new Error("Native layout bridge not ready");
     return;
   }
-  if (typeof window === "undefined" || window.location.origin !== "https://localhost") {
-    await nativeInsets.signalUiReady(evidence);
-    return;
-  }
-  layoutAckTransport ??= createLayoutAckTransport(window, layoutAckNonce,
-    () => console.info("[NovaBoot] layout-webmessage-received"));
-  await layoutAckTransport(evidence.layoutIssue === "OK" && evidence.nativeInsetsReady &&
-    evidence.links === 3, token => nativeInsets.signalUiReady(token
-      ? {...evidence, acknowledgementToken: token} : evidence));
+  await nativeInsets.signalUiReady(evidence);
 }

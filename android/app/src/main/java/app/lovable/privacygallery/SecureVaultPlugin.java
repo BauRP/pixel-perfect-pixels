@@ -67,7 +67,6 @@ public class SecureVaultPlugin extends Plugin {
     // ── Runtime media permission (READ_MEDIA_* / READ_EXTERNAL_STORAGE) ─────
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
     private volatile PluginCall pendingMediaCall = null;
-    private boolean pendingMediaPreviouslyAsked;
     private final java.util.concurrent.atomic.AtomicLong mediaAccessEpoch = new java.util.concurrent.atomic.AtomicLong();
     private volatile boolean mediaForeground = true;
 
@@ -148,6 +147,10 @@ public class SecureVaultPlugin extends Plugin {
 
     @PluginMethod
     public void checkMediaPermission(PluginCall call) {
+        if (pendingMediaCall != null) {
+            call.reject("Media permission decision pending");
+            return;
+        }
         JSObject r = new JSObject();
         r.put("state", mediaPermissionState());
         call.resolve(r);
@@ -175,13 +178,14 @@ public class SecureVaultPlugin extends Plugin {
         String st = mediaPermissionState();
         Activity a = getActivity();
         boolean reselect = call.getBoolean("reselect", false);
-        // Never replace the PluginCall awaiting an existing system dialog.
-        // A simultaneous scan/reselect request receives the current state;
-        // the original call alone receives the eventual permission result.
-        // Otherwise a second scan could mark the first permission prompt
-        // complete prematurely and leave the newer call unresolved.
+        // An outstanding dialog owns the eventual decision. A separate
+        // bridge caller may not obtain a premature successful receipt.
+        if (pendingMediaCall != null) {
+            call.reject("Media permission decision pending");
+            return;
+        }
         if (!MediaPermissionDialogPolicy.shouldLaunchDialog(
-                st, reselect, pendingMediaCall != null, a != null)) {
+                st, reselect, false, a != null)) {
             JSObject r = new JSObject();
             r.put("state", st);
             call.resolve(r);
@@ -197,25 +201,16 @@ public class SecureVaultPlugin extends Plugin {
         }
         pendingMediaCall = call;
         mediaAccessEpoch.incrementAndGet();
-        pendingMediaPreviouslyAsked = getContext().getSharedPreferences("nova_perm", 0)
-                .getBoolean("media_asked", false);
-        getContext().getSharedPreferences("nova_perm", 0).edit().putBoolean("media_asked", true).apply();
         Log.i("GalleryScan", "requesting media permission");
         try {
             ActivityCompat.requestPermissions(a, mediaPermissions(), MEDIA_PERM_REQUEST_CODE);
         } catch (RuntimeException ignored) {
             if (pendingMediaCall == call) {
                 pendingMediaCall = null;
-                restoreMediaAskedAfterInterruption();
                 mediaAccessEpoch.incrementAndGet();
                 call.reject("Media permission request unavailable");
             }
         }
-    }
-
-    private void restoreMediaAskedAfterInterruption() {
-        if (!pendingMediaPreviouslyAsked) getContext().getSharedPreferences("nova_perm", 0)
-                .edit().remove("media_asked").apply();
     }
 
     /** Called only for the Activity owning the live Capacitor bridge. */
@@ -229,10 +224,13 @@ public class SecureVaultPlugin extends Plugin {
         // Android can return empty arrays when a request is interrupted.
         // No completed user decision exists; keep earlier asked state only.
         if (!MediaPermissionDialogPolicy.hasCompletedResult(permissions, grantResults)) {
-            plugin.restoreMediaAskedAfterInterruption();
             c.reject("Media permission request interrupted");
             return;
         }
+        // Persist only a genuine completed decision. Activity/process
+        // death during a first prompt cannot manufacture a prior denial.
+        plugin.getContext().getSharedPreferences("nova_perm", 0)
+                .edit().putBoolean("media_asked", true).apply();
         JSObject r = new JSObject();
         String st = plugin.mediaPermissionState();
         Log.i("GalleryScan", "media permission result: " + st);

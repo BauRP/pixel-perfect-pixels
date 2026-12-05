@@ -61,6 +61,22 @@ let state: State = { albums: [], scanning: false, scanned: false, mediaPermissio
 // picker just because its native platform/bridge is temporarily unavailable.
 const androidBuild = import.meta.env.VITE_CAPACITOR_BUILD === "1";
 let mediaRequestedAutomatically = false;
+// One OS dialog is one transaction, even if a gallery scan and a user
+// tap request access concurrently. Never interpret a busy dialog as a result.
+let activePermissionRequest: Promise<{ state: string }> | null = null;
+function requestNativeMediaAccess(reselect = false): Promise<{ state: string }> {
+  if (activePermissionRequest) return activePermissionRequest;
+  const task = (async () => {
+    const { SecureVault } = await import("./native-vault");
+    if (typeof document !== "undefined" && document.visibilityState === "hidden")
+      throw new Error("Media permission activity unavailable");
+    return SecureVault.requestMediaPermission(reselect ? { reselect: true } : undefined);
+  })();
+  activePermissionRequest = task;
+  const release = () => { if (activePermissionRequest === task) activePermissionRequest = null; };
+  void task.then(release, release);
+  return task;
+}
 let mediaAccessVersion = 0;
 // A confirmed deletion invalidates any older MediaStore query, independently
 // of the permission version (which is also used during permission prompts).
@@ -699,7 +715,6 @@ const readMediaIndex = createBoundedSnapshotReader(
 /** Permission refusal and a broken native bridge are different outcomes.
  * A temporary bridge failure must not erase previously displayed albums. */
 async function ensureMediaPermission(version: number): Promise<"allowed" | "denied" | "unavailable"> {
-  const { SecureVault } = await import("./native-vault");
   let requestedHere = false;
   const current = () => version === mediaAccessVersion && !mediaAccessChanging;
   const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
@@ -722,7 +737,7 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
     if (st === "prompt" && !mediaRequestedAutomatically) {
       mediaRequestedAutomatically = true;
       requestedHere = true;
-      st = (await SecureVault.requestMediaPermission())?.state;
+      st = (await requestNativeMediaAccess())?.state as typeof st;
       if (!current()) return "unavailable";
       if (!isMediaPermissionState(st)) {
         mediaRequestedAutomatically = false;
@@ -992,7 +1007,8 @@ export const deviceScan = {
   },
   /** Explicit permission change, initiated by the user's tap. */
   async changeMediaAccess() {
-    if (!Capacitor.isNativePlatform() || mediaAccessChanging) return;
+    if (!Capacitor.isNativePlatform() || mediaAccessChanging ||
+        (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
     mediaAccessChanging = true;
     mediaAccessVersion++;
     // A successful permission dialog is not a fresh MediaStore index.
@@ -1011,8 +1027,7 @@ export const deviceScan = {
       set({ albums: [] });
     }
     try {
-      const { SecureVault } = await import("./native-vault");
-      const status = (await SecureVault.requestMediaPermission({ reselect: true }))?.state;
+      const status = (await requestNativeMediaAccess(true))?.state;
       if (!isMediaPermissionState(status)) throw new Error("Invalid permission response");
       if (status === "partial" || status === "denied" || status === "prompt") {
         dropRemovedThumbnails([]);

@@ -15,6 +15,12 @@ public final class BootRecoveryPolicy {
         return emulator && (sdk == 29 || sdk == 33);
     }
 
+    /** A queued layout receipt from a retired native window must not
+     * cancel the current startup watchdog. */
+    public static boolean isCurrentLayoutReceipt(long receivedGeneration, long currentGeneration) {
+        return receivedGeneration == currentGeneration;
+    }
+
     /** Only a sample of the current focused startup window can drive recovery. */
     public static boolean isCurrentPaintSample(long sampleGeneration, long currentGeneration,
             int sampleWidth, int sampleHeight, int currentWidth, int currentHeight,

@@ -56,7 +56,7 @@ public class MainActivity extends BridgeActivity {
     private boolean initialPaintVerified = false;
     // PixelCopy is asynchronous. A screenshot from before a rotation,
     // permission dialog or focus change cannot authorize a recovery reload.
-    private long paintWindowGeneration;
+    private volatile long paintWindowGeneration;
     private boolean paintCopyPending;
     private final long bootStartedAt = SystemClock.elapsedRealtime();
     private final Runnable verifyPaint = this::verifyWindowPaint;
@@ -226,8 +226,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     void onGalleryUiReady(JSObject metrics, Runnable processed, Runnable unavailable) {
+        final long receivedGeneration = paintWindowGeneration;
         if (!mainHandler.post(() -> {
-            if (isFinishing() || isDestroyed()) {
+            if (isFinishing() || isDestroyed() ||
+                    !BootRecoveryPolicy.isCurrentLayoutReceipt(receivedGeneration, paintWindowGeneration)) {
                 unavailable.run();
                 return;
             }

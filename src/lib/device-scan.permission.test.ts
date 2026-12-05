@@ -719,3 +719,28 @@ it("discards a provider index returned after backgrounding before normalizing an
     expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
   } finally {visibility.mockRestore();}
 });
+
+it("joins an existing automatic Android permission dialog instead of launching a second one",async()=>{
+  mock.check.mockResolvedValue({state:"prompt"});
+  let complete!:(value:{state:string})=>void;
+  mock.request.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+  const {deviceScan}=await import("./device-scan");
+  const scan=deviceScan.scan();
+  await vi.waitFor(()=>expect(mock.request).toHaveBeenCalledTimes(1));
+  const changing=deviceScan.changeMediaAccess();
+  mock.check.mockResolvedValue({state:"partial"});
+  complete({state:"partial"});
+  await Promise.all([scan,changing]);
+  expect(mock.request).toHaveBeenCalledTimes(1);
+  expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
+});
+
+it("does not launch an explicit permission dialog from a hidden gallery",async()=>{
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+  try {
+    const {deviceScan}=await import("./device-scan");
+    await deviceScan.changeMediaAccess();
+    expect(mock.request).not.toHaveBeenCalled();
+    expect(mock.check).not.toHaveBeenCalled();
+  } finally {visibility.mockRestore();}
+});

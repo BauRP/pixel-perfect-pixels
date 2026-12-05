@@ -262,8 +262,9 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       if (paintFallbackTimer !== undefined) return;
       // Do not postpone this timer when the nav keeps resizing, even if
       // requestAnimationFrame is suspended by the WebView compositor.
-      if (watchdog === undefined) {
-        watchdogChecks = 0;
+      // Observer storms cannot renew an exhausted startup budget. Normal
+      // window events and the bounded inset retry still measure current DOM.
+      if (watchdog === undefined && watchdogChecks < MAX_WATCHDOG_CHECKS) {
         watchdog = setInterval(() => {
           if (document.visibilityState === "hidden") return;
           report();
@@ -316,6 +317,8 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         clearGalleryLayoutReadiness(document.documentElement);
         publishLayout.invalidate();
       } else if (document.visibilityState === "visible") {
+        // A new foreground generation has one fresh bounded budget.
+        watchdogChecks = 0;
         schedule();
       }
     };

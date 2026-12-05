@@ -1,8 +1,8 @@
 package app.lovable.privacygallery;
 
 /** A single Android permission dialog owns a single outstanding PluginCall.
- * Other requests are answered with the current state, without interrupting
- * the original pending permission callback. */
+ * Concurrent bridge callers must not receive a premature completed
+ * decision or interrupt the original pending permission callback. */
 public final class MediaPermissionDialogPolicy {
     private MediaPermissionDialogPolicy() {}
 

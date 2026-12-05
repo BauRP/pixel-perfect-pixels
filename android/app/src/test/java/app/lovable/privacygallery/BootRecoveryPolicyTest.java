@@ -16,4 +16,8 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.isCurrentPaintSample(4, 4, 360, 800, 360, 800, true, 45001));
         assertFalse(BootRecoveryPolicy.isCurrentPaintSample(4, 4, 0, 800, 0, 800, true, 8000));
     }
+    @Test public void retiredLayoutReceiptCannotCancelNewWindowRecovery() {
+        assertTrue(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 4));
+        assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 5));
+    }
 }
