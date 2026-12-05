@@ -7,12 +7,12 @@ import { flushSync } from "react-dom";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
 const boot = (phase: string) => {
-  document.documentElement.dataset.novaBootPhase = phase;
+  recordNativeBootPhase(document.documentElement, phase);
   console.info("[NovaBoot] " + phase);
 };
 

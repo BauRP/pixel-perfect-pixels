@@ -14,7 +14,7 @@ export function createLayoutSignalPublisher(
   publish: (signal: NativeLayoutSignal) => void | Promise<void>,
   repeatAfterMs = 10_000,
   clock: () => number = () => Date.now(),
-  onAcknowledged?: () => void,
+  onAcknowledged?: (signal: NativeLayoutSignal) => void,
   acknowledgementDeadlineMs = 5_000,
 ): ((signal: NativeLayoutSignal) => boolean) & {
   isAcknowledged: (signal: NativeLayoutSignal) => boolean;
@@ -61,7 +61,7 @@ export function createLayoutSignalPublisher(
         }
         lastSignature = signature;
         lastSentAt = clock();
-        try { onAcknowledged?.(); } catch { /* observer may be disposed */ }
+        try { onAcknowledged?.(signal); } catch { /* observer may be disposed */ }
       };
       void Promise.resolve(result).then(() => settle(true), () => settle(false));
     } else {

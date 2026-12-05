@@ -63,3 +63,20 @@ it("recognizes router, React and bootstrap recovery without certifying gallery r
     expect(check({isErrorRecovery:hasNativeRecoverySurface(root),hasGalleryContent:false})).toBe("error-recovery");
   }
 });
+
+it("keeps native layout acknowledgement authoritative over late boot markers and retires it with the frame", async () => {
+  const {recordNativeBootPhase,clearGalleryLayoutReadiness} = await import("./native-startup-state");
+  const root = document.createElement("div");
+  recordNativeBootPhase(root,"gallery-layout-ready");
+  for (const marker of ["react-root-committed","router-created","react-initial-flush-finished","react-render-scheduled"]) {
+    recordNativeBootPhase(root,marker);
+    expect(root.dataset.novaBootPhase).toBe("gallery-layout-ready");
+  }
+  clearGalleryLayoutReadiness(root);
+  expect(root.dataset.novaBootPhase).toBeUndefined();
+  recordNativeBootPhase(root,"gallery-layout-ready");
+  recordNativeBootPhase(root,"react-render-error");
+  expect(root.dataset.novaBootPhase).toBe("react-render-error");
+  clearGalleryLayoutReadiness(root);
+  expect(root.dataset.novaBootPhase).toBe("react-render-error");
+});

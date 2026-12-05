@@ -9,15 +9,20 @@ export function afterMeasuredGalleryLayout(callback: () => void): () => void {
   const root = document.documentElement;
   let finished = false;
   let cancelled = false;
+  let queued = false;
   let observer: MutationObserver | null = null;
   const check = () => {
-    if (finished || cancelled || root.dataset.novaBootPhase !== "gallery-layout-ready") return;
-    finished = true;
-    observer?.disconnect();
-    // Don't launch optional Capacitor bridge calls during the layout effect
-    // which has just declared the measured gallery ready.
+    if (finished || cancelled || queued || root.dataset.novaBootPhase !== "gallery-layout-ready") return;
+    queued = true;
+    // Don't launch optional Capacitor bridge calls during the layout effect.
+    // A frame retired before this microtask must not start native work.
+    // Keep observing until a still-current ready frame actually admits it.
     void Promise.resolve().then(() => {
-      if (!cancelled) callback();
+      queued = false;
+      if (cancelled || finished || root.dataset.novaBootPhase !== "gallery-layout-ready") return;
+      finished = true;
+      observer?.disconnect();
+      callback();
     });
   };
   if (typeof MutationObserver !== "undefined") {

@@ -73,6 +73,19 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["boot_phases"]["initial_layout_report_failed"], 1)
         self.assertNotEqual(result["diagnosis"], "PASS_WITH_CONFIRMED_PAINT")
 
+    def test_native_layout_ack_and_current_js_readiness_are_distinct_from_paint(self):
+        log = "\n".join([
+            "React navigation evidence: OK",
+            "[NovaBoot] layout-ack-js",
+            "[NovaBoot] layout-js-ready",
+        ])
+        result = classify(log, "Java tests: 1 | native shell smoke: 1 | script: 1", "", "painted")
+        self.assertEqual(result["boot_phases"]["layout_ready"], 1)
+        self.assertEqual(result["boot_phases"]["layout_ack_js"], 1)
+        self.assertEqual(result["boot_phases"]["layout_js_ready"], 1)
+        self.assertEqual(result["boot_phases"]["first_frame"], 0)
+        self.assertNotEqual(result["diagnosis"], "PASS_WITH_CONFIRMED_PAINT")
+
     def test_router_failure_precedes_generic_route_timeout(self):
         summary = classify(
             "[NovaBoot] react-root-committed\n[NovaBoot] router-load-rejected",

@@ -8,6 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
 import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
+import { clearGalleryLayoutReadiness } from "@/lib/native-startup-state";
 import { createSystemBarRefresh } from "@/lib/single-flight-refresh";
 
 /**
@@ -112,6 +113,10 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
   useResolvedLanguage();
   useSystemStatusBar();
   useNativeLayoutEffect(() => {
+    const nativeFrame = import.meta.env.VITE_CAPACITOR_BUILD === "1";
+    // Privacy or error recovery can unmount the persistent native shell.
+    // A new shell must never inherit an earlier frame's acknowledgement.
+    if (nativeFrame) clearGalleryLayoutReadiness(document.documentElement);
     initSystemInsets();
     refreshSystemInsetsForViewport();
     // Real DOM geometry travels through the existing native plugin.
@@ -123,9 +128,19 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     let insetRetryCount = 0;
     let lastReportedIssue = "";
     let disposed = false;
+    let initialAckRechecked = false;
     const publishLayout = createLayoutSignalPublisher(signalGalleryUiReady, 10_000,
-      () => Date.now(), () => {
-        if (!disposed && document.visibilityState !== "hidden") schedule();
+      () => Date.now(), (acknowledgedSignal) => {
+        if (disposed || document.visibilityState === "hidden") return;
+        // Matrix321: native accepted all 13 API29 layouts, but only one
+        // JS route-ready marker followed. On the first real OK callback,
+        // measure CURRENT DOM once without waiting for another rAF/timer.
+        // The old signature alone never certifies changed geometry.
+        if (nativeFrame && !initialAckRechecked && acknowledgedSignal.layoutIssue === "OK") {
+          initialAckRechecked = true;
+          console.info("[NovaBoot] layout-ack-js");
+          report();
+        } else schedule();
       });
     // Independently timed geometry reports cannot be starved by resize,
     // mutation or inset events. On older WebViews those events can arrive
@@ -180,7 +195,10 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       if (layoutIssue === "OK" && acknowledged) {
         const firstReady = root.dataset.novaBootPhase !== "gallery-layout-ready";
         root.dataset.novaBootPhase = "gallery-layout-ready";
-        if (firstReady) document.dispatchEvent(new Event("nova-gallery-layout-ready"));
+        if (firstReady) {
+          if (nativeFrame) console.info("[NovaBoot] layout-js-ready");
+          document.dispatchEvent(new Event("nova-gallery-layout-ready"));
+        }
         if (watchdog !== undefined) {
           clearInterval(watchdog);
           watchdog = undefined;
@@ -296,6 +314,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     return () => {
       disposed = true;
       publishLayout.dispose();
+      if (nativeFrame) clearGalleryLayoutReadiness(document.documentElement);
       if (watchdog !== undefined) clearInterval(watchdog);
       if (pendingRetry !== undefined) clearTimeout(pendingRetry);
       if (paintFallbackTimer !== undefined) clearTimeout(paintFallbackTimer);

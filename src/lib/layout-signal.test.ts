@@ -103,6 +103,7 @@ it("notifies the frame only after a real asynchronous acknowledgement", async ()
   expect(notify).not.toHaveBeenCalled();
   finish();
   await vi.waitFor(()=>expect(notify).toHaveBeenCalledTimes(1));
+  expect(notify).toHaveBeenCalledWith(evidence);
   expect(publish.isAcknowledged(evidence)).toBe(true);
   const rejected=vi.fn();
   const retry=createLayoutSignalPublisher(
@@ -184,4 +185,30 @@ describe("lost native layout acknowledgements", () => {
       expect(send).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
+});
+
+it("allows an immediate acknowledgement recheck but never certifies changed DOM geometry", async () => {
+  let firstFinish!: () => void;
+  let secondFinish!: () => void;
+  const changed = {...evidence, viewportHeight: 640, navBottom: 640};
+  let current = evidence;
+  let ready = false;
+  const send = vi.fn()
+    .mockImplementationOnce(() => new Promise<void>(resolve => { firstFinish = resolve; }))
+    .mockImplementationOnce(() => new Promise<void>(resolve => { secondFinish = resolve; }));
+  const publish = createLayoutSignalPublisher(send, 10000, () => 100, () => {
+    ready = publish.isAcknowledged(current);
+    if (!ready) publish(current);
+  });
+  publish(current);
+  current = changed;
+  firstFinish();
+  await Promise.resolve();
+  expect(ready).toBe(false);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenLastCalledWith(changed);
+  secondFinish();
+  await Promise.resolve();
+  expect(ready).toBe(true);
+  publish.dispose();
 });

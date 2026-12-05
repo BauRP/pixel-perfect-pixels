@@ -70,3 +70,15 @@ describe("automatic media startup", () => {
     expect(android).not.toHaveBeenCalled();
   });
 });
+
+it("does not start optional work using a retired frame's queued acknowledgement", async () => {
+  document.documentElement.dataset.novaBootPhase = "gallery-layout-ready";
+  const start = vi.fn();
+  const stop = afterMeasuredGalleryLayout(start);
+  delete document.documentElement.dataset.novaBootPhase;
+  await Promise.resolve();
+  expect(start).not.toHaveBeenCalled();
+  document.documentElement.dataset.novaBootPhase = "gallery-layout-ready";
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  stop();
+});

@@ -44,3 +44,18 @@ export function shouldShowBlockingBootOverlay(
 export function hasNativeRecoverySurface(root: ParentNode): boolean {
   return !!root.querySelector("[data-nova-react-recovery], [data-nova-error], [data-nova-route-recovery]");
 }
+
+/** Early diagnostic callbacks can finish after the real native layout.
+ * Preserve the authoritative marker, not a late bootstrap milestone. */
+export function recordNativeBootPhase(root: HTMLElement, phase: string): void {
+  if (root.dataset.novaBootPhase === "gallery-layout-ready" &&
+      (phase === "react-root-committed" || phase === "router-created" ||
+       phase === "react-initial-flush-finished" || phase === "react-render-scheduled")) return;
+  root.dataset.novaBootPhase = phase;
+}
+
+/** Readiness belongs to one actual persistent gallery frame. */
+export function clearGalleryLayoutReadiness(root: HTMLElement): void {
+  if (root.dataset.novaBootPhase === "gallery-layout-ready")
+    delete root.dataset.novaBootPhase;
+}
