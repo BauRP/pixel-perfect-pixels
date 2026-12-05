@@ -43,6 +43,7 @@ public class MainActivity extends BridgeActivity {
     private boolean bootRecoveryAwaitingFocus = false;
     private boolean bootFallbackAwaitingFocus = false;
     private volatile boolean galleryUiReady = false;
+    private boolean currentLayoutValid = false;
     private volatile JSObject latestUiLayout;
     private String lastLayoutIssue = "";
 
@@ -72,8 +73,8 @@ public class MainActivity extends BridgeActivity {
         // its pixels resemble a blank startup window.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing() || isDestroyed()
                 || initialPaintVerified || SystemClock.elapsedRealtime() - bootStartedAt > 45_000L
-                || !galleryUiReady || bootRecoveryView != null || !hasWindowFocus()
-                || paintCopyPending) return;
+                || !BootRecoveryPolicy.canSamplePaint(galleryUiReady, currentLayoutValid)
+                || bootRecoveryView != null || !hasWindowFocus() || paintCopyPending) return;
         View decor = getWindow().getDecorView();
         if (decor.getWidth() < 100 || decor.getHeight() < 100) return;
         final int sourceWidth = decor.getWidth();
@@ -95,7 +96,8 @@ public class MainActivity extends BridgeActivity {
                 paintCopyPending = false;
                 try {
                     if (isFinishing() || isDestroyed() || initialPaintVerified ||
-                            !galleryUiReady || bootRecoveryView != null) return;
+                            !BootRecoveryPolicy.canSamplePaint(galleryUiReady, currentLayoutValid)
+                            || bootRecoveryView != null) return;
                     View current = getWindow().getDecorView();
                     if (!BootRecoveryPolicy.isCurrentPaintSample(generation, paintWindowGeneration,
                             sourceWidth, sourceHeight, current.getWidth(), current.getHeight(),
@@ -246,6 +248,8 @@ public class MainActivity extends BridgeActivity {
             boolean valid = "OK".equals(issue) && metrics != null
                     && metrics.optBoolean("nativeInsetsReady", false)
                     && metrics.optInt("links", 0) == 3;
+            boolean wasCurrent = currentLayoutValid;
+            currentLayoutValid = valid;
             if (!valid) {
                 // A previous sample is no longer evidence for this window.
                 // Never turn an obsolete uniform image into a reload.
@@ -263,7 +267,7 @@ public class MainActivity extends BridgeActivity {
             mainHandler.removeCallbacks(nativeBootFallback);
             bootRecoveryAwaitingFocus = false;
             bootFallbackAwaitingFocus = false;
-            if (firstMount) schedulePaintVerification();
+            if ((firstMount || !wasCurrent) && !initialPaintVerified) schedulePaintVerification();
             if (bootRecoveryView != null) {
                 ViewGroup parent = (ViewGroup) bootRecoveryView.getParent();
                 if (parent != null) parent.removeView(bootRecoveryView);

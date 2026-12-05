@@ -1,5 +1,6 @@
 import unittest
 from release_readiness import MATRIX, CHECKPOINT, select_run, verify_jobs
+from verify_release_version import verify_version
 
 
 class ReleaseReadinessTest(unittest.TestCase):
@@ -32,6 +33,24 @@ class ReleaseReadinessTest(unittest.TestCase):
         for wrong in ({"run_id": 999}, {"run_attempt": 2}, {"head_sha": "b" * 40}, {"head_sha": None}):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 verify_jobs([{**jobs[0], **wrong}] + jobs[1:], MATRIX, self.run)
+
+
+class ReleaseVersionTest(unittest.TestCase):
+    def test_first_candidate_and_increasing_version(self):
+        sha = "a" * 40
+        refs = "\n".join([f"{sha}\trefs/tags/nova-gallery-signed-rc-20-a1",
+                          f"{sha}\trefs/tags/nova-gallery-signed-rc-20-a2",
+                          f"{sha}\trefs/tags/nova-gallery-signed-rc-9-a3"])
+        self.assertEqual(verify_version("1", ""), 0)
+        self.assertEqual(verify_version("21", refs), 20)
+        for code in ("20", "19", "0", "01", "1000000000"):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                verify_version(code, refs)
+
+    def test_ambiguous_history_fails_closed(self):
+        for line in ("invalid", "a" * 40 + "\trefs/tags/nova-gallery-signed-rc-unknown"):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                verify_version("22", line)
 
 
 if __name__ == "__main__":

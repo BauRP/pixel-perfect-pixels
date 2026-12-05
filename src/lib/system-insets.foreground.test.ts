@@ -8,7 +8,7 @@ it("never treats background insets or cached CSS as fresh foreground evidence",a
   vi.useFakeTimers();
   const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
   try {
-    const good={measured:true,top:26,bottom:32,left:0,right:0,keyboardVisible:false};
+    const good={measured:true,top:26,bottom:32,left:0,right:0,keyboardVisible:false,revision:1};
     let push!:(value:typeof good)=>void;
     mock.register.mockImplementation(async(_name,callback)=>{push=callback;return {remove:async()=>{}};});
     mock.read.mockResolvedValue(good);
@@ -23,8 +23,8 @@ it("never treats background insets or cached CSS as fresh foreground evidence",a
     await vi.advanceTimersByTimeAsync(1);
     visibility.mockReturnValue("hidden");
     document.dispatchEvent(new Event("visibilitychange"));
-    push({...good,bottom:99});
-    oldReply({...good,bottom:88});
+    push({...good,bottom:99,revision:2});
+    oldReply({...good,bottom:88,revision:3});
     await vi.advanceTimersByTimeAsync(1);
     const reads=mock.read.mock.calls.length;
     refreshSystemInsetsForViewport();
@@ -39,9 +39,15 @@ it("never treats background insets or cached CSS as fresh foreground evidence",a
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(101);
     expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
-    fresh({...good,bottom:18});
+    push({...good,bottom:99,revision:3});
+    expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+    fresh({...good,bottom:18,revision:4});
     await vi.advanceTimersByTimeAsync(1);
     expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
     expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("18px");
+    push({...good,bottom:88,revision:3});
+    expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("18px");
+    push({...good,bottom:24,revision:5});
+    expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("24px");
   }finally{visibility.mockRestore();vi.useRealTimers();}
 });

@@ -11,6 +11,11 @@ permissions:
 
 jobs:
   signed-release:
+    # Both direct and reusable calls publish to the same repository.
+    # Serialize signing/publication, never cancel an active candidate.
+    concurrency:
+      group: nova-gallery-signed-release-publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -19,6 +24,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release_readiness.py
+      - name: Reject a reused or downgraded release version
+        run: |
+          set -euo pipefail
+          git ls-remote --tags --refs origin 'refs/tags/nova-gallery-signed-rc-*' | python3 scripts/verify_release_version.py "$GITHUB_RUN_NUMBER"
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -105,9 +114,11 @@ jobs:
           set -euo pipefail
           APK=android/app/build/outputs/apk/release/app-release.apk
           AAB=android/app/build/outputs/bundle/release/app-release.aab
+          git ls-remote --tags --refs origin 'refs/tags/nova-gallery-signed-rc-*' | python3 scripts/verify_release_version.py "$GITHUB_RUN_NUMBER"
           sha256sum "$APK" "$AAB" > nova-release-checksums.sha256
           printf 'source_sha=%s\nrun_id=%s\nrun_attempt=%s\nvariant=release\nmin_sdk=24\ntarget_sdk=37\n' \
             "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > nova-release-provenance.txt
+          printf 'version_code=%s\n' "$GITHUB_RUN_NUMBER" >> nova-release-provenance.txt
           cat "$RUNNER_TEMP/nova-release-signer.txt" "$RUNNER_TEMP/nova-release-readiness.txt" "$RUNNER_TEMP/nova-release-offline-payload.txt" >> nova-release-provenance.txt
           TAG="nova-gallery-signed-rc-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
           gh release create "$TAG" "$APK" "$AAB" nova-release-checksums.sha256 nova-release-provenance.txt \

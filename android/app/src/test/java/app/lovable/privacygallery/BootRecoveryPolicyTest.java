@@ -20,4 +20,9 @@ public class BootRecoveryPolicyTest {
         assertTrue(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 4));
         assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 5));
     }
+    @Test public void currentNegativeLayoutRetiresPaintRecoveryDespiteEarlierMount() {
+        assertTrue(BootRecoveryPolicy.canSamplePaint(true, true));
+        assertFalse(BootRecoveryPolicy.canSamplePaint(true, false));
+        assertFalse(BootRecoveryPolicy.canSamplePaint(false, true));
+    }
 }

@@ -27,6 +27,10 @@ public class SystemInsetsPlugin extends Plugin {
     // Only delivered OS events participate in event deduplication. Snapshot
     // reads are independent and must not suppress the next real push.
     private String lastPublishedInsets = null;
+    // Process-wide sequence avoids out-of-order deliveries between OS
+    // events and explicit reads, including plugin recreation.
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_REVISION =
+            new java.util.concurrent.atomic.AtomicLong();
     private WebView observedWebView;
     private boolean destroyed;
     private final java.util.concurrent.atomic.AtomicBoolean firstReadLogged =
@@ -86,6 +90,9 @@ public class SystemInsetsPlugin extends Plugin {
                 || getBridge() == null || getBridge().getWebView() == null
                 || !getBridge().getWebView().isAttachedToWindow()) return;
         try {
+            // The signature above intentionally excludes this sequence,
+            // so identical physical OS events still coalesce.
+            next.put("revision", NEXT_REVISION.incrementAndGet());
             notifyListeners("insetsChanged", next, false);
             lastPublishedInsets = signature;
         } catch (RuntimeException unavailable) {
@@ -212,6 +219,7 @@ public class SystemInsetsPlugin extends Plugin {
                     firstMeasuredLogged = true;
                     android.util.Log.i("NovaGalleryBoot", "Insets bridge measured reply");
                 }
+                measured.put("revision", NEXT_REVISION.incrementAndGet());
                 call.resolve(measured);
                 return;
             }

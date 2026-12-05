@@ -15,6 +15,12 @@ public final class BootRecoveryPolicy {
         return emulator && (sdk == 29 || sdk == 33);
     }
 
+    /** A previous healthy layout must not authorize a fresh paint recovery
+     * when the current UI is explicitly reporting invalid geometry. */
+    public static boolean canSamplePaint(boolean mounted, boolean currentLayoutValid) {
+        return mounted && currentLayoutValid;
+    }
+
     /** A queued layout receipt from a retired native window must not
      * cancel the current startup watchdog. */
     public static boolean isCurrentLayoutReceipt(long receivedGeneration, long currentGeneration) {

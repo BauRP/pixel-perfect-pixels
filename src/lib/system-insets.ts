@@ -3,7 +3,7 @@ import { createBoundedSnapshotReader, createSingleFlightRefresh } from "./single
 import { createRecoverableNativeListener } from "./recoverable-native-listener";
 import { normalizeSystemInsets, fitInsetsToViewport, isMeasuredViewport, isTrustedNativeInsetsSnapshot, type RawSystemInsets } from "./insets-math";
 
-type Insets = RawSystemInsets & { measured?: boolean };
+type Insets = RawSystemInsets & { measured?: boolean; revision?: number };
 import type { GalleryLayoutEvidence } from "./gallery-geometry";
 export type { GalleryLayoutEvidence } from "./gallery-geometry";
 
@@ -42,6 +42,12 @@ export function initSystemInsets(): void {
   if (initialized || !Capacitor.isNativePlatform() || typeof document === "undefined") return;
   initialized = true;
   let last = "";
+  let lastNativeRevision = 0;
+  // A native read and event are captured on Android's main thread, but
+  // their callbacks may arrive in the reverse order. Reject old receipts
+  // before they can overwrite the current window's geometry.
+  const isNewReceipt = (i: Insets) => i.revision === undefined ||
+    (Number.isSafeInteger(i.revision) && i.revision > lastNativeRevision);
   // Cached CSS padding may be displayed while returning to the app, but
   // it is not evidence that the new foreground window has been measured.
   let needsForegroundSnapshot = !visible();
@@ -73,6 +79,8 @@ export function initSystemInsets(): void {
       return;
     }
     if (authoritative) {
+      if (!isNewReceipt(i)) return;
+      if (i.revision !== undefined) lastNativeRevision = i.revision;
       lastAppliedNativeInsets = i;
       needsForegroundSnapshot = false;
       pendingRetryCount = 0;
@@ -158,8 +166,14 @@ export function initSystemInsets(): void {
     callback => nativeInsets.addListener("insetsChanged", callback),
     event => {
       if (!visible()) return;
-      // An incomplete push cannot supersede a real measurement in flight.
-      if (isTrustedNativeInsetsSnapshot(event)) pushedVersion++;
+      // A push queued before backgrounding can arrive after resume. Only
+      // a new explicit snapshot may open the current foreground generation.
+      if (needsForegroundSnapshot) { refresh(); return; }
+      // An incomplete or older push cannot supersede a real read in flight.
+      if (isTrustedNativeInsetsSnapshot(event)) {
+        if (!isNewReceipt(event)) return;
+        pushedVersion++;
+      }
       apply(event);
     },
     {

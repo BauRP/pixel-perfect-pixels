@@ -21,11 +21,24 @@ public class MediaPermissionDialogPolicyTest {
     }
 
     @Test public void distinguishesInterruptedAndCompletedPermissionResults() {
-        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(null, null));
-        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(new String[0], new int[0]));
-        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(new String[]{"images"}, new int[0]));
-        assertTrue(MediaPermissionDialogPolicy.hasCompletedResult(new String[]{"images"}, new int[]{-1}));
-        assertTrue(MediaPermissionDialogPolicy.hasCompletedResult(new String[]{"images","videos"}, new int[]{0,-1}));
+        String[] expected = {"images", "videos"};
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(expected, null, null));
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(expected, new String[0], new int[0]));
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(expected, new String[]{"images"}, new int[]{0}));
+        assertTrue(MediaPermissionDialogPolicy.hasCompletedResult(new String[]{"images"}, new String[]{"images"}, new int[]{-1}));
+        assertTrue(MediaPermissionDialogPolicy.hasCompletedResult(expected, new String[]{"videos","images"}, new int[]{0,-1}));
+    }
+
+    @Test public void rejectsDuplicateForeignAndUnknownPermissionResults() {
+        String[] expected = {"images", "videos", "selected"};
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(expected,
+                new String[]{"images","videos","videos"}, new int[]{0,-1,0}));
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(expected,
+                new String[]{"images","videos","foreign"}, new int[]{0,-1,0}));
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(expected,
+                new String[]{"images","videos","selected"}, new int[]{0,-1,7}));
+        assertTrue(MediaPermissionDialogPolicy.hasCompletedResult(expected,
+                new String[]{"images","videos","selected"}, new int[]{-1,-1,0}));
     }
 
     @Test public void neverRequestsPermissionWithoutForegroundActivity() {

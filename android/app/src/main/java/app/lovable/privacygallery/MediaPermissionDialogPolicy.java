@@ -14,10 +14,21 @@ public final class MediaPermissionDialogPolicy {
                 anotherDialogPending, foreground);
     }
 
-    /** Empty/mismatched arrays are an interrupted request, not denial. */
-    static boolean hasCompletedResult(String[] permissions, int[] grantResults) {
-        return permissions != null && grantResults != null &&
-                permissions.length > 0 && permissions.length == grantResults.length;
+    /** A completed Android decision must cover the exact requested media
+     * permissions once each. Unknown result codes or a truncated callback
+     * are not proof of an actual user decision. */
+    static boolean hasCompletedResult(String[] expected, String[] permissions, int[] grantResults) {
+        if (expected == null || permissions == null || grantResults == null ||
+                expected.length == 0 || permissions.length != expected.length ||
+                permissions.length != grantResults.length) return false;
+        java.util.Set<String> remaining = new java.util.HashSet<>(java.util.Arrays.asList(expected));
+        if (remaining.size() != expected.length || remaining.contains(null)) return false;
+        for (int i = 0; i < permissions.length; i++) {
+            if (!remaining.remove(permissions[i]) ||
+                    (grantResults[i] != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                     grantResults[i] != android.content.pm.PackageManager.PERMISSION_DENIED)) return false;
+        }
+        return remaining.isEmpty();
     }
 
     static boolean shouldLaunchDialog(String state, boolean reselect,

@@ -223,7 +223,7 @@ public class SecureVaultPlugin extends Plugin {
         plugin.mediaAccessEpoch.incrementAndGet();
         // Android can return empty arrays when a request is interrupted.
         // No completed user decision exists; keep earlier asked state only.
-        if (!MediaPermissionDialogPolicy.hasCompletedResult(permissions, grantResults)) {
+        if (!MediaPermissionDialogPolicy.hasCompletedResult(mediaPermissions(), permissions, grantResults)) {
             c.reject("Media permission request interrupted");
             return;
         }
