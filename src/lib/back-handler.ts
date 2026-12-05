@@ -17,7 +17,8 @@ type Entry = { id: number; fn: Handler };
 
 let stack: Entry[] = [];
 let seq = 0;
-let wired = false;
+let nativeLifecycleWired = false;
+let browserWired = false;
 
 function runStack(): boolean {
   // Iterate from the top of the stack downwards.
@@ -50,10 +51,13 @@ const subscribeNativeBack = createRecoverableNativeListener<{canGoBack:boolean}>
 /** Wire the single native listener. Safe to call multiple times. */
 export function initBackHandler() {
   if (typeof window === "undefined") return;
-  if (Capacitor.isNativePlatform()) {
-    subscribeNativeBack();
-    if (wired) return;
-    wired = true;
+  const native = Capacitor.isNativePlatform();
+  // The Android bundle may load before Capacitor reports its platform.
+  // Do not consume its one lifecycle registration as a browser session.
+  if (native || import.meta.env.VITE_CAPACITOR_BUILD === "1") {
+    if (native) subscribeNativeBack();
+    if (nativeLifecycleWired) return;
+    nativeLifecycleWired = true;
     // No polling or duplicate subscription after success. Existing visible
     // lifecycle events recover a rejected or retired bridge registration.
     window.addEventListener("focus", initBackHandler);
@@ -62,10 +66,10 @@ export function initBackHandler() {
       if (document.visibilityState === "visible") initBackHandler();
     });
   } else {
-    if (wired) return;
-    wired = true;
+    if (browserWired) return;
+    browserWired = true;
     window.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
+      if (Capacitor.isNativePlatform() || e.key !== "Escape") return;
       if (runStack()) e.preventDefault();
     });
   }

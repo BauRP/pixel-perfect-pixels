@@ -57,6 +57,9 @@ type State = {
 };
 
 let state: State = { albums: [], scanning: false, scanned: false, mediaPermission: "unknown" };
+// The standalone Android bundle must never invoke a browser directory
+// picker just because its native platform/bridge is temporarily unavailable.
+const androidBuild = import.meta.env.VITE_CAPACITOR_BUILD === "1";
 let mediaRequestedAutomatically = false;
 let mediaAccessVersion = 0;
 // A confirmed deletion invalidates any older MediaStore query, independently
@@ -209,7 +212,8 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   const assertCurrent = () => {
     if (readExpired) throw new Error("Media read timed out");
     if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
-    if (item.nativeUri && (mediaAccessChanging || mediaAccessNeedsRefresh || readAccessVersion !== mediaAccessVersion))
+    if (item.nativeUri && ((androidBuild && !Capacitor.isNativePlatform()) ||
+        mediaAccessChanging || mediaAccessNeedsRefresh || readAccessVersion !== mediaAccessVersion))
       throw new Error("Media access changed");
     if (fresh) options?.assertCurrent?.();
   };
@@ -945,7 +949,7 @@ export const deviceScan = {
       if (mediaAccessNeedsRefresh) deviceScan.requestRescan();
       return;
     }
-    if (!Capacitor.isNativePlatform() || mediaAccessChanging ||
+    if ((!androidBuild && !Capacitor.isNativePlatform()) || mediaAccessChanging ||
         (state.mediaPermission !== "partial" && state.mediaPermission !== "granted")) return;
     mediaAccessVersion++;
     mediaAccessNeedsRefresh = true;
@@ -1009,7 +1013,7 @@ export const deviceScan = {
    */
   requestRescan() {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-    if (!Capacitor.isNativePlatform()) {
+    if (!Capacitor.isNativePlatform() && !androidBuild) {
       // Browser focus/pageshow is NOT a user gesture. Never open another
       // directory picker automatically; reuse the already-granted handle.
       if (watchedHandle) void rescanHandle(watchedHandle);
@@ -1030,7 +1034,7 @@ export const deviceScan = {
     }, RESCAN_DEBOUNCE_MS);
   },
   async scan() {
-    if (!Capacitor.isNativePlatform() && watchedHandle) {
+    if (!androidBuild && !Capacitor.isNativePlatform() && watchedHandle) {
       // A mounted route or focus after choosing a folder should rescan that
       // same directory, not ask for a fresh permission grant on every visit.
       await rescanHandle(watchedHandle);
@@ -1046,6 +1050,14 @@ export const deviceScan = {
         pendingAfterScan = false;
         deviceScan.requestRescan();
       }
+      return;
+    }
+    if (androidBuild || Capacitor.isNativePlatform()) {
+      // Preserve existing rows but do not authorize them or report an empty
+      // library on a missing native bridge. Existing Retry/focus handling
+      // can acquire a fresh MediaStore index once the bridge is available.
+      mediaAccessNeedsRefresh = true;
+      set({ scanning: false, scanned: true, nativeScanUnavailable: true });
       return;
     }
     // A directory picker can remain open while several route mounts ask
@@ -1072,6 +1084,7 @@ export const deviceScan = {
   /** A retained album can still be displayed after a transient provider error,
    * but it cannot authorize a new external share or destructive operation. */
   getAuthorizedAlbum(id: string) {
+    if (androidBuild && !Capacitor.isNativePlatform()) return undefined;
     if (Capacitor.isNativePlatform() &&
         (mediaAccessChanging || mediaAccessNeedsRefresh || state.scanning || state.nativeScanUnavailable ||
          (state.mediaPermission !== "granted" && state.mediaPermission !== "partial"))) return undefined;

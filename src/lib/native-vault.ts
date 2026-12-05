@@ -73,6 +73,11 @@ let nativeBridge: SecureVaultPlugin | undefined;
 export const SecureVault: SecureVaultPlugin = new Proxy(noop, {
   get(target, property, receiver) {
     if (!Capacitor.isNativePlatform()) {
+      // Browser stubs intentionally emulate an empty local library, but
+      // Android callers must never mistake those replies for real grants.
+      if (import.meta.env.VITE_CAPACITOR_BUILD === "1" &&
+          typeof Reflect.get(target, property, receiver) === "function")
+        return () => Promise.reject(new Error("Android media bridge unavailable"));
       return Reflect.get(target, property, receiver);
     }
     nativeBridge ??= registerPlugin<SecureVaultPlugin>("SecureVault");
