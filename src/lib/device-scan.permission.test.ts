@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ check: vi.fn(), request: vi.fn(), items: vi.fn(), read: vi.fn(), convert: vi.fn() }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: { isNativePlatform: () => true, convertFileSrc: mock.convert },
@@ -9,6 +9,12 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("@capacitor/filesystem", () => ({Directory: {}, Filesystem: {readFile:mock.read}}));
 const row = {uri:"content://media/external/file/1", name:"photo.jpg", mime:"image/jpeg", relativePath:"DCIM", size:3, mtime:1};
 beforeEach(() => { vi.resetModules(); vi.resetAllMocks(); mock.items.mockResolvedValue({items:[row]}); mock.convert.mockImplementation((s:string)=>s); });
+// Some deletion/reselect scenarios queue a 600ms follow-up. Retire that
+// module's timer before resetModules replaces its store but reuses mocks.
+afterEach(async () => {
+  const { deviceScan } = await import("./device-scan");
+  deviceScan.cancelDeferredRescan();
+});
 describe("native permission changes", () => {
   it("can retry a failed first permission request rather than disabling it forever", async () => {
     mock.check.mockResolvedValue({state:"prompt"});
@@ -629,12 +635,15 @@ it("retires a confirmed lost grant before the next permission dialog and keeps i
   let fail!: (error: Error)=>void;
   mock.request.mockImplementationOnce(()=>new Promise((_resolve,reject)=>{fail=reject;}));
   const scan=deviceScan.scan();
-  await vi.waitFor(()=>expect(mock.request).toHaveBeenCalledTimes(1));
-  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
-  expect(item.file).toBeNull();
-  await expect(materializeFile(item)).rejects.toThrow();
-  fail(new Error("permission dialog interrupted"));
-  await scan;
+  try {
+    await vi.waitFor(()=>expect(mock.request).toHaveBeenCalledTimes(1));
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    expect(item.file).toBeNull();
+    await expect(materializeFile(item)).rejects.toThrow();
+  } finally {
+    fail?.(new Error("permission dialog interrupted"));
+    await scan;
+  }
   expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
   expect(mock.items).toHaveBeenCalledTimes(1);
 });
@@ -676,4 +685,17 @@ it("blocks hidden native read admission even before a visibility listener runs",
     await expect(materializeFile(item)).rejects.toThrow("Media access changed");
     expect(mock.read).toHaveBeenCalledTimes(1);
   } finally {visibility.mockRestore();}
+});
+
+it("retires a deferred native rescan when its lifecycle owner ends", async () => {
+  const {deviceScan}=await import("./device-scan");
+  vi.useFakeTimers();
+  try {
+    mock.check.mockResolvedValue({state:"granted"});
+    deviceScan.requestRescan();
+    deviceScan.cancelDeferredRescan();
+    await vi.advanceTimersByTimeAsync(601);
+    expect(mock.check).not.toHaveBeenCalled();
+    expect(mock.items).not.toHaveBeenCalled();
+  } finally {deviceScan.cancelDeferredRescan(); vi.useRealTimers();}
 });

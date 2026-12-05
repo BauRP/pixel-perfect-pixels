@@ -958,6 +958,13 @@ let rescanTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingAfterScan = false;
 
 export const deviceScan = {
+  /** Retire only deferred scan admission when its lifecycle owner unmounts.
+   * An already-running provider operation retains its normal safety checks. */
+  cancelDeferredRescan() {
+    if (rescanTimer !== null) clearTimeout(rescanTimer);
+    rescanTimer = null;
+    pendingAfterScan = false;
+  },
   /** Android may replace selected photos while the gallery is backgrounded
    * without changing the coarse partial-grant label. Retire the old rows,
    * thumbnails and any running reads before the next foreground scan.

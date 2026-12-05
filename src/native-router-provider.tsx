@@ -49,6 +49,7 @@ export function NativeRouterProvider() {
     return () => {
       retire();
       retry.stop();
+      deviceScan.cancelDeferredRescan();
       document.removeEventListener("visibilitychange", retireHiddenSelection);
       document.removeEventListener("visibilitychange", checkAndRetire);
       window.removeEventListener("pageshow", checkAndRetire);
