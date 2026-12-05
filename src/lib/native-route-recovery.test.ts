@@ -38,3 +38,15 @@ it("never retries a later route after initial route readiness or cleanup",()=>{
   stopped.stop();stopped.enable();
   expect(run).not.toHaveBeenCalled();
 });
+
+it("reports terminal route observation so the startup observer can disconnect immediately", () => {
+  const state={visible:true,hasRoute:false,hasPrivacy:false,hasRecovery:false};
+  const run=vi.fn();
+  const retry=createNativeRouteRetry(()=>state,run);
+  expect(retry.check()).toBe(false);
+  state.hasRoute=true;
+  expect(retry.check()).toBe(true);
+  state.hasRoute=false;
+  expect(retry.enable()).toBe(true);
+  expect(run).not.toHaveBeenCalled();
+});

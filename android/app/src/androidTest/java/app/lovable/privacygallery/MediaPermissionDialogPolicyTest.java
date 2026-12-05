@@ -20,6 +20,14 @@ public class MediaPermissionDialogPolicyTest {
         assertFalse(MediaPermissionDialogPolicy.shouldLaunchDialog("partial", true, true, true));
     }
 
+    @Test public void distinguishesInterruptedAndCompletedPermissionResults() {
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(null, null));
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(new String[0], new int[0]));
+        assertFalse(MediaPermissionDialogPolicy.hasCompletedResult(new String[]{"images"}, new int[0]));
+        assertTrue(MediaPermissionDialogPolicy.hasCompletedResult(new String[]{"images"}, new int[]{-1}));
+        assertTrue(MediaPermissionDialogPolicy.hasCompletedResult(new String[]{"images","videos"}, new int[]{0,-1}));
+    }
+
     @Test public void neverRequestsPermissionWithoutForegroundActivity() {
         assertFalse(MediaPermissionDialogPolicy.shouldLaunchDialog("prompt", false, false, false));
         assertFalse(MediaPermissionDialogPolicy.shouldLaunchDialog("granted", true, false, true));

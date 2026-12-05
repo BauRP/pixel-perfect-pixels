@@ -14,6 +14,12 @@ public final class MediaPermissionDialogPolicy {
                 anotherDialogPending, foreground);
     }
 
+    /** Empty/mismatched arrays are an interrupted request, not denial. */
+    static boolean hasCompletedResult(String[] permissions, int[] grantResults) {
+        return permissions != null && grantResults != null &&
+                permissions.length > 0 && permissions.length == grantResults.length;
+    }
+
     static boolean shouldLaunchDialog(String state, boolean reselect,
                                       boolean anotherDialogPending, boolean activityExists) {
         if (!activityExists || anotherDialogPending) return false;

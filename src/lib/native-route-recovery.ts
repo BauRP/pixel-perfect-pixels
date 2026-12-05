@@ -19,18 +19,19 @@ export function createNativeRouteRetry(
   let enabled = false;
   let finished = false;
   const check = () => {
-    if (finished) return;
+    if (finished) return true;
     const state = snapshot();
     if (state.hasRoute || state.hasPrivacy || state.hasRecovery) {
       finished = true;
-      return;
+      return true;
     }
-    if (!enabled || !shouldRetryNativeRoute(state)) return;
+    if (!enabled || !shouldRetryNativeRoute(state)) return false;
     finished = true;
     retry();
+    return true;
   };
   return {
-    enable: () => { enabled = true; check(); },
+    enable: () => { enabled = true; return check(); },
     check,
     stop: () => { finished = true; },
   };

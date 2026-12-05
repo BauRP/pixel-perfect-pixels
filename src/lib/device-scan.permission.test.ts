@@ -617,3 +617,63 @@ it("expires a gallery action across a full-grant reselect even if the same row i
   const current=deviceScan.getAuthorizedAlbum("DCIM")!.items[0];
   expect(deviceScan.captureAuthorizedMedia("DCIM",current)()).toBe(true);
 });
+
+it("retires a confirmed lost grant before the next permission dialog and keeps it retired on failure", async () => {
+  mock.check.mockResolvedValue({state:"granted"});
+  const {deviceScan,materializeFile} = await import("./device-scan");
+  await deviceScan.scan();
+  const item = deviceScan.getAlbum("DCIM")!.items[0];
+  mock.read.mockResolvedValue({data:"AQID"});
+  await materializeFile(item);
+  mock.check.mockResolvedValue({state:"prompt"});
+  let fail!: (error: Error)=>void;
+  mock.request.mockImplementationOnce(()=>new Promise((_resolve,reject)=>{fail=reject;}));
+  const scan=deviceScan.scan();
+  await vi.waitFor(()=>expect(mock.request).toHaveBeenCalledTimes(1));
+  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+  expect(item.file).toBeNull();
+  await expect(materializeFile(item)).rejects.toThrow();
+  fail(new Error("permission dialog interrupted"));
+  await scan;
+  expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+  expect(mock.items).toHaveBeenCalledTimes(1);
+});
+
+it("does not prompt or publish a native index in the background", async () => {
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  try {
+    let finish!: (value:{state:string})=>void;
+    mock.check.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const {deviceScan}=await import("./device-scan");
+    const scan=deviceScan.scan();
+    await vi.waitFor(()=>expect(mock.check).toHaveBeenCalledTimes(1));
+    visibility.mockReturnValue("hidden");
+    finish({state:"prompt"});
+    await scan;
+    expect(mock.request).not.toHaveBeenCalled();
+    expect(mock.items).not.toHaveBeenCalled();
+    await deviceScan.scan();
+    expect(mock.check).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue("visible");
+    mock.check.mockResolvedValue({state:"granted"});
+    await deviceScan.scan();
+    expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
+  } finally {visibility.mockRestore();}
+});
+
+it("blocks hidden native read admission even before a visibility listener runs", async () => {
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  try {
+    mock.check.mockResolvedValue({state:"granted"});
+    const {deviceScan,materializeFile}=await import("./device-scan");
+    await deviceScan.scan();
+    const item=deviceScan.getAlbum("DCIM")!.items[0];
+    mock.read.mockResolvedValue({data:"AQID"});
+    await materializeFile(item);
+    visibility.mockReturnValue("hidden");
+    expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();
+    expect([...deviceScan.authorizedNativeRows()]).toEqual([]);
+    await expect(materializeFile(item)).rejects.toThrow("Media access changed");
+    expect(mock.read).toHaveBeenCalledTimes(1);
+  } finally {visibility.mockRestore();}
+});

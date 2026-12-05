@@ -213,6 +213,7 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
     if (readExpired) throw new Error("Media read timed out");
     if (invalidatedNativeFiles.has(item)) throw new Error("Media no longer available");
     if (item.nativeUri && ((androidBuild && !Capacitor.isNativePlatform()) ||
+        (typeof document !== "undefined" && document.visibilityState === "hidden") ||
         mediaAccessChanging || mediaAccessNeedsRefresh || readAccessVersion !== mediaAccessVersion))
       throw new Error("Media access changed");
     if (fresh) options?.assertCurrent?.();
@@ -701,10 +702,23 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
   const { SecureVault } = await import("./native-vault");
   let requestedHere = false;
   const current = () => version === mediaAccessVersion && !mediaAccessChanging;
+  const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+  const applyPermission = (st: Exclude<State["mediaPermission"], "unknown">) => {
+    if (((state.mediaPermission === "granted" || state.mediaPermission === "partial") &&
+         st !== state.mediaPermission) || st === "denied") {
+      mediaAccessNeedsRefresh = true;
+      dropRemovedThumbnails([]);
+      set({ albums: [], mediaPermission: st });
+    } else set({ mediaPermission: st });
+  };
   try {
     let st = (await readMediaPermission())?.state;
     if (!current()) return "unavailable";
     if (!isMediaPermissionState(st)) return "unavailable";
+    // A confirmed loss of access is authoritative before a new dialog.
+    // Never retain old previews while waiting for a new permission receipt.
+    applyPermission(st);
+    if (!visible()) { mediaAccessNeedsRefresh = true; return "unavailable"; }
     if (st === "prompt" && !mediaRequestedAutomatically) {
       mediaRequestedAutomatically = true;
       requestedHere = true;
@@ -714,15 +728,11 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
         mediaRequestedAutomatically = false;
         return "unavailable";
       }
+      // Do not publish a completed permission dialog while backgrounded.
+      // Its real grant will be read on the next visible scan.
+      if (!visible()) { mediaAccessNeedsRefresh = true; return "unavailable"; }
+      applyPermission(st);
     }
-    // A narrower grant must never leave previously authorized thumbnails
-    // on screen if the following MediaStore query fails.
-    if (((state.mediaPermission === "granted" || state.mediaPermission === "partial") &&
-         st !== state.mediaPermission) || st === "denied") {
-      mediaAccessNeedsRefresh = true;
-      dropRemovedThumbnails([]);
-      set({ albums: [], mediaPermission: st });
-    } else set({ mediaPermission: st });
     console.info(SCAN_TAG, "media permission:", st);
     // A prompt is not denial, but a previous grant may have disappeared.
     if (st === "granted" || st === "partial") return "allowed";
@@ -868,6 +878,10 @@ async function scanNative(): Promise<boolean> {
   activeScanPromise = (async () => {
     if (state.scanning) return true;
     if (mediaAccessChanging) return true;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      mediaAccessNeedsRefresh = true;
+      return true;
+    }
     const version = mediaAccessVersion;
     const indexRevision = nativeIndexRevision;
     set({ scanning: true });
@@ -885,6 +899,11 @@ async function scanNative(): Promise<boolean> {
     }
     // A query started before the user changed access cannot republish the old grant.
     if (version !== mediaAccessVersion || mediaAccessChanging) {
+      set({ scanning: false });
+      return true;
+    }
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      mediaAccessNeedsRefresh = true;
       set({ scanning: false });
       return true;
     }
@@ -1086,14 +1105,15 @@ export const deviceScan = {
   getAuthorizedAlbum(id: string) {
     if (androidBuild && !Capacitor.isNativePlatform()) return undefined;
     if (Capacitor.isNativePlatform() &&
-        (mediaAccessChanging || mediaAccessNeedsRefresh || state.scanning || state.nativeScanUnavailable ||
+        ((typeof document !== "undefined" && document.visibilityState === "hidden") || mediaAccessChanging || mediaAccessNeedsRefresh || state.scanning || state.nativeScanUnavailable ||
          (state.mediaPermission !== "granted" && state.mediaPermission !== "partial"))) return undefined;
     return state.albums.find(a => a.id === id);
   },
   /** Current authorized native rows for the final Safe-move deletion check.
    * No stale index may authorize deletion after a failed scan or reselect. */
   *authorizedNativeRows(): IterableIterator<ScannedItem> {
-    if (!Capacitor.isNativePlatform() || mediaAccessChanging || mediaAccessNeedsRefresh || state.scanning || state.nativeScanUnavailable ||
+    if (!Capacitor.isNativePlatform() || (typeof document !== "undefined" && document.visibilityState === "hidden") ||
+        mediaAccessChanging || mediaAccessNeedsRefresh || state.scanning || state.nativeScanUnavailable ||
         (state.mediaPermission !== "granted" && state.mediaPermission !== "partial")) return;
     for (const album of state.albums) yield* album.items;
   },

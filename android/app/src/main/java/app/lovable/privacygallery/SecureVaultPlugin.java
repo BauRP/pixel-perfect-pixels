@@ -67,6 +67,7 @@ public class SecureVaultPlugin extends Plugin {
     // ── Runtime media permission (READ_MEDIA_* / READ_EXTERNAL_STORAGE) ─────
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
     private volatile PluginCall pendingMediaCall = null;
+    private boolean pendingMediaPreviouslyAsked;
     private final java.util.concurrent.atomic.AtomicLong mediaAccessEpoch = new java.util.concurrent.atomic.AtomicLong();
     private volatile boolean mediaForeground = true;
 
@@ -196,24 +197,42 @@ public class SecureVaultPlugin extends Plugin {
         }
         pendingMediaCall = call;
         mediaAccessEpoch.incrementAndGet();
+        pendingMediaPreviouslyAsked = getContext().getSharedPreferences("nova_perm", 0)
+                .getBoolean("media_asked", false);
         getContext().getSharedPreferences("nova_perm", 0).edit().putBoolean("media_asked", true).apply();
         Log.i("GalleryScan", "requesting media permission");
         try {
             ActivityCompat.requestPermissions(a, mediaPermissions(), MEDIA_PERM_REQUEST_CODE);
         } catch (RuntimeException ignored) {
-            pendingMediaCall = null;
-            call.reject("Media permission request unavailable");
+            if (pendingMediaCall == call) {
+                pendingMediaCall = null;
+                restoreMediaAskedAfterInterruption();
+                mediaAccessEpoch.incrementAndGet();
+                call.reject("Media permission request unavailable");
+            }
         }
     }
 
+    private void restoreMediaAskedAfterInterruption() {
+        if (!pendingMediaPreviouslyAsked) getContext().getSharedPreferences("nova_perm", 0)
+                .edit().remove("media_asked").apply();
+    }
+
     /** Called only for the Activity owning the live Capacitor bridge. */
-    public static void onMediaPermissionResult(Activity owner) {
+    public static void onMediaPermissionResult(Activity owner, String[] permissions, int[] grantResults) {
         SecureVaultPlugin plugin = instance;
         if (plugin == null || plugin.getActivity() != owner) return;
         PluginCall c = plugin.pendingMediaCall;
         plugin.pendingMediaCall = null;
         if (c == null) return;
         plugin.mediaAccessEpoch.incrementAndGet();
+        // Android can return empty arrays when a request is interrupted.
+        // No completed user decision exists; keep earlier asked state only.
+        if (!MediaPermissionDialogPolicy.hasCompletedResult(permissions, grantResults)) {
+            plugin.restoreMediaAskedAfterInterruption();
+            c.reject("Media permission request interrupted");
+            return;
+        }
         JSObject r = new JSObject();
         String st = plugin.mediaPermissionState();
         Log.i("GalleryScan", "media permission result: " + st);

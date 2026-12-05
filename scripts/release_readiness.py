@@ -22,12 +22,15 @@ def select_run(runs, sha, branch, events):
     return latest
 
 
-def verify_jobs(jobs, required):
+def verify_jobs(jobs, required, run):
     names = [j.get("name") for j in jobs]
     if len(names) != len(set(names)) or not required.issubset(names):
         raise ValueError("Required job coverage missing or ambiguous")
     if any(j.get("status") != "completed" or j.get("conclusion") != "success" for j in jobs):
         raise ValueError("Required workflow contains unsuccessful jobs")
+    if any(j.get("run_id") != run["id"] or j.get("run_attempt") != run["run_attempt"]
+           or j.get("head_sha") != run["head_sha"] for j in jobs):
+        raise ValueError("Required job evidence does not belong to the selected exact-source attempt")
 
 
 def main():
@@ -58,7 +61,7 @@ def main():
         runs = pages("/actions/workflows/" + workflow + "/runs", "workflow_runs", {"head_sha": sha})
         run = select_run(runs, sha, branch, events)
         jobs = pages(f"/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", "jobs", {})
-        verify_jobs(jobs, required)
+        verify_jobs(jobs, required, run)
         # Include the exact evidence in published release provenance.
         print(f"{label}_run_id={run['id']}")
         print(f"{label}_run_attempt={run['run_attempt']}")

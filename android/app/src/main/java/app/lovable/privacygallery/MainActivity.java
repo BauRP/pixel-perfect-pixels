@@ -455,7 +455,7 @@ public class MainActivity extends BridgeActivity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == SecureVaultPlugin.MEDIA_PERM_REQUEST_CODE) {
-            SecureVaultPlugin.onMediaPermissionResult(this);
+            SecureVaultPlugin.onMediaPermissionResult(this, permissions, grantResults);
         }
     }
 

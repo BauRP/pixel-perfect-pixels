@@ -27,19 +27,31 @@ export function NativeRouterProvider() {
         console.warn("[NovaBoot] initial-route-retry-failed");
       });
     });
-    const timer = setTimeout(retry.enable, 4500);
+    // A real first route may briefly mount and then transition elsewhere
+    // before the deadline. Retire startup retry as soon as it is observed.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const routeObserver = new MutationObserver(checkAndRetire);
+    const retire = () => {
+      routeObserver.disconnect();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+    function checkAndRetire() { if (retry.check()) retire(); }
+    const root = document.getElementById("root");
+    if (root) routeObserver.observe(root, {childList:true, subtree:true});
+    timer = setTimeout(() => { if (retry.enable()) retire(); }, 4500);
+    checkAndRetire();
     // Revalidate a retired grant even on settings, Safe or viewer routes.
     // Ordinary visible scans still belong to the gallery routes.
     const retireHiddenSelection = () => deviceScan.onVisibilityChanged();
     document.addEventListener("visibilitychange", retireHiddenSelection);
-    document.addEventListener("visibilitychange", retry.check);
-    window.addEventListener("pageshow", retry.check);
+    document.addEventListener("visibilitychange", checkAndRetire);
+    window.addEventListener("pageshow", checkAndRetire);
     return () => {
-      clearTimeout(timer);
+      retire();
       retry.stop();
       document.removeEventListener("visibilitychange", retireHiddenSelection);
-      document.removeEventListener("visibilitychange", retry.check);
-      window.removeEventListener("pageshow", retry.check);
+      document.removeEventListener("visibilitychange", checkAndRetire);
+      window.removeEventListener("pageshow", checkAndRetire);
     };
   }, []);
   return <RouterProvider router={router} />;

@@ -20,12 +20,18 @@ class ReleaseReadinessTest(unittest.TestCase):
                            self.sha, self.branch, {"workflow_dispatch"})
 
     def test_full_matrix_not_partial_or_skipped(self):
-        jobs = [dict(name=name, status="completed", conclusion="success") for name in sorted(MATRIX)]
-        verify_jobs(jobs, MATRIX)
+        def job(name):
+            return dict(name=name, status="completed", conclusion="success", run_id=self.run["id"],
+                        run_attempt=self.run["run_attempt"], head_sha=self.sha)
+        jobs = [job(name) for name in sorted(MATRIX)]
+        verify_jobs(jobs, MATRIX, self.run)
         for altered in (jobs[:-1], jobs + jobs[:1], [{**jobs[0], "conclusion": "skipped"}] + jobs[1:]):
             with self.assertRaises(ValueError):
-                verify_jobs(altered, MATRIX)
-        verify_jobs([dict(name=n, status="completed", conclusion="success") for n in CHECKPOINT], CHECKPOINT)
+                verify_jobs(altered, MATRIX, self.run)
+        verify_jobs([job(n) for n in CHECKPOINT], CHECKPOINT, self.run)
+        for wrong in ({"run_id": 999}, {"run_attempt": 2}, {"head_sha": "b" * 40}, {"head_sha": None}):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                verify_jobs([{**jobs[0], **wrong}] + jobs[1:], MATRIX, self.run)
 
 
 if __name__ == "__main__":
