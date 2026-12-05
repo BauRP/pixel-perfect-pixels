@@ -320,12 +320,18 @@ public class SecureVaultPlugin extends Plugin {
                 if (cursor == null) throw new IOException("MediaStore cursor unavailable");
                 int skippedRows = 0;
                 int visitedRows = 0;
+                boolean scanRetired = false;
                 while (cursor.moveToNext()) {
                     // Do not continue materializing a large selected-media
                     // index after its original foreground grant is retired.
                     // The final permission receipt still discards every row.
                     if ((visitedRows++ & 127) == 0 &&
-                            !canReadOriginalMediaGrant(beforeGrants, beforeEpoch)) break;
+                            !canReadOriginalMediaGrant(beforeGrants, beforeEpoch)) {
+                        // Latch the interruption even if the same permission
+                        // bits are restored before the final receipt.
+                        scanRetired = true;
+                        break;
+                    }
                     try {
                         final long mediaId = cursor.getLong(0);
                         String name = cursor.getString(1);
@@ -360,8 +366,9 @@ public class SecureVaultPlugin extends Plugin {
                 }
                 int afterGrants = mediaGrantMask();
                 String afterPermission = mediaPermissionState(afterGrants);
-                boolean permissionChanged = !beforePermission.equals(afterPermission) ||
-                        !canReadOriginalMediaGrant(beforeGrants, beforeEpoch);
+                boolean permissionChanged = !MediaAccessPolicy.canPublishCompletedScan(
+                        scanRetired, beforePermission.equals(afterPermission),
+                        canReadOriginalMediaGrant(beforeGrants, beforeEpoch));
                 JSObject result = new JSObject();
                 // A query started with a wider grant must never publish that
                 // result after the OS reports a narrower grant.

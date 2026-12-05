@@ -57,6 +57,27 @@ class ReleasePayloadTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify_payload(self.apk, self.aab)
 
+    def test_localhost_origin_and_navigation_policy_cannot_be_overridden(self):
+        for override in ({"hostname": "external.example"}, {"cleartext": True},
+                         {"allowNavigation": ["external.example"]}):
+            with self.subTest(override=override):
+                config = {**self.config, "server": {**self.config["server"], **override}}
+                changed = {**self.assets, "capacitor.config.json": json.dumps(config).encode()}
+                self.pair(changed, changed)
+                with self.assertRaisesRegex(ValueError, "offline HTTPS localhost"):
+                    verify_payload(self.apk, self.aab)
+        config = {**self.config, "android": {"allowMixedContent": True}}
+        changed = {**self.assets, "capacitor.config.json": json.dumps(config).encode()}
+        self.pair(changed, changed)
+        with self.assertRaisesRegex(ValueError, "mixed content"):
+            verify_payload(self.apk, self.aab)
+        config = {**self.config, "server": {**self.config["server"], "hostname": "localhost",
+                                           "cleartext": False, "allowNavigation": []},
+                  "android": {"allowMixedContent": False}}
+        changed = {**self.assets, "capacitor.config.json": json.dumps(config).encode()}
+        self.pair(changed, changed)
+        self.assertEqual(verify_payload(self.apk, self.aab)[0], 4)
+
     def test_duplicate_and_unsafe_entries_rejected(self):
         self.pair()
         with warnings.catch_warnings():

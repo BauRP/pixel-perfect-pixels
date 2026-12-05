@@ -116,4 +116,10 @@ public class MediaAccessPolicyTest {
         assertTrue(MediaAccessPolicy.isSameAccess(MediaAccessPolicy.SELECTED, 4,
                 MediaAccessPolicy.SELECTED, 4, false));
     }
+    @Test public void interruptedScanNeverPublishesPartialIndexAfterGrantReturns() {
+        assertTrue(MediaAccessPolicy.canPublishCompletedScan(false, true, true));
+        assertFalse(MediaAccessPolicy.canPublishCompletedScan(true, true, true));
+        assertFalse(MediaAccessPolicy.canPublishCompletedScan(false, false, true));
+        assertFalse(MediaAccessPolicy.canPublishCompletedScan(false, true, false));
+    }
 }

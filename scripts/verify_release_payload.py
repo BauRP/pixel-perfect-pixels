@@ -40,8 +40,15 @@ def runtime_assets(archive: Path, prefix: str):
     if not isinstance(config, dict) or config.get("appId") != "app.lovable.privacygallery":
         raise ValueError("Invalid packaged Capacitor identity")
     server = config.get("server", {})
-    if not isinstance(server, dict) or server.get("url") or server.get("androidScheme") != "https":
-        raise ValueError("Packaged app must use its offline HTTPS origin")
+    if (not isinstance(server, dict) or server.get("url") not in (None, "")
+            or server.get("androidScheme") != "https"
+            or server.get("hostname", "localhost") != "localhost"
+            or server.get("cleartext", False) is not False
+            or server.get("allowNavigation", []) != []):
+        raise ValueError("Packaged app must use its exact offline HTTPS localhost origin")
+    android = config.get("android", {})
+    if not isinstance(android, dict) or android.get("allowMixedContent", False) is not False:
+        raise ValueError("Packaged app must not enable mixed content")
     plugins = config.get("plugins", {})
     bars = plugins.get("SystemBars") if isinstance(plugins, dict) else None
     if not isinstance(bars, dict) or bars.get("insetsHandling") != "disable":

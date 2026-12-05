@@ -37,6 +37,13 @@ final class MediaAccessPolicy {
                 && isSameAccess(before, beforeEpoch, after, afterEpoch, permissionDialogOpen, foreground);
     }
 
+    /** A truncated scan is never a successful index, even if its original
+     * access is restored before the final query receipt. */
+    static boolean canPublishCompletedScan(boolean interrupted, boolean samePermission,
+                                           boolean originalAccessCurrent) {
+        return !interrupted && samePermission && originalAccessCurrent;
+    }
+
     /** A returned confirmation must not let a new grant impersonate the
      * original selection. Direct deletes have no separate dialog fingerprint. */
     static boolean canVerifyConfirmedDeletion(Integer originalGrants, int currentGrants,
