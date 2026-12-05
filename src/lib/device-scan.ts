@@ -748,7 +748,8 @@ async function ensureMediaPermission(version: number): Promise<"allowed" | "deni
 
 async function runNativeScan(version: number, indexRevision: number): Promise<ScanResult> {
   const assertCurrent = () => {
-    if (version !== mediaAccessVersion || mediaAccessChanging || indexRevision !== nativeIndexRevision)
+    if (version !== mediaAccessVersion || mediaAccessChanging || indexRevision !== nativeIndexRevision ||
+        (typeof document !== "undefined" && document.visibilityState === "hidden"))
       throw new Error("MediaStore scan superseded");
   };
   const permission = await ensureMediaPermission(version);
@@ -890,7 +891,8 @@ async function scanNative(): Promise<boolean> {
       res = await runNativeScan(version, indexRevision);
       if (res.status === "success" || res.status === "empty") {
         res = {...res, albums: await reconcileNativeAlbumsInBatches(state.albums, res.albums, () => {
-          if (version !== mediaAccessVersion || mediaAccessChanging || indexRevision !== nativeIndexRevision)
+          if (version !== mediaAccessVersion || mediaAccessChanging || indexRevision !== nativeIndexRevision ||
+              (typeof document !== "undefined" && document.visibilityState === "hidden"))
             throw new Error("MediaStore reconciliation superseded");
         })};
       }

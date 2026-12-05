@@ -86,6 +86,14 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["boot_phases"]["first_frame"], 0)
         self.assertNotEqual(result["diagnosis"], "PASS_WITH_CONFIRMED_PAINT")
 
+    def test_alternate_layout_transport_is_not_a_paint_certificate(self):
+        log = "Layout web-message posted\n[NovaBoot] layout-webmessage-received"
+        result = classify(log, "Java tests: 1 | native shell smoke: 1 | script: 1", "", "painted")
+        self.assertEqual(result["boot_phases"]["layout_webmessage_posted"], 1)
+        self.assertEqual(result["boot_phases"]["layout_webmessage_received"], 1)
+        self.assertEqual(result["boot_phases"]["first_frame"], 0)
+        self.assertNotEqual(result["diagnosis"], "PASS_WITH_CONFIRMED_PAINT")
+
     def test_router_failure_precedes_generic_route_timeout(self):
         summary = classify(
             "[NovaBoot] react-root-committed\n[NovaBoot] router-load-rejected",

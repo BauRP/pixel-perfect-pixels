@@ -699,3 +699,23 @@ it("retires a deferred native rescan when its lifecycle owner ends", async () =>
     expect(mock.items).not.toHaveBeenCalled();
   } finally {deviceScan.cancelDeferredRescan(); vi.useRealTimers();}
 });
+
+it("discards a provider index returned after backgrounding before normalizing any row",async()=>{
+  const visibility=vi.spyOn(document,"visibilityState","get").mockReturnValue("visible");
+  try {
+    mock.check.mockResolvedValue({state:"granted"});
+    let finish!:(value:{items:typeof row[]})=>void;
+    mock.items.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const {deviceScan}=await import("./device-scan");
+    const scan=deviceScan.scan();
+    await vi.waitFor(()=>expect(mock.items).toHaveBeenCalledTimes(1));
+    visibility.mockReturnValue("hidden");
+    finish({items:[row]});
+    await scan;
+    expect(mock.convert).not.toHaveBeenCalled();
+    expect(deviceScan.getAlbum("DCIM")).toBeUndefined();
+    visibility.mockReturnValue("visible");
+    await deviceScan.scan();
+    expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
+  } finally {visibility.mockRestore();}
+});

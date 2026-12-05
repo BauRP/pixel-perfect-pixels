@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { createBoundedSnapshotReader, createSingleFlightRefresh } from "./single-flight-refresh";
 import { createRecoverableNativeListener } from "./recoverable-native-listener";
+import { createLayoutAckTransport, layoutAckNonce } from "./layout-ack-transport";
 import { normalizeSystemInsets, fitInsetsToViewport, isMeasuredViewport, isTrustedNativeInsetsSnapshot, type RawSystemInsets } from "./insets-math";
 
 type Insets = RawSystemInsets & { measured?: boolean };
@@ -9,7 +10,7 @@ export type { GalleryLayoutEvidence } from "./gallery-geometry";
 
 interface SystemInsetsPlugin {
   getInsets(): Promise<Insets>;
-  signalUiReady(options: GalleryLayoutEvidence): Promise<void>;
+  signalUiReady(options: GalleryLayoutEvidence & { acknowledgementToken?: string }): Promise<void>;
   setSystemBarAppearance(options: { lightBackground: boolean }): Promise<void>;
   addListener(name: "insetsChanged", cb: (insets: Insets) => void):
     Promise<{ remove: () => Promise<void> }>;
@@ -223,11 +224,20 @@ export async function updateSystemBarAppearance(lightBackground: boolean): Promi
  * Only the mounted gallery UI sends this native handshake.
  * A WebView's loading progress alone cannot certify React has rendered.
  */
+let layoutAckTransport: ReturnType<typeof createLayoutAckTransport> | undefined;
 export async function signalGalleryUiReady(evidence: GalleryLayoutEvidence): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
     if (import.meta.env.VITE_CAPACITOR_BUILD === "1")
       throw new Error("Native layout bridge not ready");
     return;
   }
-  await nativeInsets.signalUiReady(evidence);
+  if (typeof window === "undefined" || window.location.origin !== "https://localhost") {
+    await nativeInsets.signalUiReady(evidence);
+    return;
+  }
+  layoutAckTransport ??= createLayoutAckTransport(window, layoutAckNonce,
+    () => console.info("[NovaBoot] layout-webmessage-received"));
+  await layoutAckTransport(evidence.layoutIssue === "OK" && evidence.nativeInsetsReady &&
+    evidence.links === 3, token => nativeInsets.signalUiReady(token
+      ? {...evidence, acknowledgementToken: token} : evidence));
 }

@@ -319,7 +319,13 @@ public class SecureVaultPlugin extends Plugin {
                 // A null cursor is a failed provider query, not an empty library.
                 if (cursor == null) throw new IOException("MediaStore cursor unavailable");
                 int skippedRows = 0;
+                int visitedRows = 0;
                 while (cursor.moveToNext()) {
+                    // Do not continue materializing a large selected-media
+                    // index after its original foreground grant is retired.
+                    // The final permission receipt still discards every row.
+                    if ((visitedRows++ & 127) == 0 &&
+                            !canReadOriginalMediaGrant(beforeGrants, beforeEpoch)) break;
                     try {
                         final long mediaId = cursor.getLong(0);
                         String name = cursor.getString(1);
