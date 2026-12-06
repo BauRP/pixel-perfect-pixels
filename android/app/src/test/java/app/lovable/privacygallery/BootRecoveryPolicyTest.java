@@ -32,4 +32,30 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canRetryPaintCopy(false, false, 1000));
         assertFalse(BootRecoveryPolicy.canRetryPaintCopy(true, false, 40000));
     }
+    @Test public void nativeGeometryIndependentlyRejectsInvalidClaimedOk() {
+        double[] good = {360,780,780,360,108,725,0,360,108,48,724,12,348,2};
+        assertTrue(BootRecoveryPolicy.validGalleryGeometry(good, 3, true, false));
+        assertFalse(BootRecoveryPolicy.validGalleryGeometry(good, 2, true, false));
+        assertFalse(BootRecoveryPolicy.validGalleryGeometry(good, 3, false, false));
+        assertFalse(BootRecoveryPolicy.validGalleryGeometry(good, 3, true, true));
+        for (int field : new int[]{0,1,3,4,8,9}) {
+            double[] bad = good.clone();
+            bad[field] = 0;
+            assertFalse(BootRecoveryPolicy.validGalleryGeometry(bad, 3, true, false));
+        }
+        for (int field = 0; field < good.length; field++) {
+            double[] bad = good.clone();
+            bad[field] = Double.NaN;
+            assertFalse(BootRecoveryPolicy.validGalleryGeometry(bad, 3, true, false));
+        }
+        double[] overlaps = good.clone();
+        overlaps[10] = 744;
+        assertFalse(BootRecoveryPolicy.validGalleryGeometry(overlaps, 3, true, false));
+        overlaps = good.clone();
+        overlaps[11] = -4;
+        assertFalse(BootRecoveryPolicy.validGalleryGeometry(overlaps, 3, true, false));
+        overlaps = good.clone();
+        overlaps[13] = -4;
+        assertFalse(BootRecoveryPolicy.validGalleryGeometry(overlaps, 3, true, false));
+    }
 }

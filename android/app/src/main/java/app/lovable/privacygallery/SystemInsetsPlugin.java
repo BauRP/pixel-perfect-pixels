@@ -32,7 +32,16 @@ public class SystemInsetsPlugin extends Plugin {
     private static final java.util.concurrent.atomic.AtomicLong NEXT_REVISION =
             new java.util.concurrent.atomic.AtomicLong();
     private WebView observedWebView;
-    private boolean destroyed;
+    private volatile boolean destroyed;
+    private volatile boolean foreground = true;
+    private final java.util.concurrent.atomic.AtomicLong windowEpoch =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    private boolean currentWindow(Activity owner, long epoch) {
+        return !destroyed && owner != null && owner == getActivity()
+                && !owner.isFinishing() && !owner.isDestroyed()
+                && BootRecoveryPolicy.isCurrentLayoutReceipt(epoch, windowEpoch.get(), foreground);
+    }
     private final java.util.concurrent.atomic.AtomicBoolean firstReadLogged =
             new java.util.concurrent.atomic.AtomicBoolean();
     private boolean firstMeasuredLogged;
@@ -71,7 +80,7 @@ public class SystemInsetsPlugin extends Plugin {
 
     private void publish(JSObject next) {
         String signature = next.toString();
-        if (destroyed) return;
+        if (destroyed || !foreground) return;
         // Insets are snapshots, not a historical event stream. Capacitor's
         // retained notifications can replay obsolete rotations on the next
         // listener registration. JS explicitly reads the current OS insets
@@ -123,8 +132,26 @@ public class SystemInsetsPlugin extends Plugin {
     }
 
     @Override
+    protected void handleOnPause() {
+        foreground = false;
+        windowEpoch.incrementAndGet();
+        lastPublishedInsets = null;
+        super.handleOnPause();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        windowEpoch.incrementAndGet();
+        foreground = true;
+        lastPublishedInsets = null;
+        super.handleOnResume();
+    }
+
+    @Override
     protected void handleOnDestroy() {
         destroyed = true;
+        foreground = false;
+        windowEpoch.incrementAndGet();
         WebView oldView = observedWebView;
         observedWebView = null;
         if (oldView != null) ViewCompat.setOnApplyWindowInsetsListener(oldView, null);
@@ -143,9 +170,10 @@ public class SystemInsetsPlugin extends Plugin {
             call.reject("Activity is no longer active");
             return;
         }
+        final long epoch = windowEpoch.get();
         activity.runOnUiThread(() -> {
-            if (activity.isFinishing() || activity.isDestroyed()) {
-                call.reject("Activity was destroyed before system bars could change");
+            if (!currentWindow(activity, epoch)) {
+                call.reject("System bar request belongs to an inactive window");
                 return;
             }
             WindowCompat.getInsetsController(activity.getWindow(),
@@ -194,9 +222,10 @@ public class SystemInsetsPlugin extends Plugin {
             call.reject("Activity is no longer active");
             return;
         }
+        final long epoch = windowEpoch.get();
         activity.runOnUiThread(() -> {
-            if (activity.isFinishing() || activity.isDestroyed()) {
-                call.reject("Activity was destroyed before reading insets");
+            if (!currentWindow(activity, epoch)) {
+                call.reject("Insets request belongs to an inactive window");
                 return;
             }
             WebView web = getBridge() == null ? null : getBridge().getWebView();

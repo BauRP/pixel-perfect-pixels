@@ -84,7 +84,13 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
                      "nova-release-checksums.sha256", "nova-release-provenance.txt")]
             assets = []
             for path in paths:
-                body = path.name.encode()
+                if path.name == "nova-release-checksums.sha256":
+                    body = "".join(f"{hashlib.sha256(p.name.encode()).hexdigest()}  {p.name}\n"
+                                   for p in paths[:2]).encode("ascii")
+                elif path.name == "nova-release-provenance.txt":
+                    body = ("source_sha=" + "a"*40 + "\n").encode("ascii")
+                else:
+                    body = path.name.encode()
                 path.write_bytes(body)
                 assets.append(dict(name=path.name, state="uploaded", size=len(body),
                                    digest="sha256:" + hashlib.sha256(body).hexdigest(),
@@ -97,6 +103,18 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
                            {"assets": [{**assets[0], "digest": "sha256:"+"b"*64}] + assets[1:]}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     verify_signed_draft([[{**release, **change}]], "test", "a"*40, paths)
+            # Matching upload metadata cannot authorize an incorrect
+            # checksum document or provenance from another source.
+            for path, content in ((paths[2], b"wrong checksum\n"),
+                                  (paths[3], b"source_sha=wrong\n")):
+                original = path.read_bytes()
+                path.write_bytes(content)
+                altered = [{**asset, "size": len(content),
+                            "digest": "sha256:" + hashlib.sha256(content).hexdigest()}
+                           if asset["name"] == path.name else asset for asset in assets]
+                with self.assertRaises(ValueError):
+                    verify_signed_draft([[{**release, "assets": altered}]], "test", "a"*40, paths)
+                path.write_bytes(original)
 
 
 if __name__ == "__main__":

@@ -276,6 +276,7 @@ export async function updateSystemBarAppearance(lightBackground: boolean): Promi
  * Only the mounted gallery UI sends this native handshake.
  * A WebView's loading progress alone cannot certify React has rendered.
  */
+let loggedRawLayoutReply = false;
 export async function signalGalleryUiReady(evidence: GalleryLayoutEvidence): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
     if (import.meta.env.VITE_CAPACITOR_BUILD === "1")
@@ -283,4 +284,10 @@ export async function signalGalleryUiReady(evidence: GalleryLayoutEvidence): Pro
     return;
   }
   await nativeInsets.signalUiReady(evidence);
+  // Separate actual transport completion from AppShell's current-generation
+  // logical acknowledgement. This marker does not authorize readiness.
+  if (!loggedRawLayoutReply && evidence.layoutIssue === "OK") {
+    loggedRawLayoutReply = true;
+    console.info("[NovaBoot] layout-native-reply");
+  }
 }

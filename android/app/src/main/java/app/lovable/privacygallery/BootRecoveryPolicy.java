@@ -32,6 +32,22 @@ public final class BootRecoveryPolicy {
         return resumed && receivedGeneration == currentGeneration;
     }
 
+    /** Independently apply the same geometry contract as assessGalleryLayout.
+     * The transport's "OK" string alone is not evidence of valid dimensions. */
+    public static boolean validGalleryGeometry(double[] v, double links,
+                                               boolean measured, boolean keyboard) {
+        if (v == null || v.length != 14 || links != 3 || !measured || keyboard) return false;
+        for (double value : v)
+            if (Double.isNaN(value) || Double.isInfinite(value)) return false;
+        // viewport w/h, nav bottom/w/h, inner bottom/left/right,
+        // minimum link w/h, maximum link bottom, min left/max right,
+        // content top relative to safe top (difference).
+        return v[0] >= 100 && v[1] >= 100 && v[3] >= 100 && v[4] >= 36
+                && v[2] >= 0 && v[2] <= v[1] + 3
+                && v[8] >= 48 && v[9] >= 48 && v[10] <= v[5] + 3
+                && v[11] >= v[6] - 3 && v[12] <= v[7] + 3 && v[13] >= -3;
+    }
+
     /** Only a sample of the current focused startup window can drive recovery. */
     public static boolean isCurrentPaintSample(long sampleGeneration, long currentGeneration,
             int sampleWidth, int sampleHeight, int currentWidth, int currentHeight,

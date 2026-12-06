@@ -16,6 +16,14 @@ def verify_uploaded_asset(receipt, name, size, sha256):
     return url
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def verify_signed_draft(pages, tag, source_sha, files):
     candidates = [release for page in pages for release in page
                   if release.get("tag_name") == tag]
@@ -32,14 +40,27 @@ def verify_signed_draft(pages, tag, source_sha, files):
     by_name = {asset.get("name"): asset for asset in assets}
     if set(by_name) != {path.name for path in files} or len(by_name) != len(files):
         raise ValueError("Signed release draft asset names mismatch")
+    expected_names = {"app-release.apk", "app-release.aab",
+                      "nova-release-checksums.sha256", "nova-release-provenance.txt"}
+    if set(by_name) != expected_names:
+        raise ValueError("Unexpected signed release asset contract")
+    local = {path.name: path for path in files}
+    digests = {}
     for path in files:
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
         if path.stat().st_size <= 0:
             raise ValueError("Empty signed release asset")
-        verify_uploaded_asset(by_name[path.name], path.name, path.stat().st_size, digest.hexdigest())
+        digest = sha256_file(path)
+        digests[path.name] = digest
+        verify_uploaded_asset(by_name[path.name], path.name, path.stat().st_size, digest)
+    # The downloaded checksum file must be usable alongside the downloaded
+    # binaries, not reference a CI runner's private directory structure.
+    expected_checksums = "".join(f"{digests[name]}  {name}\n"
+                                 for name in ("app-release.apk", "app-release.aab"))
+    if local["nova-release-checksums.sha256"].read_text(encoding="ascii") != expected_checksums:
+        raise ValueError("Signed release checksum file does not describe the exact assets")
+    provenance = local["nova-release-provenance.txt"].read_text(encoding="utf-8").splitlines()
+    if [line for line in provenance if line.startswith("source_sha=")] != ["source_sha=" + source_sha]:
+        raise ValueError("Signed release provenance source mismatch")
     return release["id"]
 
 

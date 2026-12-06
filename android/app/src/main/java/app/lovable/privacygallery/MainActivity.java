@@ -242,6 +242,27 @@ public class MainActivity extends BridgeActivity {
         onGalleryUiReady(metrics, () -> {}, () -> {});
     }
 
+    private static double layoutNumber(JSObject metrics, String name) {
+        Object value = metrics.opt(name);
+        return value instanceof Number ? ((Number) value).doubleValue() : Double.NaN;
+    }
+
+    private static boolean validGalleryMetrics(JSObject metrics) {
+        if (metrics == null || !"OK".equals(metrics.optString("layoutIssue", ""))) return false;
+        String[] names = {"viewportWidth", "viewportHeight", "navBottom", "navWidth", "navHeight",
+                "navInnerBottom", "navInnerLeft", "navInnerRight", "minLinkWidth", "minLinkHeight",
+                "maxLinkBottom", "minLinkLeft", "maxLinkRight"};
+        double[] values = new double[14];
+        for (int i = 0; i < names.length; i++) values[i] = layoutNumber(metrics, names[i]);
+        double contentTop = layoutNumber(metrics, "contentTop"), safeTop = layoutNumber(metrics, "safeTop");
+        if (Double.isNaN(contentTop) || Double.isInfinite(contentTop)
+                || Double.isNaN(safeTop) || Double.isInfinite(safeTop)) return false;
+        values[13] = contentTop - safeTop;
+        return BootRecoveryPolicy.validGalleryGeometry(values, layoutNumber(metrics, "links"),
+                Boolean.TRUE.equals(metrics.opt("nativeInsetsReady")),
+                !Boolean.FALSE.equals(metrics.opt("imeOpen")));
+    }
+
     void onGalleryUiReady(JSObject metrics, Runnable processed, Runnable unavailable) {
         final long receivedGeneration = paintWindowGeneration;
         if (!mainHandler.post(() -> {
@@ -250,9 +271,13 @@ public class MainActivity extends BridgeActivity {
                 unavailable.run();
                 return;
             }
-            latestUiLayout = metrics;
-            String issue = metrics == null
+            String claimedIssue = metrics == null
                     ? "MISSING_METRICS" : metrics.optString("layoutIssue", "NO_LAYOUT_VERDICT");
+            boolean valid = validGalleryMetrics(metrics);
+            String issue = "OK".equals(claimedIssue) && !valid
+                    ? "NATIVE_GEOMETRY_REJECTED" : claimedIssue;
+            // Do not expose a rejected claimed OK to native consumers.
+            latestUiLayout = "NATIVE_GEOMETRY_REJECTED".equals(issue) ? null : metrics;
             if (!issue.equals(lastLayoutIssue)) {
                 Log.i("NovaGalleryBoot", "React navigation evidence: " + issue);
                 lastLayoutIssue = issue;
@@ -260,9 +285,6 @@ public class MainActivity extends BridgeActivity {
             // A React effect or a native plugin callback is NOT proof that
             // a safe, visible, tappable gallery was painted. In particular,
             // incomplete/zero-sized navigation must not cancel the watchdog.
-            boolean valid = "OK".equals(issue) && metrics != null
-                    && metrics.optBoolean("nativeInsetsReady", false)
-                    && metrics.optInt("links", 0) == 3;
             boolean wasCurrent = currentLayoutValid;
             currentLayoutValid = valid;
             if (!valid) {
@@ -271,7 +293,7 @@ public class MainActivity extends BridgeActivity {
                 paintWindowGeneration++;
                 // Negative evidence is useful and may be acknowledged;
                 // an invalid claimed OK must never become JS readiness.
-                if ("OK".equals(issue)) unavailable.run();
+                if ("OK".equals(claimedIssue)) unavailable.run();
                 else processed.run();
                 return;
             }
@@ -539,6 +561,7 @@ public class MainActivity extends BridgeActivity {
         activityResumed = false;
         paintWindowGeneration++;
         currentLayoutValid = false;
+        latestUiLayout = null;
         mainHandler.removeCallbacks(verifyPaint);
         super.onPause();
     }
@@ -548,6 +571,7 @@ public class MainActivity extends BridgeActivity {
         super.onConfigurationChanged(configuration);
         paintWindowGeneration++;
         currentLayoutValid = false;
+        latestUiLayout = null;
         mainHandler.removeCallbacks(verifyPaint);
         refreshSystemAreas();
         if (galleryUiReady && !initialPaintVerified) schedulePaintVerification();
@@ -559,6 +583,7 @@ public class MainActivity extends BridgeActivity {
         super.onMultiWindowModeChanged(inMultiWindowMode, newConfig);
         paintWindowGeneration++;
         currentLayoutValid = false;
+        latestUiLayout = null;
         mainHandler.removeCallbacks(verifyPaint);
         // Some OEM split-screen transitions do not dispatch the usual
         // orientation callback. Never keep stale side/caption-bar insets.
