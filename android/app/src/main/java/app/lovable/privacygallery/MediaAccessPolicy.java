@@ -52,6 +52,15 @@ final class MediaAccessPolicy {
                 && (originalGrants == null || originalGrants == currentGrants);
     }
 
+    /** A zero-row direct delete must not borrow a newer grant/epoch when
+     * its absence query starts. Unlike OS-confirmed deletion, there was no
+     * user consent dialog to justify any lifecycle transition. */
+    static boolean canVerifyDirectAbsence(int originalGrants, long originalEpoch,
+            int currentGrants, long currentEpoch, boolean permissionDialogOpen, boolean foreground) {
+        return foreground && canConfirmAbsence(originalGrants, originalEpoch,
+                currentGrants, currentEpoch, permissionDialogOpen);
+    }
+
     /** A missing row is deletion evidence only under stable full access.
      * Unlike thumbnails, system deletion verification may run before resume. */
     static boolean canConfirmAbsence(int before, long beforeEpoch, int after, long afterEpoch,

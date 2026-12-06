@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №377 SUCCESS 623/623 TS; SDK37 №310 SUCCESS. Matrix №335 FAIL: Google29/30/33 each 6/104 failures and six blank screenshots, native layout accepted 13/14/13, JS ready 1/1/0. Native geometry/foreground and portable release checksum package pending CI.
+> APK №377 SUCCESS 623/623 TS; SDK37 №310 SUCCESS. Matrix №335 FAIL: Google29/30/33 each 6/104 failures and six blank screenshots. APK378/SDK37-311/matrix336 queued at review. New recovery/privacy and exact deletion evidence package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -32,18 +32,29 @@
 - 9\. 🟢 **Реклама и UMP** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 10\. Стабильность запуска · **96,6%** · 🟢 +0,4 п.п.
+- 10\. Стабильность запуска · **97,1%** · 🟢 +0,5 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **89,2%** · 🟢 +1,4 п.п.
+- 11\. Android 17 · **90,0%** · 🟢 +0,8 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,71%; предыдущий: 98,55%; прирост +0,16 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,83%; предыдущий: 98,71%; прирост +0,12 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-06 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Текущий учёт реализации:** пакет «Keep recovery surfaces intact and bind direct deletion evidence» (родительский SHA ca4dd9bdfe07f4843ac2212ba1eef5dbe341619d; точный SHA — коммит с этой записью). Запуск +0,5 п.п. за parser-time protection of already mounted recovery and resumed-Activity admission for existing bounded recovery. Android17 +0,8 п.п. за original full grant/epoch direct-deletion absence proof and correct packaged privacy permission disclosure/native offline error handling. No credit for previous CI, docs alone or black-screen resolution. Остальные 0. Среднее 1087,1/11 = 98,82727% (98,83%); прирост 1,3/11 = 0,11818 п.п. (+0,12). Nine green; CI separate.
+
+> **Читать только актуальную сводку, оставшиеся задачи и точку остановки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Исторические разделы сохранены.
+
+- Этап 1, 80/20. Android parser-time recovery recognizes the already mounted router recovery surface as well as privacy/React/gallery, never overlays it with a second startup error, and does not display raw exception text that might contain private paths. Native TanStack error boundary uses a fixed diagnostic marker and does not forward raw errors or routes to Lovable telemetry; web behavior unchanged. Existing native reload/recovery entry now requires resumed Activity and focus; deferred recovery can re-arm on resume if focus returned first, same bounded policy. No new renderer, transport, GPU or timing experiment and no claimed black-screen fix. Five exact inline bootstrap regression cases.
+- Direct MediaStore delete returning zero cannot infer absence under a newly acquired grant or lifecycle: original full grant and selection epoch required before and after absence query, foreground required. System-approved Android10/11+ consent path retains its existing permission fingerprint and intentional pause/resume behavior. Positive provider delete receipt unchanged. Added native policy regression. Privacy document corrected to match scoped media manifest, selected-media permission and confirmed deletion workflow; no new permissions, no changes to existing crypto/storage/ad or design. Native error telemetry and disclosure correction serve offline release requirements, not a claim of store compliance.
+- Latest completed [APK377](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47600684408) PASS 623/623 TS and preview377 published; [SDK37-310](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47600684416) PASS; [matrix335](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47600684440) FAIL Google29/30/33 six of 104 each, blank six each; AOSP29/30 fail, AOSP33/API24/34/36/37 and producer pass, API26 cancelled. Parent APK378/SDK37-311/matrix336 queued at review. New CI pending. Full exact-source manual matrix and signed candidate remain, credentials unverified. No personal device tests in program debt.
+- Next: use matrix336 raw native reply evidence when available; isolate renderer stall before new experiment, continue remaining original system/media and signed release criteria. AGENTS2.md unchanged. No passive waiting.
+
+> **2026-12-06 — preceding native geometry and system operations package (archive):**
 
 **Текущий учёт реализации:** пакет «Validate native geometry and retire stale system window operations» (родительский SHA 538e82b16d32f3538596faa17332736251ad4ac2; точный SHA — коммит с этой записью). Запуск +0,4 п.п. за independent native validation of actual numeric layout and retirement of obsolete native layout evidence. Android17 +1,4 п.п. (0,8 foreground epoch admission for native inset reads, events and bar appearance; 0,6 portable signed checksum file and exact checksum/provenance content validation). No progress for diagnostic markers or previous CI pass. Остальные 0. Среднее 1085,8/11 = 98,70909% (98,71%); прирост 1,8/11 = 0,163636 п.п. (+0,16). Nine green; CI separate.
 

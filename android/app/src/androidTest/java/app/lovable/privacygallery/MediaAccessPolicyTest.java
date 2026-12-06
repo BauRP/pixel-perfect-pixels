@@ -122,4 +122,14 @@ public class MediaAccessPolicyTest {
         assertFalse(MediaAccessPolicy.canPublishCompletedScan(false, false, true));
         assertFalse(MediaAccessPolicy.canPublishCompletedScan(false, true, false));
     }
+    @Test public void zeroRowDirectDeletionCannotBorrowNewAccessAfterProviderCall() {
+        int full = MediaAccessPolicy.IMAGES | MediaAccessPolicy.VIDEOS;
+        assertTrue(MediaAccessPolicy.canVerifyDirectAbsence(full, 7, full, 7, false, true));
+        assertFalse(MediaAccessPolicy.canVerifyDirectAbsence(full, 7, full, 8, false, true));
+        assertFalse(MediaAccessPolicy.canVerifyDirectAbsence(full, 7, full, 7, false, false));
+        assertFalse(MediaAccessPolicy.canVerifyDirectAbsence(full, 7, full, 7, true, true));
+        assertFalse(MediaAccessPolicy.canVerifyDirectAbsence(MediaAccessPolicy.SELECTED, 7, full, 7, false, true));
+        assertFalse(MediaAccessPolicy.canVerifyDirectAbsence(MediaAccessPolicy.SELECTED, 7,
+                MediaAccessPolicy.SELECTED, 7, false, true));
+    }
 }

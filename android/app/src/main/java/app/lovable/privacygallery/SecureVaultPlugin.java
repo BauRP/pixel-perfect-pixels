@@ -750,7 +750,7 @@ public class SecureVaultPlugin extends Plugin {
             try {
                 if (resolver.delete(uri, null, null) > 0) {
                     deleted.add(original);
-                } else if (!mediaExists(uri)) {
+                } else if (!mediaExists(uri, selectionGrants, selectionEpoch)) {
                     deleted.add(original);
                 } else if (Build.VERSION.SDK_INT >= 30) {
                     confirmUris.add(uri);
@@ -939,24 +939,33 @@ public class SecureVaultPlugin extends Plugin {
         finishVerifiedDelete(owner, call, pendingAlreadyDeleted, pendingFailedPaths);
     }
 
-    private boolean mediaExists(Uri uri) {
-        return mediaExists(uri, null);
+    private boolean mediaExists(Uri uri, Integer originalGrants) {
+        // OS-confirmed deletion intentionally permits the consent dialog's
+        // pause/resume, while retaining the original permission fingerprint.
+        return mediaExists(uri, originalGrants, null);
     }
 
-    private boolean mediaExists(Uri uri, Integer originalGrants) {
+    private boolean mediaExists(Uri uri, Integer originalGrants, Long originalEpoch) {
         // Selected-media access can hide an existing row without deleting it.
         try {
             long epoch = mediaAccessEpoch.get();
             int grants = mediaGrantMask();
-            if (!MediaAccessPolicy.canVerifyConfirmedDeletion(originalGrants, grants, pendingMediaCall != null))
+            if (!MediaAccessPolicy.canVerifyConfirmedDeletion(originalGrants, grants, pendingMediaCall != null)
+                    || (originalEpoch != null && !MediaAccessPolicy.canVerifyDirectAbsence(
+                            originalGrants, originalEpoch, grants, epoch, pendingMediaCall != null, mediaForeground)))
                 return true;
             try (Cursor cursor = getContext().getContentResolver().query(
                     uri, new String[] { MediaStore.MediaColumns._ID }, null, null, null)) {
                 // Consume the cursor before rechecking the grant. A provider
                 // can perform its actual read lazily on moveToFirst().
                 boolean present = MediaStoreCursorPolicy.isPresentOrUnknown(cursor);
+                final int afterGrants = mediaGrantMask();
+                final long afterEpoch = mediaAccessEpoch.get();
                 return present || !MediaAccessPolicy.canConfirmAbsence(grants, epoch,
-                        mediaGrantMask(), mediaAccessEpoch.get(), pendingMediaCall != null);
+                        afterGrants, afterEpoch, pendingMediaCall != null)
+                        || (originalEpoch != null && !MediaAccessPolicy.canVerifyDirectAbsence(
+                                originalGrants, originalEpoch, afterGrants, afterEpoch,
+                                pendingMediaCall != null, mediaForeground));
             }
         } catch (Exception error) {
             // Inaccessible is not proof of deletion: avoid a false success.

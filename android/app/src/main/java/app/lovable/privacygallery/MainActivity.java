@@ -176,7 +176,7 @@ public class MainActivity extends BridgeActivity {
      */
     private void showNativeBootFallback() {
         if (isFinishing() || isDestroyed() || galleryUiReady || bootRecoveryView != null) return;
-        if (!hasWindowFocus()) {
+        if (!activityResumed || !hasWindowFocus()) {
             bootFallbackAwaitingFocus = true;
             return;
         }
@@ -373,7 +373,7 @@ public class MainActivity extends BridgeActivity {
         if (isFinishing() || isDestroyed() || attemptedLocalBootRecovery || galleryUiReady) return;
         // Permission dialogs, the lock screen and task backgrounding must not
         // trigger a reload of a suspended renderer.
-        if (!hasWindowFocus()) {
+        if (!activityResumed || !hasWindowFocus()) {
             bootRecoveryAwaitingFocus = true;
             return;
         }
@@ -553,6 +553,20 @@ public class MainActivity extends BridgeActivity {
         activityResumed = true;
         paintWindowGeneration++;
         refreshSystemAreas();
+        // Focus can return before onResume. Preserve the existing bounded
+        // retry when the paused Activity had deferred it, without reloading
+        // a backgrounded window or starting a second recovery chain.
+        if (hasWindowFocus() && !galleryUiReady) {
+            if (bootFallbackAwaitingFocus) {
+                bootFallbackAwaitingFocus = false;
+                mainHandler.removeCallbacks(nativeBootFallback);
+                mainHandler.postDelayed(nativeBootFallback, 1500L);
+            } else if (bootRecoveryAwaitingFocus) {
+                bootRecoveryAwaitingFocus = false;
+                mainHandler.removeCallbacks(localBootRecovery);
+                mainHandler.postDelayed(localBootRecovery, 1500L);
+            }
+        }
         if (galleryUiReady && !initialPaintVerified) schedulePaintVerification();
     }
 
@@ -594,7 +608,7 @@ public class MainActivity extends BridgeActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         paintWindowGeneration++;
-        if (hasFocus && !isFinishing() && !isDestroyed()) {
+        if (hasFocus && activityResumed && !isFinishing() && !isDestroyed()) {
             // Gesture/3-button mode can change while we are backgrounded.
             refreshSystemAreas();
             if (!galleryUiReady) {

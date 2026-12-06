@@ -42,12 +42,16 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
-  console.error(error);
+  // Native gallery exceptions may contain a local filename or Safe route.
+  // Keep the offline build free of raw error telemetry; web behavior stays.
+  const nativeBuild = import.meta.env.VITE_CAPACITOR_BUILD === "1";
+  if (nativeBuild) console.error("[NovaBoot] route-render-error");
+  else console.error(error);
   const t = useT();
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error instanceof Error ? error : new Error(String(error)), { boundary: "tanstack_root_error_component" });
-  }, [error]);
+    if (!nativeBuild) reportLovableError(error instanceof Error ? error : new Error(String(error)), { boundary: "tanstack_root_error_component" });
+  }, [error, nativeBuild]);
 
   return (
     <div data-nova-route-recovery className="flex min-h-screen items-center justify-center bg-background px-4">

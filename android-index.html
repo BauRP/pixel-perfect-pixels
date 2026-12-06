@@ -15,9 +15,10 @@
       return !!document.querySelector('[data-nova-route-content]') ||
         !!document.querySelector('[data-nova-privacy-screen]') ||
         !!document.querySelector('[data-nova-react-recovery]') ||
+        !!document.querySelector('[data-nova-route-recovery]') ||
         (root && root.dataset.novaBootPhase === 'gallery-layout-ready');
     }
-    function show(message) {
+    function show() {
       var node = document.getElementById('root');
       // The startup handler is only for startup failures. On some older
       // WebViews a later ad/permission error triggered it and obscured a
@@ -26,7 +27,9 @@
       var el = document.createElement('div');
       el.setAttribute('data-nova-error','1');
       el.style.cssText='padding:48px 20px;min-height:55vh;background:#101116;color:white;font:16px sans-serif;text-align:center';
-      el.textContent='Nova Gallery could not start: '+String(message||'unknown');
+      // Exceptions can contain a private filename or URI. Keep the
+      // user-facing recovery actionable without exposing raw diagnostics.
+      el.textContent='Nova Gallery could not start. Your files are unchanged.';
       var retry=document.createElement('button');
       retry.type='button';
       retry.textContent='Retry';
@@ -38,12 +41,12 @@
     window.addEventListener('error',function (e) {
       // A resource loading error has no e.message. Do not turn a failed
       // thumbnail or optional native advertisement into a fatal app error.
-      if (e && e.message) show(e.message);
+      if (e && e.message) show();
     });
     window.addEventListener('unhandledrejection',function (e) {
       // Async failures after the React route starts are owned by the
       // component/plugin error boundaries, not the boot safety fallback.
-      if (!hasLiveGallery()) show(e && e.reason && e.reason.message);
+      if (!hasLiveGallery()) show();
     });
     // Some WebViews stall silently during boot without throwing an exception.
     // Do not leave the user with a permanently blank screen.
@@ -53,7 +56,7 @@
     setTimeout(function(){
       if(!hasLiveGallery() &&
          !document.querySelector('[data-nova-error]')){
-        show('The gallery did not finish loading.');
+        show();
       }
     },20000);
   })();
