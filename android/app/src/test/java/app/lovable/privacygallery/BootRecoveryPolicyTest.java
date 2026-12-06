@@ -58,4 +58,17 @@ public class BootRecoveryPolicyTest {
         overlaps[13] = -4;
         assertFalse(BootRecoveryPolicy.validGalleryGeometry(overlaps, 3, true, false));
     }
+    @Test public void systemOperationsRequireBothCurrentForegroundAndWindow() {
+        assertTrue(BootRecoveryPolicy.isCurrentSystemWindow(3, 3, 6, 6, true));
+        assertFalse(BootRecoveryPolicy.isCurrentSystemWindow(3, 4, 6, 6, true));
+        assertFalse(BootRecoveryPolicy.isCurrentSystemWindow(3, 3, 6, 7, true));
+        assertFalse(BootRecoveryPolicy.isCurrentSystemWindow(3, 3, 6, 6, false));
+    }
+    @Test public void invalidPaintSampleDoesNotRetireLaterSameWindowLayout() {
+        long window = 4, oldPaint = 7, currentPaint = 8;
+        assertTrue(BootRecoveryPolicy.isCurrentLayoutReceipt(window, window, true));
+        assertFalse(BootRecoveryPolicy.isCurrentPaintSample(oldPaint, currentPaint,
+                360, 780, 360, 780, true, 8000));
+        assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(window, window + 1, true));
+    }
 }

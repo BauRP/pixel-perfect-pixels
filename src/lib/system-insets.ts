@@ -142,6 +142,7 @@ export function initSystemInsets(): void {
     if (!visible()) return;
     const versionAtRequest = pushedVersion;
     const windowAtRequest = windowVersion;
+    const widthAtRequest = window.innerWidth, heightAtRequest = window.innerHeight;
     if (!firstRequestLogged) {
       firstRequestLogged = true;
       console.info("[NovaBoot] insets-read-start");
@@ -155,6 +156,13 @@ export function initSystemInsets(): void {
       // Window generations are independent of event ordering. With native
       // revisions, a newer explicit read must not be discarded solely
       // because an older push arrived while its Promise was pending.
+      // A viewport can change before its resize event is delivered. A
+      // read from the old dimensions cannot certify the current frame.
+      if (visible() && (widthAtRequest !== window.innerWidth ||
+                        heightAtRequest !== window.innerHeight)) {
+        refreshForWindow();
+        return;
+      }
       if (visible() && windowAtRequest === windowVersion &&
           (snapshot?.revision !== undefined || versionAtRequest === pushedVersion)) {
         if (!firstTrustedReplyLogged && isTrustedNativeInsetsSnapshot(snapshot)) {

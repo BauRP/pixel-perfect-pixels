@@ -37,10 +37,16 @@ public class SystemInsetsPlugin extends Plugin {
     private final java.util.concurrent.atomic.AtomicLong windowEpoch =
             new java.util.concurrent.atomic.AtomicLong();
 
-    private boolean currentWindow(Activity owner, long epoch) {
-        return !destroyed && owner != null && owner == getActivity()
+    private static long activityWindow(Activity owner) {
+        return owner instanceof MainActivity
+                ? ((MainActivity) owner).getLayoutWindowGeneration() : -1L;
+    }
+
+    private boolean currentWindow(Activity owner, long epoch, long nativeWindow) {
+        return !destroyed && owner instanceof MainActivity && owner == getActivity()
                 && !owner.isFinishing() && !owner.isDestroyed()
-                && BootRecoveryPolicy.isCurrentLayoutReceipt(epoch, windowEpoch.get(), foreground);
+                && BootRecoveryPolicy.isCurrentSystemWindow(epoch, windowEpoch.get(),
+                        nativeWindow, activityWindow(owner), foreground);
     }
     private final java.util.concurrent.atomic.AtomicBoolean firstReadLogged =
             new java.util.concurrent.atomic.AtomicBoolean();
@@ -171,8 +177,9 @@ public class SystemInsetsPlugin extends Plugin {
             return;
         }
         final long epoch = windowEpoch.get();
+        final long nativeWindow = activityWindow(activity);
         activity.runOnUiThread(() -> {
-            if (!currentWindow(activity, epoch)) {
+            if (!currentWindow(activity, epoch, nativeWindow)) {
                 call.reject("System bar request belongs to an inactive window");
                 return;
             }
@@ -223,8 +230,9 @@ public class SystemInsetsPlugin extends Plugin {
             return;
         }
         final long epoch = windowEpoch.get();
+        final long nativeWindow = activityWindow(activity);
         activity.runOnUiThread(() -> {
-            if (!currentWindow(activity, epoch)) {
+            if (!currentWindow(activity, epoch, nativeWindow)) {
                 call.reject("Insets request belongs to an inactive window");
                 return;
             }

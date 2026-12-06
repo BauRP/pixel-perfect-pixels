@@ -58,6 +58,19 @@ public class MainActivity extends BridgeActivity {
     // PixelCopy is asynchronous. A screenshot from before a rotation,
     // permission dialog or focus change cannot authorize a recovery reload.
     private volatile long paintWindowGeneration;
+    // Lifecycle ownership and paint validity are independent. Negative
+    // intermediate geometry retires a PixelCopy sample, not the next
+    // queued valid layout in the same actual window.
+    private volatile long layoutWindowGeneration;
+
+    long getLayoutWindowGeneration() {
+        return layoutWindowGeneration;
+    }
+
+    private void retireWindowGeneration() {
+        layoutWindowGeneration++;
+        paintWindowGeneration++;
+    }
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
     private boolean activityResumed;
@@ -264,10 +277,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     void onGalleryUiReady(JSObject metrics, Runnable processed, Runnable unavailable) {
-        final long receivedGeneration = paintWindowGeneration;
+        final long receivedGeneration = layoutWindowGeneration;
         if (!mainHandler.post(() -> {
             if (isFinishing() || isDestroyed() ||
-                    !BootRecoveryPolicy.isCurrentLayoutReceipt(receivedGeneration, paintWindowGeneration, activityResumed)) {
+                    !BootRecoveryPolicy.isCurrentLayoutReceipt(receivedGeneration, layoutWindowGeneration, activityResumed)) {
                 unavailable.run();
                 return;
             }
@@ -551,7 +564,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         activityResumed = true;
-        paintWindowGeneration++;
+        retireWindowGeneration();
         refreshSystemAreas();
         // Focus can return before onResume. Preserve the existing bounded
         // retry when the paused Activity had deferred it, without reloading
@@ -573,7 +586,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         activityResumed = false;
-        paintWindowGeneration++;
+        retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
         mainHandler.removeCallbacks(verifyPaint);
@@ -583,7 +596,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
-        paintWindowGeneration++;
+        retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
         mainHandler.removeCallbacks(verifyPaint);
@@ -595,7 +608,7 @@ public class MainActivity extends BridgeActivity {
     public void onMultiWindowModeChanged(boolean inMultiWindowMode,
                                          Configuration newConfig) {
         super.onMultiWindowModeChanged(inMultiWindowMode, newConfig);
-        paintWindowGeneration++;
+        retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
         mainHandler.removeCallbacks(verifyPaint);
@@ -607,7 +620,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        paintWindowGeneration++;
+        retireWindowGeneration();
         if (hasFocus && activityResumed && !isFinishing() && !isDestroyed()) {
             // Gesture/3-button mode can change while we are backgrounded.
             refreshSystemAreas();
@@ -635,7 +648,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         activityResumed = false;
-        paintWindowGeneration++;
+        retireWindowGeneration();
         mainHandler.removeCallbacksAndMessages(null);
         latestUiLayout = null;
         lastLayoutIssue = "";

@@ -48,6 +48,13 @@ public final class BootRecoveryPolicy {
                 && v[11] >= v[6] - 3 && v[12] <= v[7] + 3 && v[13] >= -3;
     }
 
+    /** A queued system command must belong to both its plugin foreground
+     * epoch and the Activity's actual window generation. */
+    public static boolean isCurrentSystemWindow(long requestEpoch, long currentEpoch,
+            long requestWindow, long currentWindow, boolean foreground) {
+        return foreground && requestEpoch == currentEpoch && requestWindow == currentWindow;
+    }
+
     /** Only a sample of the current focused startup window can drive recovery. */
     public static boolean isCurrentPaintSample(long sampleGeneration, long currentGeneration,
             int sampleWidth, int sampleHeight, int currentWidth, int currentHeight,

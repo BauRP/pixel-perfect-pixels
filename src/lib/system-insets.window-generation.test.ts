@@ -67,5 +67,26 @@ it("does not publish inset reads captured before orientation or window size chan
     expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("26px");
     push({...good,bottom:99});
     expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("26px");
+
+    // The real dimensions can change before the resize notification.
+    let beforeResize!:(value:typeof good & {revision:number})=>void;
+    mock.read.mockImplementationOnce(()=>new Promise(resolve=>{beforeResize=resolve;}));
+    refreshSystemInsetsForViewport();
+    await vi.advanceTimersByTimeAsync(1);
+    const originalWidth=Object.getOwnPropertyDescriptor(window,"innerWidth");
+    Object.defineProperty(window,"innerWidth",{configurable:true,value:window.innerWidth-30});
+    try {
+      mock.read.mockResolvedValue({...good,bottom:20,revision:14});
+      beforeResize({...good,bottom:95,revision:13});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("26px");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("20px");
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+    } finally {
+      if(originalWidth) Object.defineProperty(window,"innerWidth",originalWidth);
+      else Reflect.deleteProperty(window,"innerWidth");
+    }
   }finally{vi.useRealTimers();}
 });
