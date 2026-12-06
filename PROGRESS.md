@@ -1,5 +1,7 @@
 # PROGRESS.md — Nova Gallery: постоянный технический журнал
 
+> **Обязательное правило отчётности владельца (2026-12-07):** в самом конце каждого ответа по проекту, включая рабочие отчёты, анализ, проверки и ответы без изменений, обязательно указывать название приложения **Nova Gallery** и кликабельную Markdown-ссылку на его репозиторий GitHub: [Nova Gallery — GitHub](https://github.com/BauRP/pixel-perfect-pixels). Эта строка должна быть последней строкой ответа. Правило действует постоянно, независимо от результата работы и статуса CI.
+
 ## Актуальный визуальный график всех 11 направлений
 
 > APK380 and SDK37-313 PASS on 34bad83; APK381/SDK37-314/matrix339 pending at review. Matrix335 remains last confirmed failure in this review. New changes pending CI.
