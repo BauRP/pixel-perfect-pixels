@@ -322,8 +322,15 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         schedule();
       }
     };
+    const onNativeInsets = () => {
+      if (nativeFrame && document.documentElement.dataset.novaInsetsReady !== "true") {
+        clearGalleryLayoutReadiness(document.documentElement);
+        publishLayout.invalidate();
+      }
+      schedule();
+    };
     if (nativeFrame) document.addEventListener("visibilitychange", onVisibility);
-    document.addEventListener("nova-native-insets", schedule);
+    document.addEventListener("nova-native-insets", onNativeInsets);
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", schedule);
     window.addEventListener("focus", schedule);
@@ -353,7 +360,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       routeObserver.disconnect();
       navObserver?.disconnect();
       if (nativeFrame) document.removeEventListener("visibilitychange", onVisibility);
-      document.removeEventListener("nova-native-insets", schedule);
+      document.removeEventListener("nova-native-insets", onNativeInsets);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", schedule);
       window.removeEventListener("focus", schedule);

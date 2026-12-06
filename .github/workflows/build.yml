@@ -168,7 +168,10 @@ jobs:
           import hashlib
           import json
           import os
+          import sys
           from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from release_asset_policy import verify_uploaded_asset
           from urllib.parse import quote
           from urllib.request import Request, urlopen
 
@@ -217,7 +220,9 @@ jobs:
               "target_commitish": source_sha,
               "name": title,
               "body": f"{note}\nSource commit: {source_sha}",
-              "draft": False,
+              # A failed upload must not leave a public preview without
+              # its APK or checksum. Main/master policy is unchanged.
+              "draft": is_preview,
               "prerelease": True,
           }
           request = Request(
@@ -243,11 +248,28 @@ jobs:
                   method="POST",
               )
               with urlopen(request, timeout=120) as response:
-                  return json.load(response)["browser_download_url"]
+                  receipt = json.load(response)
+              if is_preview:
+                  return verify_uploaded_asset(receipt, filename, len(content),
+                                               hashlib.sha256(content).hexdigest())
+              return receipt["browser_download_url"]
 
           apk_url = upload(apk.name, apk.read_bytes(),
                            "application/vnd.android.package-archive")
           checksum_url = upload(checksum_name, checksum_content, "text/plain")
+          if is_preview:
+              # Publication is the final step, only after both receipts
+              # validate. API authorization failures remain failures.
+              publish = Request(
+                  f"https://api.github.com/repos/{repository}/releases/{release_info['id']}",
+                  data=json.dumps({"draft": False}).encode("utf-8"),
+                  headers={**headers, "Content-Type": "application/json"},
+                  method="PATCH",
+              )
+              with urlopen(publish, timeout=60) as response:
+                  published = json.load(response)
+              if published.get("draft") is not False or published.get("tag_name") != tag:
+                  raise SystemExit("Preview publication was not confirmed")
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
               file.write("## 📱 Проверка APK Nova Gallery\n\n")

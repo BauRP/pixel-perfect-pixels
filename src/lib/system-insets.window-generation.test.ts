@@ -19,7 +19,12 @@ it("does not publish inset reads captured before orientation or window size chan
     mock.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
     refreshSystemInsetsForViewport();
     await vi.advanceTimersByTimeAsync(1);
+    const pendingEvents:string[]=[];
+    const observePending=()=>pendingEvents.push(document.documentElement.dataset.novaInsetsReady ?? "");
+    document.addEventListener("nova-native-insets", observePending);
     window.dispatchEvent(new Event("orientationchange"));
+    document.removeEventListener("nova-native-insets", observePending);
+    expect(pendingEvents).toContain("pending");
     expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
     mock.read.mockResolvedValue({...good,bottom:18});
     finish({...good,bottom:99});

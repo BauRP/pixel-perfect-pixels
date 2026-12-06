@@ -48,6 +48,8 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         "layout_ready": "React navigation evidence: OK",
         "react_mounted": "React gallery UI mounted",
         "first_frame": "First gallery compositor frame confirmed",
+        "visual_state_requested": "Startup visual state requested",
+        "visual_state_redraw": "Startup visual state redraw requested",
     }
     phases = {name: log.count(marker) for name, marker in phase_names.items()}
     issues = re.findall(r"\[NovaLayout\] ([A-Z_]+)", log)

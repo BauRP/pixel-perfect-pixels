@@ -53,6 +53,14 @@ export function initSystemInsets(): void {
   // Cached CSS padding may be displayed while returning to the app, but
   // it is not evidence that the new foreground window has been measured.
   let needsForegroundSnapshot = !visible();
+  const markInsetsPending = () => {
+    const root = document.documentElement;
+    if (root.dataset.novaInsetsReady === "pending") return;
+    root.dataset.novaInsetsReady = "pending";
+    // Retire the gallery acknowledgement immediately, before the next
+    // deferred geometry report or fresh native measurement.
+    document.dispatchEvent(new Event("nova-native-insets"));
+  };
   // Some older Android WebViews first return an unmeasured inset snapshot
   // even after a real WindowInsets event. A late "pending" response must
   // never revoke a known-good safe-area layout.
@@ -74,7 +82,7 @@ export function initSystemInsets(): void {
       if (!lastAppliedNativeInsets || needsForegroundSnapshot) {
         // No trustworthy measurements yet: retry the native snapshot a
         // bounded number of times without claiming that bars are zero.
-        document.documentElement.dataset.novaInsetsReady = "pending";
+        markInsetsPending();
         retryPending();
       }
       // A transient unmeasured read cannot undo an earlier trusted event.
@@ -214,7 +222,7 @@ export function initSystemInsets(): void {
       windowVersion++;
       // Preserve cached padding, but not its proof of safe current geometry.
       needsForegroundSnapshot = true;
-      document.documentElement.dataset.novaInsetsReady = "pending";
+      markInsetsPending();
     }
     nativeResubscribe?.();
     if (queuedWindowRefresh) return;
@@ -239,7 +247,7 @@ export function initSystemInsets(): void {
     // Keep the last measured layout until the new native measurement arrives.
     windowVersion++;
     needsForegroundSnapshot = true;
-    document.documentElement.dataset.novaInsetsReady = "pending";
+    markInsetsPending();
     refreshForLifecycle();
   });
   window.visualViewport?.addEventListener("resize", refreshForWindow);
@@ -250,7 +258,7 @@ export function initSystemInsets(): void {
     else if (document.visibilityState === "hidden") {
       windowVersion++;
       needsForegroundSnapshot = true;
-      document.documentElement.dataset.novaInsetsReady = "pending";
+      markInsetsPending();
       if (pendingRetry !== undefined) clearTimeout(pendingRetry);
       pendingRetry = undefined;
       pendingRetryCount = 0;

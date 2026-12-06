@@ -1,6 +1,7 @@
 import unittest
 from release_readiness import MATRIX, CHECKPOINT, select_run, verify_jobs
 from verify_release_version import verify_version, latest_signed_candidate
+from release_asset_policy import verify_uploaded_asset
 
 
 class ReleaseReadinessTest(unittest.TestCase):
@@ -58,6 +59,20 @@ class ReleaseVersionTest(unittest.TestCase):
         for line in ("invalid", "a" * 40 + "\trefs/tags/nova-gallery-signed-rc-unknown"):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 verify_version("22", line)
+
+
+class ReleaseAssetPolicyTest(unittest.TestCase):
+    def test_upload_must_be_complete_before_publication(self):
+        digest = "a" * 64
+        receipt = dict(name="app-debug.apk", state="uploaded", size=123,
+                       digest="sha256:" + digest,
+                       browser_download_url="https://github.com/example/project/releases/download/test/app-debug.apk")
+        self.assertEqual(verify_uploaded_asset(receipt, "app-debug.apk", 123, digest),
+                         receipt["browser_download_url"])
+        for change in ({"name": "wrong.apk"}, {"state": "starter"}, {"size": 0},
+                       {"digest": "sha256:" + "b" * 64}, {"browser_download_url": None}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                verify_uploaded_asset({**receipt, **change}, "app-debug.apk", 123, digest)
 
 
 if __name__ == "__main__":

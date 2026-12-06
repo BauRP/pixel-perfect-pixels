@@ -59,6 +59,8 @@ public class MainActivity extends BridgeActivity {
     // permission dialog or focus change cannot authorize a recovery reload.
     private volatile long paintWindowGeneration;
     private boolean paintCopyPending;
+    private boolean transientPaintRetryUsed;
+    private boolean startupVisualStateRequested;
     private final long bootStartedAt = SystemClock.elapsedRealtime();
     private final Runnable verifyPaint = this::verifyWindowPaint;
 
@@ -108,7 +110,19 @@ public class MainActivity extends BridgeActivity {
                             schedulePaintVerification();
                         return;
                     }
-                    if (result != PixelCopy.SUCCESS) return;
+                    if (result != PixelCopy.SUCCESS) {
+                        // A surface without a queued buffer is not a proven
+                        // black frame. A single bounded recheck of the current
+                        // window is allowed, never a reload on this error.
+                        boolean transientFailure = result == PixelCopy.ERROR_SOURCE_NO_DATA
+                                || result == PixelCopy.ERROR_TIMEOUT;
+                        if (BootRecoveryPolicy.canRetryPaintCopy(transientFailure,
+                                transientPaintRetryUsed, SystemClock.elapsedRealtime() - bootStartedAt)) {
+                            transientPaintRetryUsed = true;
+                            schedulePaintVerification();
+                        }
+                        return;
+                    }
                     if (RenderedSurfaceProbe.hasUiContrast(sample)) {
                         initialPaintVerified = true;
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
@@ -144,9 +158,40 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void schedulePaintVerification() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && currentLayoutValid &&
+                !initialPaintVerified && SystemClock.elapsedRealtime() - bootStartedAt < 40_000L) {
             mainHandler.removeCallbacks(verifyPaint);
             mainHandler.postDelayed(verifyPaint, 2500L);
+        }
+    }
+
+    /** Controlled renderer-frame handoff, limited to the reproduced CI
+     * images. A WebView visual-state callback is not a screenshot or a
+     * native/JS readiness receipt. Do not block or replace either gate. */
+    private void requestStartupVisualState() {
+        if (!BootRecoveryPolicy.shouldRequestStartupVisualState(Build.VERSION.SDK_INT,
+                isEmulatorRuntime(), startupVisualStateRequested)) return;
+        WebView web = getBridge() == null ? null : getBridge().getWebView();
+        if (web == null || !web.isAttachedToWindow() || !hasWindowFocus()) return;
+        startupVisualStateRequested = true;
+        final long generation = paintWindowGeneration;
+        try {
+            Log.i("NovaGalleryBoot", "Startup visual state requested");
+            web.postVisualStateCallback(generation, new WebView.VisualStateCallback() {
+                @Override public void onComplete(long requestId) {
+                    if (isFinishing() || isDestroyed() || !currentLayoutValid ||
+                            !hasWindowFocus() || getBridge() == null ||
+                            getBridge().getWebView() != web || !web.isAttachedToWindow() ||
+                            requestId != paintWindowGeneration ||
+                            SystemClock.elapsedRealtime() - bootStartedAt >= 40_000L) return;
+                    // Chromium says the accepted DOM state is drawable.
+                    // Request its next actual view draw; no reload or fake ACK.
+                    web.postInvalidateOnAnimation();
+                    Log.i("NovaGalleryBoot", "Startup visual state redraw requested");
+                }
+            });
+        } catch (RuntimeException unavailable) {
+            Log.w("NovaGalleryBoot", "Startup visual state unavailable");
         }
     }
 
@@ -274,6 +319,7 @@ public class MainActivity extends BridgeActivity {
                 bootRecoveryView = null;
             }
             processed.run();
+            requestStartupVisualState();
         })) unavailable.run();
     }
 
@@ -521,6 +567,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         paintWindowGeneration++;
+        currentLayoutValid = false;
+        mainHandler.removeCallbacks(verifyPaint);
         super.onPause();
     }
 
@@ -528,6 +576,8 @@ public class MainActivity extends BridgeActivity {
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         paintWindowGeneration++;
+        currentLayoutValid = false;
+        mainHandler.removeCallbacks(verifyPaint);
         refreshSystemAreas();
         if (galleryUiReady && !initialPaintVerified) schedulePaintVerification();
     }
@@ -537,6 +587,8 @@ public class MainActivity extends BridgeActivity {
                                          Configuration newConfig) {
         super.onMultiWindowModeChanged(inMultiWindowMode, newConfig);
         paintWindowGeneration++;
+        currentLayoutValid = false;
+        mainHandler.removeCallbacks(verifyPaint);
         // Some OEM split-screen transitions do not dispatch the usual
         // orientation callback. Never keep stale side/caption-bar insets.
         refreshSystemAreas();
