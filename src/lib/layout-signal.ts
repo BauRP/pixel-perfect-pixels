@@ -18,12 +18,14 @@ export function createLayoutSignalPublisher(
   acknowledgementDeadlineMs = 5_000,
 ): ((signal: NativeLayoutSignal) => boolean) & {
   isAcknowledged: (signal: NativeLayoutSignal) => boolean;
+  observe: (signal: NativeLayoutSignal) => void;
   invalidate: () => void;
   dispose: () => void;
 } {
   let lastSignature: string | null = null;
   let lastSentAt = Number.NEGATIVE_INFINITY;
   let disposed = false;
+  let lastObservedValid: boolean | undefined;
   let outstanding = 0;
   let flight: { timer?: ReturnType<typeof setTimeout> } | null = null;
   const forget = () => {
@@ -79,7 +81,16 @@ export function createLayoutSignalPublisher(
     flight = null;
     forget();
   };
+  // A real loss of the gallery route or usable geometry retires the
+  // earlier positive acknowledgement even if the next measurement is
+  // byte-identical. Repeated invalid observations do not consume slots.
+  const observe = (signal: NativeLayoutSignal) => {
+    const valid = signal.layoutIssue === "OK" && signal.nativeInsetsReady;
+    if (lastObservedValid === true && !valid) invalidate();
+    lastObservedValid = valid;
+  };
   return Object.assign(send, {
+    observe,
     invalidate,
     isAcknowledged: (signal: NativeLayoutSignal) =>
       !disposed && flight === null && lastSignature === JSON.stringify(signal),

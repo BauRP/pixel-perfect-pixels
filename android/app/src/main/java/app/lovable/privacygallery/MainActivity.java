@@ -60,7 +60,7 @@ public class MainActivity extends BridgeActivity {
     private volatile long paintWindowGeneration;
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
-    private boolean startupVisualStateRequested;
+    private boolean activityResumed;
     private final long bootStartedAt = SystemClock.elapsedRealtime();
     private final Runnable verifyPaint = this::verifyWindowPaint;
 
@@ -165,36 +165,6 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    /** Controlled renderer-frame handoff, limited to the reproduced CI
-     * images. A WebView visual-state callback is not a screenshot or a
-     * native/JS readiness receipt. Do not block or replace either gate. */
-    private void requestStartupVisualState() {
-        if (!BootRecoveryPolicy.shouldRequestStartupVisualState(Build.VERSION.SDK_INT,
-                isEmulatorRuntime(), startupVisualStateRequested)) return;
-        WebView web = getBridge() == null ? null : getBridge().getWebView();
-        if (web == null || !web.isAttachedToWindow() || !hasWindowFocus()) return;
-        startupVisualStateRequested = true;
-        final long generation = paintWindowGeneration;
-        try {
-            Log.i("NovaGalleryBoot", "Startup visual state requested");
-            web.postVisualStateCallback(generation, new WebView.VisualStateCallback() {
-                @Override public void onComplete(long requestId) {
-                    if (isFinishing() || isDestroyed() || !currentLayoutValid ||
-                            !hasWindowFocus() || getBridge() == null ||
-                            getBridge().getWebView() != web || !web.isAttachedToWindow() ||
-                            requestId != paintWindowGeneration ||
-                            SystemClock.elapsedRealtime() - bootStartedAt >= 40_000L) return;
-                    // Chromium says the accepted DOM state is drawable.
-                    // Request its next actual view draw; no reload or fake ACK.
-                    web.postInvalidateOnAnimation();
-                    Log.i("NovaGalleryBoot", "Startup visual state redraw requested");
-                }
-            });
-        } catch (RuntimeException unavailable) {
-            Log.w("NovaGalleryBoot", "Startup visual state unavailable");
-        }
-    }
-
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -276,7 +246,7 @@ public class MainActivity extends BridgeActivity {
         final long receivedGeneration = paintWindowGeneration;
         if (!mainHandler.post(() -> {
             if (isFinishing() || isDestroyed() ||
-                    !BootRecoveryPolicy.isCurrentLayoutReceipt(receivedGeneration, paintWindowGeneration)) {
+                    !BootRecoveryPolicy.isCurrentLayoutReceipt(receivedGeneration, paintWindowGeneration, activityResumed)) {
                 unavailable.run();
                 return;
             }
@@ -319,7 +289,6 @@ public class MainActivity extends BridgeActivity {
                 bootRecoveryView = null;
             }
             processed.run();
-            requestStartupVisualState();
         })) unavailable.run();
     }
 
@@ -559,6 +528,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        activityResumed = true;
         paintWindowGeneration++;
         refreshSystemAreas();
         if (galleryUiReady && !initialPaintVerified) schedulePaintVerification();
@@ -566,6 +536,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onPause() {
+        activityResumed = false;
         paintWindowGeneration++;
         currentLayoutValid = false;
         mainHandler.removeCallbacks(verifyPaint);
@@ -624,6 +595,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        activityResumed = false;
         paintWindowGeneration++;
         mainHandler.removeCallbacksAndMessages(null);
         latestUiLayout = null;

@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №375 SUCCESS 622/622 TS; SDK37 №308 SUCCESS. Matrix №333 FAIL: Google29/30/33 each 6/104 failures and six blank screenshots; API24 instrumentation aborted by system; API26 cancelled. New bounded native startup frame handoff, pending layout retirement and atomic preview publication package pending CI.
+> APK №376 SUCCESS 622/622 TS; SDK37 №309 SUCCESS. Matrix №334 FAIL: Google29/30/33 each 6/104 failures, blank 6/6/7; API24 PASS. Ineffective visual-state experiment retired. New native foreground/route acknowledgement and complete signed draft publication package pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -32,18 +32,29 @@
 - 9\. 🟢 **Реклама и UMP** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 10\. Стабильность запуска · **95,8%** · 🟢 +0,4 п.п.
+- 10\. Стабильность запуска · **96,2%** · 🟢 +0,4 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **87,0%** · 🟢 +1,0 п.п.
+- 11\. Android 17 · **87,8%** · 🟢 +0,8 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,44%; предыдущий: 98,31%; прирост +0,13 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,55%; предыдущий: 98,44%; прирост +0,11 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-06 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Текущий учёт реализации:** пакет «Retire failed renderer experiment and protect signed publication» (родительский SHA 9825d8b4b1f304c74e68844db847294de29dd536; точный SHA — коммит с этой записью). Запуск +0,4 п.п. за запрет native layout acceptance while Activity paused and retire positive logical receipt on actual route/geometry invalidation even when the next measurement is identical. No credit for experimental renderer change or black-screen resolution; prior experiment had no credited progress and is removed. Android17 +0,8 п.п. за signed APK/AAB draft publication with four-file exact-source coverage, real upload receipt validation and final unchanged signing/CI evidence. Остальные 0. Среднее 1084/11 = 98,54545% (98,55%); прирост 1,2/11 = 0,10909 п.п. (+0,11). Nine green; CI separate.
+
+> **Читать только актуальную сводку, оставшиеся задачи и точку остановки.** Правила владельца №3, №5, №6 — AGENTS2.md §8.4.1. Исторические разделы сохранены.
+
+- Этап 1, 80/20. Matrix334 visual state requested/redraw Google29/30/33 13/1,14/1,13/0; unchanged six instrumentation failures each and blank 6/6/7. Remove only unsuccessful renderer handoff and its test, retain historical markers, prior lifecycle and transient-copy fixes. Native queued layout acceptance now requires resumed Activity as well as its exact window generation; valid-to-invalid DOM route/layout transition retires old positive logical acknowledgement even if subsequent geometry is identical. No physical slot release or readiness bypass. Expanded JVM regression and new TS regression. No repeated renderer/GPU experiments; still no proven blank-screen fix.
+- Signed candidate uses draft until APK/AAB/checksums/provenance all uploaded and verified for name, state, size, digest when supplied and exact candidate source. Reject missing/ambiguous draft, wrong source or visibility and incomplete asset set. Before public publication, confirm unchanged prior signer history and identical exact-source matrix/SDK37 evidence; recheck publication response. No change to signing key, version scheme, permissions, storage, encryption or design. Added Python regression. No actual signed release executed; first external signing history remains unverified. New CI pending.
+- Exact parent [APK376](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47590085595) PASS 622/622 TS and complete preview376 published; [SDK37-309](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47590085621) PASS; [matrix334](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/47590085610) FAIL Google29/30/33 six of 104 each, blank 6/6/7, native layout accepted 13/14/13 and JS ready 1/1/0. AOSP29/30 fail; AOSP33, API24/34/36/37 and producer pass; API26 cancelled. API24 recovered from earlier system abort; no duplicate credit. Full exact-source manual matrix and signed release still required; credentials unverified. No personal device tests in program debt.
+- Next: isolate reproducible renderer stall using new causal evidence rather than repeating failed alternate transport/visual-state/GPU changes; complete original Android17 system/media and release criteria. AGENTS2.md unchanged. No passive waiting.
+
+> **2026-12-06 — preceding bounded frame and preview publication package (archive):**
 
 **Текущий учёт реализации:** пакет «Retire stale startup geometry and publish only complete preview APKs» (родительский SHA 27a952b9cdf61221cdb9aebb8ec75c32a52ffdfd; точный SHA — коммит с этой записью). Запуск +0,4 п.п. за прекращение старого native paint admission при паузе/смене конфигурации и один bounded transient PixelCopy recheck; no credit for resolving black screen or experimental visual-state redraw. Android17 +1,0 п.п. (0,6 immediate JS layout acknowledgement retirement on pending native insets; 0,4 complete preview publication receipts and draft visibility). Остальные 0. Среднее 1082,8/11 = 98,43636% (98,44%); прирост 1,4/11 = 0,12727 п.п. (+0,13). Nine green; CI separate.
 

@@ -17,22 +17,14 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.isCurrentPaintSample(4, 4, 0, 800, 0, 800, true, 8000));
     }
     @Test public void retiredLayoutReceiptCannotCancelNewWindowRecovery() {
-        assertTrue(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 4));
-        assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 5));
+        assertTrue(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 4, true));
+        assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 5, true));
+        assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 4, false));
     }
     @Test public void currentNegativeLayoutRetiresPaintRecoveryDespiteEarlierMount() {
         assertTrue(BootRecoveryPolicy.canSamplePaint(true, true));
         assertFalse(BootRecoveryPolicy.canSamplePaint(true, false));
         assertFalse(BootRecoveryPolicy.canSamplePaint(false, true));
-    }
-    @Test public void rendererDrawOpportunityIsSingleAndRestrictedToAffectedImages() {
-        for (int api : new int[]{29, 30, 33}) {
-            assertTrue(BootRecoveryPolicy.shouldRequestStartupVisualState(api, true, false));
-            assertFalse(BootRecoveryPolicy.shouldRequestStartupVisualState(api, false, false));
-            assertFalse(BootRecoveryPolicy.shouldRequestStartupVisualState(api, true, true));
-        }
-        for (int api : new int[]{24, 26, 34, 36, 37})
-            assertFalse(BootRecoveryPolicy.shouldRequestStartupVisualState(api, true, false));
     }
     @Test public void retriesOnlyOneTransientCopyWithinExistingStartupBudget() {
         assertTrue(BootRecoveryPolicy.canRetryPaintCopy(true, false, 39999));

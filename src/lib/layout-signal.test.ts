@@ -243,3 +243,32 @@ it("retires background acknowledgements without releasing physical bridge slots"
   expect(publish.isAcknowledged(evidence)).toBe(false);
   publish.dispose();
 });
+
+it("requires a new native receipt after a transient invalid route even if geometry returns unchanged", async () => {
+  let finishOld!:()=>void;
+  let finishNew!:()=>void;
+  const send=vi.fn()
+    .mockImplementationOnce(()=>new Promise<void>(resolve=>{finishOld=resolve;}))
+    .mockImplementationOnce(()=>new Promise<void>(resolve=>{finishNew=resolve;}));
+  const notify=vi.fn();
+  const publish=createLayoutSignalPublisher(send,10000,()=>100,notify);
+  const invalid={...evidence,layoutIssue:"ROUTE_CONTENT_NOT_MOUNTED"};
+  publish.observe(evidence);
+  expect(publish(evidence)).toBe(true);
+  publish.observe(invalid);
+  publish.observe(invalid);
+  publish.observe(evidence);
+  expect(publish(evidence)).toBe(true);
+  finishOld();
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  expect(notify).not.toHaveBeenCalled();
+  finishNew();
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(true);
+  publish.observe(invalid);
+  publish.observe(evidence);
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  expect(send).toHaveBeenCalledTimes(2);
+  publish.dispose();
+});

@@ -1,7 +1,10 @@
 import unittest
+import hashlib
+import tempfile
+from pathlib import Path
 from release_readiness import MATRIX, CHECKPOINT, select_run, verify_jobs
 from verify_release_version import verify_version, latest_signed_candidate
-from release_asset_policy import verify_uploaded_asset
+from release_asset_policy import verify_uploaded_asset, verify_signed_draft
 
 
 class ReleaseReadinessTest(unittest.TestCase):
@@ -73,6 +76,27 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
                        {"digest": "sha256:" + "b" * 64}, {"browser_download_url": None}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 verify_uploaded_asset({**receipt, **change}, "app-debug.apk", 123, digest)
+
+
+    def test_signed_draft_requires_all_exact_source_assets_before_publication(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = [Path(temp) / name for name in ("app-release.apk", "app-release.aab",
+                     "nova-release-checksums.sha256", "nova-release-provenance.txt")]
+            assets = []
+            for path in paths:
+                body = path.name.encode()
+                path.write_bytes(body)
+                assets.append(dict(name=path.name, state="uploaded", size=len(body),
+                                   digest="sha256:" + hashlib.sha256(body).hexdigest(),
+                                   browser_download_url="https://github.com/example/project/releases/download/test/" + path.name))
+            release = dict(id=123, tag_name="test", target_commitish="a"*40,
+                           draft=True, prerelease=True, assets=assets)
+            self.assertEqual(verify_signed_draft([[], [release]], "test", "a"*40, paths), 123)
+            for change in ({"draft": False}, {"prerelease": False}, {"target_commitish": "b"*40},
+                           {"assets": assets[:-1]}, {"assets": assets[:-1] + assets[:1]},
+                           {"assets": [{**assets[0], "digest": "sha256:"+"b"*64}] + assets[1:]}):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    verify_signed_draft([[{**release, **change}]], "test", "a"*40, paths)
 
 
 if __name__ == "__main__":

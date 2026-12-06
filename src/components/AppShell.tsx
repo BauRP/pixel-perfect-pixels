@@ -204,6 +204,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
           ? "ROUTE_CONTENT_NOT_MOUNTED"
           : assessGalleryLayout(values);
       const signal = { ...values, layoutIssue };
+      if (nativeFrame) publishLayout.observe(signal);
       const acknowledged = publishLayout.isAcknowledged(signal);
       const ready = layoutIssue === "OK" && acknowledged;
       // A previously accepted frame is not proof of its changed geometry.

@@ -15,12 +15,6 @@ public final class BootRecoveryPolicy {
         return emulator && (sdk == 29 || sdk == 33);
     }
 
-    /** One renderer-state draw opportunity on the three reproduced CI
-     * images. Real phones and healthy control APIs retain existing behavior. */
-    public static boolean shouldRequestStartupVisualState(int sdk, boolean emulator, boolean attempted) {
-        return emulator && !attempted && (sdk == 29 || sdk == 30 || sdk == 33);
-    }
-
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }
@@ -33,8 +27,9 @@ public final class BootRecoveryPolicy {
 
     /** A queued layout receipt from a retired native window must not
      * cancel the current startup watchdog. */
-    public static boolean isCurrentLayoutReceipt(long receivedGeneration, long currentGeneration) {
-        return receivedGeneration == currentGeneration;
+    public static boolean isCurrentLayoutReceipt(long receivedGeneration, long currentGeneration,
+                                                 boolean resumed) {
+        return resumed && receivedGeneration == currentGeneration;
     }
 
     /** Only a sample of the current focused startup window can drive recovery. */

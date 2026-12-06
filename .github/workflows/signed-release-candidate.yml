@@ -143,7 +143,19 @@ jobs:
           printf 'version_code=%s\n' "$GITHUB_RUN_NUMBER" >> nova-release-provenance.txt
           cat "$RUNNER_TEMP/nova-release-signer.txt" "$RUNNER_TEMP/nova-release-readiness.txt" "$RUNNER_TEMP/nova-release-offline-payload.txt" "$RUNNER_TEMP/nova-release-continuity.txt" >> nova-release-provenance.txt
           TAG="nova-gallery-signed-rc-${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
+          # Keep a signed candidate private until the complete four-file
+          # publication is confirmed. A failed upload is never a public RC.
           gh release create "$TAG" "$APK" "$AAB" nova-release-checksums.sha256 nova-release-provenance.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --draft \
             --title "Nova Gallery signed RC #${GITHUB_RUN_NUMBER}" \
             --notes "Signed, non-debuggable production-ad candidate. Store approval and Android compatibility are separate. Source commit: ${GITHUB_SHA}"
+          draft_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | python3 scripts/release_asset_policy.py "$TAG" "$GITHUB_SHA" "$APK" "$AAB" nova-release-checksums.sha256 nova-release-provenance.txt)"
+          # Recheck previous identity history and exact-source gates after
+          # upload, immediately before making the verified draft public.
+          previous="$(git ls-remote --tags --refs origin 'refs/tags/nova-gallery-signed-rc-*' | python3 scripts/verify_release_version.py "$GITHUB_RUN_NUMBER" --previous-tag)"
+          [[ -n "$previous" ]] || previous=none
+          grep -Fx "previous_signed_candidate=$previous" "$RUNNER_TEMP/nova-release-continuity.txt"
+          python3 scripts/release_readiness.py > "$RUNNER_TEMP/nova-final-readiness.txt"
+          cmp "$RUNNER_TEMP/nova-release-readiness.txt" "$RUNNER_TEMP/nova-final-readiness.txt"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$draft_id" -F draft=false \
+            --jq '{draft,tag_name}' | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["draft"] is False and r["tag_name"]==sys.argv[1], "Signed publication not confirmed"' "$TAG"
