@@ -23,6 +23,7 @@ const visible = () => typeof document === "undefined" || document.visibilityStat
 let lastAppliedNativeInsets: Insets | null = null;
 let nativeRefresh: (() => void) | null = null;
 let nativeResubscribe: (() => void) | null = null;
+let nativeViewportRefresh: (() => void) | null = null;
 
 /** The app window may resize without the OS sending a new inset event.
  * Recalculate against the last real snapshot immediately while requesting
@@ -30,7 +31,7 @@ let nativeResubscribe: (() => void) | null = null;
  */
 export function refreshSystemInsetsForViewport(): void {
   if (!Capacitor.isNativePlatform() || !visible()) return;
-  nativeResubscribe?.();
+  nativeViewportRefresh?.();
   nativeRefresh?.();
 }
 
@@ -246,6 +247,7 @@ export function initSystemInsets(): void {
       refresh();
     }, 100);
   };
+  nativeViewportRefresh = refreshForWindow;
   const refreshForLifecycle = () => {
     // A real foreground/window transition can make a previously unavailable
     // Android view measurable. Renew an exhausted startup budget once,

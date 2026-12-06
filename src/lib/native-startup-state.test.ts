@@ -94,3 +94,11 @@ it("retires changed or unacknowledged frame geometry and signals a new accepted 
   expect(reconcileGalleryLayoutReadiness(root, true)).toBe(true);
   expect(root.dataset.novaBootPhase).toBe("gallery-layout-ready");
 });
+
+it("keeps recovery available when a delayed route mounts or disappears after the deadline", async () => {
+  const {nextBootOverlay} = await import("./native-startup-state");
+  expect(nextBootOverlay("waiting-for-layout", "recovery", true)).toBe("layout-recovery");
+  expect(nextBootOverlay("waiting-for-route", "layout-recovery", true)).toBe("recovery");
+  expect(nextBootOverlay("waiting-for-layout", "loading", false)).toBe("quiet");
+  expect(nextBootOverlay("ready", "layout-recovery", true)).toBe("ready");
+});

@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
@@ -73,11 +73,12 @@ function NativeReactCommitMarker() {
  * are touched, and this component does not certify gallery readiness.
  */
 function NativeRouterBootMonitor() {
-  const [status, setStatus] = useState<"quiet" | "loading" | "recovery" | "layout-recovery" | "ready">("quiet");
+  const [status, setStatus] = useState<import("./lib/native-startup-state").BootOverlay>("quiet");
   useEffect(() => {
     let alive = true;
     let lastReason = "";
     let routeReported = false;
+    let recoveryDeadlineReached = false;
     const inspect = () => nativeStartupState({
       isPrivacy: !!document.querySelector("[data-nova-privacy-screen]"),
       isErrorRecovery: hasNativeRecoverySurface(document),
@@ -106,10 +107,13 @@ function NativeRouterBootMonitor() {
       if (state === "waiting-for-layout") {
         // Keep a user-triggered retry visible after timeout, without hiding
         // the DOM for a gallery that is merely waiting for system insets.
-        setStatus(prev => prev === "layout-recovery" ? prev : "quiet");
+        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached));
         return;
       }
-      if (state !== "ready" && state !== "error-recovery") return;
+      if (state !== "ready" && state !== "error-recovery") {
+        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached));
+        return;
+      }
       // Preserve AppShell's authoritative "gallery-layout-ready" marker:
       // overwriting it with "route-visible" made later health checks regress.
       console.info("[NovaBoot] " + (state === "error-recovery" ? "recovery-visible" : "route-visible"));
@@ -134,6 +138,7 @@ function NativeRouterBootMonitor() {
     }, 1800);
     const showRecovery = setTimeout(() => {
       if (!alive) return;
+      recoveryDeadlineReached = true;
       const snapshot = inspect();
       if (shouldOfferLayoutRetry(snapshot)) {
         console.warn("[NovaBoot] native-layout-timeout");
