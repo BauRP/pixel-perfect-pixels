@@ -185,10 +185,19 @@ export function initSystemInsets(): void {
   // Read immediately rather than waiting for native listener registration;
   // then take another snapshot once subscribed to close any startup race.
   refresh();
+  // Track actual dimensions before admitting either native delivery path.
+  let windowWidth = window.innerWidth;
+  let windowHeight = window.innerHeight;
   const subscribeInsets = createRecoverableNativeListener<Insets>(
     callback => nativeInsets.addListener("insetsChanged", callback),
     event => {
       if (!visible()) return;
+      // A push may arrive before the resize event, just like a read reply.
+      // Retire the old geometry and require a fresh explicit snapshot.
+      if (window.innerWidth !== windowWidth || window.innerHeight !== windowHeight) {
+        refreshForWindow();
+        return;
+      }
       // A push queued before backgrounding can arrive after resume. Only
       // a new explicit snapshot may open the current foreground generation.
       if (needsForegroundSnapshot) { refresh(); return; }
@@ -217,8 +226,6 @@ export function initSystemInsets(): void {
   // a compositor frame. Keep prompt CSS padding from cached real insets,
   // but coalesce the bridge reads into a single bounded timer per burst.
   let queuedWindowRefresh = false;
-  let windowWidth = window.innerWidth;
-  let windowHeight = window.innerHeight;
   const refreshForWindow = () => {
     if (!visible()) return;
     // Multi-window/fold resize need not dispatch orientationchange. Retire

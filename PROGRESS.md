@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №377 SUCCESS 623/623 TS; SDK37 №310 SUCCESS. Matrix №335 FAIL: Google29/30/33 each 6/104 failures and six blank screenshots. APK378/379 and matrix336/337 pending at review. New separate layout/paint generations and window-bound system operations pending CI.
+> APK №380 SUCCESS on parent 34bad83 (last observed); SDK37 №310 SUCCESS; matrix №335 FAIL. New geometry continuity and pre-resize native push admission pending CI. No black-screen resolution claimed.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -32,18 +32,22 @@
 - 9\. 🟢 **Реклама и UMP** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 10\. Стабильность запуска · **97,5%** · 🟢 +0,4 п.п.
+- 10\. Стабильность запуска · **97,8%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **90,7%** · 🟢 +0,7 п.п.
+- 11\. Android 17 · **91,1%** · 🟢 +0,4 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,93%; предыдущий: 98,83%; прирост +0,10 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,99%; предыдущий: 98,93%; прирост +0,06 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-06 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Текущий учёт реализации:** пакет «Retire discontinuous layout receipts and pre-resize inset pushes» (parent 34bad83fea827127a686057454976a27c51650b3; exact SHA is commit containing this entry). Запуск +0,3 п.п.: valid A-B-A geometry transition now retires earlier logical acknowledgement without freeing physical callback slots. Android17 +0,4 п.п.: reject old native inset push before resize notification and require fresh explicit read; existing coalesced refresh retained. Two regression cases. No new GPU, transport, timing, permission, storage, signing or design changes. CI pending; no claim of black-screen resolution. Среднее 1088,9/11 = 98,99%; прирост 0,7/11 = 0,06 п.п. Nine green. No personal-device checks in program debt. Next: compare completed causal matrix, finish original Android17 criteria and signed release gates. AGENTS2.md unchanged.
+
+> **Previous package (archive):**
 
 **Текущий учёт реализации:** пакет «Separate native layout ownership from paint invalidation» (родительский SHA a691f8cbc9996089585a891f36fac6a9970a0bad; точный SHA — коммит с этой записью). Запуск +0,4 п.п. за независимое ownership of queued native layout receipts versus PixelCopy validity: intermediate negative geometry cannot reject the next queued valid receipt in the same window. Android17 +0,7 п.п. за native queued inset/appearance operations bound to both lifecycle and window generation and rejection of an old-dimension JS reply before resize notification. The concurrently committed direct-deletion/recovery/privacy package in the immediate parent remains unchanged and receives no duplicate credit. Остальные 0. Среднее 1088,2/11 = 98,92727% (98,93%); прирост 1,1/11 = 0,10 п.п. Nine green; CI separate.
 

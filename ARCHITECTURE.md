@@ -32,6 +32,10 @@ Nova Gallery is a **local-first, offline, privacy gallery** for Android. There i
 | Удаление и восстановление | End-to-end existing MediaStore and legacy contracts: system consent/cancel/partial failure, verified receipt, restore to original album, write failure/recovery, no deletion of the only intact copy. Не менять формат данных, crypto и permissions ради скорости. |
 | Реклама/UMP | Cold start, real UMP state, privacy choices, network loss/recovery, foreground, SDK failure, correct native placement and release/test IDs. No commercial fill guarantee; не добавлять форматы или менять дизайн. |
 
+### Continuous geometry and pre-resize event admission (2026-12-06)
+
+Logical native layout acknowledgement is retired when observed valid geometry changes, including A-B-A transitions; outstanding physical callback slots remain charged. Native inset pushes are rejected when actual viewport dimensions differ from the recorded window even before resize notification; existing coalesced explicit snapshot restores readiness. No timeout, renderer, permission or release-gate changes. Regression cases pending CI.
+
 ### Separate native layout ownership and paint invalidation (2026-12-06)
 
 Actual Activity/window lifecycle and PixelCopy sample validity use independent generations. Negative layout evidence retires a paint sample without rejecting a newer queued valid layout in the same native window; lifecycle/configuration/focus still retire both. Native SystemInsets queued reads and bar appearance require both the original foreground epoch and Activity window generation. JS rejects an inset response if actual viewport dimensions change before its resize notification and reuses existing bounded refresh. Concurrent parent recovery/direct deletion/privacy changes preserved. No renderer, permission, design, crypto, signing or timeout changes, no black-screen resolution claim. New CI pending.

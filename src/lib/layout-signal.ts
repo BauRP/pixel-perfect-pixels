@@ -26,6 +26,7 @@ export function createLayoutSignalPublisher(
   let lastSentAt = Number.NEGATIVE_INFINITY;
   let disposed = false;
   let lastObservedValid: boolean | undefined;
+  let lastObservedSignature: string | null = null;
   let outstanding = 0;
   let flight: { timer?: ReturnType<typeof setTimeout> } | null = null;
   const forget = () => {
@@ -86,8 +87,12 @@ export function createLayoutSignalPublisher(
   // byte-identical. Repeated invalid observations do not consume slots.
   const observe = (signal: NativeLayoutSignal) => {
     const valid = signal.layoutIssue === "OK" && signal.nativeInsetsReady;
-    if (lastObservedValid === true && !valid) invalidate();
+    const signature = valid ? JSON.stringify(signal) : null;
+    // A -> B -> A is not continuous evidence for A, even if every
+    // intermediate measurement is individually valid. Retire its receipt.
+    if (lastObservedValid === true && (!valid || signature !== lastObservedSignature)) invalidate();
     lastObservedValid = valid;
+    lastObservedSignature = signature;
   };
   return Object.assign(send, {
     observe,

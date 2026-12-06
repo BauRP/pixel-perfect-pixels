@@ -272,3 +272,24 @@ it("requires a new native receipt after a transient invalid route even if geomet
   expect(send).toHaveBeenCalledTimes(2);
   publish.dispose();
 });
+
+it("requires fresh native evidence after a valid A-B-A geometry transition", async () => {
+  let finishOld!: () => void;
+  let finishCurrent!: () => void;
+  const send = vi.fn()
+    .mockImplementationOnce(() => new Promise<void>(resolve => { finishOld = resolve; }))
+    .mockImplementationOnce(() => new Promise<void>(resolve => { finishCurrent = resolve; }));
+  const publish = createLayoutSignalPublisher(send);
+  publish.observe(evidence);
+  expect(publish(evidence)).toBe(true);
+  publish.observe({...evidence, viewportHeight: 640, navBottom: 640});
+  publish.observe(evidence);
+  expect(publish(evidence)).toBe(true);
+  finishOld();
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  finishCurrent();
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(true);
+  publish.dispose();
+});
