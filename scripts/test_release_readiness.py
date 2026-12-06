@@ -97,7 +97,12 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
                                    browser_download_url="https://github.com/example/project/releases/download/test/" + path.name))
             release = dict(id=123, tag_name="test", target_commitish="a"*40,
                            draft=True, prerelease=True, assets=assets)
-            self.assertEqual(verify_signed_draft([[], [release]], "test", "a"*40, paths), 123)
+            self.assertEqual(verify_signed_draft([[], [release]], "test", "a"*40, paths, "example/project"), 123)
+            for wrong_url in ("https://github.com/other/project/releases/download/test/app-release.apk",
+                              "https://github.com/example/project/releases/download/old/app-release.apk"):
+                wrong_assets = [{**assets[0], "browser_download_url": wrong_url}] + assets[1:]
+                with self.assertRaises(ValueError):
+                    verify_signed_draft([[{**release, "assets": wrong_assets}]], "test", "a"*40, paths, "example/project")
             for change in ({"draft": False}, {"prerelease": False}, {"target_commitish": "b"*40},
                            {"assets": assets[:-1]}, {"assets": assets[:-1] + assets[:1]},
                            {"assets": [{**assets[0], "digest": "sha256:"+"b"*64}] + assets[1:]}):

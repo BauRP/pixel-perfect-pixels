@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import os
+from urllib.parse import quote
 def verify_uploaded_asset(receipt, name, size, sha256):
     if (receipt.get("name") != name or receipt.get("state") != "uploaded"
             or receipt.get("size") != size):
@@ -24,7 +26,7 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def verify_signed_draft(pages, tag, source_sha, files):
+def verify_signed_draft(pages, tag, source_sha, files, repository=None):
     candidates = [release for page in pages for release in page
                   if release.get("tag_name") == tag]
     if len(candidates) != 1:
@@ -51,7 +53,11 @@ def verify_signed_draft(pages, tag, source_sha, files):
             raise ValueError("Empty signed release asset")
         digest = sha256_file(path)
         digests[path.name] = digest
-        verify_uploaded_asset(by_name[path.name], path.name, path.stat().st_size, digest)
+        url = verify_uploaded_asset(by_name[path.name], path.name, path.stat().st_size, digest)
+        if repository is not None:
+            expected = f"https://github.com/{repository}/releases/download/{quote(tag, safe='')}/{quote(path.name, safe='')}"
+            if url != expected:
+                raise ValueError("Signed release asset download belongs to another candidate")
     # The downloaded checksum file must be usable alongside the downloaded
     # binaries, not reference a CI runner's private directory structure.
     expected_checksums = "".join(f"{digests[name]}  {name}\n"
@@ -68,4 +74,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 7:
         raise SystemExit("Expected tag, exact source SHA, APK, AAB, checksums and provenance")
     print(verify_signed_draft(json.load(sys.stdin), sys.argv[1], sys.argv[2],
-                              [Path(name) for name in sys.argv[3:]]))
+                              [Path(name) for name in sys.argv[3:]], os.environ["GITHUB_REPOSITORY"]))

@@ -2,7 +2,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK №380 SUCCESS on parent 34bad83 (last observed); SDK37 №310 SUCCESS; matrix №335 FAIL. New geometry continuity and pre-resize native push admission pending CI. No black-screen resolution claimed.
+> APK380 and SDK37-313 PASS on 34bad83; APK381/SDK37-314/matrix339 pending at review. Matrix335 remains last confirmed failure in this review. New changes pending CI.
 
 
 - 1\. 🟢 **Сейф и PIN** · **100%** · 0
@@ -32,18 +32,22 @@
 - 9\. 🟢 **Реклама и UMP** · **100%** · 0
   
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩
-- 10\. Стабильность запуска · **97,8%** · 🟢 +0,3 п.п.
+- 10\. Стабильность запуска · **98,0%** · 🟢 +0,2 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜
-- 11\. Android 17 · **91,1%** · 🟢 +0,4 п.п.
+- 11\. Android 17 · **91,4%** · 🟢 +0,3 п.п.
   
   🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 98,99%; предыдущий: 98,93%; прирост +0,06 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,04%; предыдущий: 98,99%; прирост +0,05 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
 ## Актуальная точка продолжения — 2026-12-06 (режим ускоренного завершения)
 
 **Обязательное правило владельца от 2026-12-03 — немедленный учёт выполненной работы.** По окончании каждого рабочего цикла сразу оценивать и показывать фактический объём выполненной программной работы по всем 11 направлениям в процентах или долях процентного пункта: текущая готовность, прирост за цикл со знаком «+» (зелёным), 0 только при отсутствии реального продвижения. Учитывать реализованные и сохранённые изменения кода по затронутым критериям приёмки, даже если GitHub Actions, сборка или автоматические проверки ещё выполняются либо стоят в очереди. Не ждать PASS для отображения прироста и не обнулять его из-за pending CI. Такой прирост является обоснованной инженерной оценкой программной реализации, не доказательством прохождения тестов; статус проверки указывать отдельно (pending/running/PASS/FAIL). Не начислять за планы, ожидание, повторные проверки или правки документации сами по себе; не вводить обязательный размер прироста. Рассчитывать один раз в конце пакета относительно предыдущего снимка по прежней шкале, сохранять в PROGRESS.md связь с задачами и кодовым SHA, не начислять повторно при последующем PASS. При выявленном дефекте корректировать только затронутую оценку с объяснением. Общий индекс — среднее тех же 11 направлений, без изменения знаменателя. Условия зелёного статуса 100%, обязательные проверки безопасности и ворота выпуска не меняются: непроверенный результат не выдавать за PASS и не объявлять релиз готовым. Данное правило имеет приоритет над любыми прежними требованиями ждать подтверждения CI для начисления промежуточного прогресса.
+
+**Текущий учёт реализации:** пакет «Initialize inset retirement before subscription and bind signed asset URLs» (parent 8d5568ef425c4ba4a3e22472eaa4493249b382c5; exact SHA is this commit). Запуск +0,2 п.п. for synchronous first listener callback admission after window retirement handler initialization; Android17 +0,3 п.п. for signed asset download URL binding to exact repository/tag/filename before draft publication. Regression coverage added. No repeated renderer experiment, no permission/design/key changes. CI pending; no black-screen fix claim. Среднее 1089,4/11 = 99,03636% (99,04%); прирост 0,5/11 = 0,05 п.п. Nine green. Next compare causal matrix; signed candidate gates remain. AGENTS2.md unchanged.
+
+> Previous package (archive):
 
 **Текущий учёт реализации:** пакет «Retire discontinuous layout receipts and pre-resize inset pushes» (parent 34bad83fea827127a686057454976a27c51650b3; exact SHA is commit containing this entry). Запуск +0,3 п.п.: valid A-B-A geometry transition now retires earlier logical acknowledgement without freeing physical callback slots. Android17 +0,4 п.п.: reject old native inset push before resize notification and require fresh explicit read; existing coalesced refresh retained. Two regression cases. No new GPU, transport, timing, permission, storage, signing or design changes. CI pending; no claim of black-screen resolution. Среднее 1088,9/11 = 98,99%; прирост 0,7/11 = 0,06 п.п. Nine green. No personal-device checks in program debt. Next: compare completed causal matrix, finish original Android17 criteria and signed release gates. AGENTS2.md unchanged.
 

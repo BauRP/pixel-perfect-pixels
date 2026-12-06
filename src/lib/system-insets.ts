@@ -221,7 +221,6 @@ export function initSystemInsets(): void {
     subscribeInsets();
     reapplyMeasuredInsets();
   };
-  if (visible()) subscribeInsets();
   // Android resize/visualViewport.scroll may fire dozens of times before
   // a compositor frame. Keep prompt CSS padding from cached real insets,
   // but coalesce the bridge reads into a single bounded timer per burst.
@@ -255,6 +254,9 @@ export function initSystemInsets(): void {
         pendingRetryCount >= MAX_PENDING_RETRIES) pendingRetryCount = 0;
     refreshForWindow();
   };
+  // A native listener may deliver its initial snapshot synchronously.
+  // All window retirement handlers must exist before registration.
+  if (visible()) subscribeInsets();
   window.addEventListener("focus", refreshForLifecycle);
   window.addEventListener("pageshow", refreshForLifecycle);
   window.addEventListener("orientationchange", () => {
