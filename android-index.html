@@ -18,8 +18,11 @@
         !!document.querySelector('[data-nova-route-recovery]') ||
         (root && root.dataset.novaBootPhase === 'gallery-layout-ready');
     }
+    var pendingBootError = false;
     function show() {
       var node = document.getElementById('root');
+      if (!node) { pendingBootError = true; return; }
+      pendingBootError = false;
       // The startup handler is only for startup failures. On some older
       // WebViews a later ad/permission error triggered it and obscured a
       // usable gallery, which looked like a black-screen app regression.
@@ -36,12 +39,23 @@
       retry.style.cssText='display:block;margin:24px auto;padding:14px 24px;border:1px solid #aaa;background:#222;color:white;border-radius:12px;min-height:44px';
       retry.onclick=function(){location.reload();};
       el.appendChild(retry);
+      // The parser-owned placeholder is taller than the recovery panel.
+      // Remove only that known direct child, never React-owned content.
+      var placeholder = document.getElementById('nova-boot-status');
+      if (placeholder && placeholder.parentNode === node) node.removeChild(placeholder);
       node.appendChild(el);
     }
     window.addEventListener('error',function (e) {
       // A resource loading error has no e.message. Do not turn a failed
       // thumbnail or optional native advertisement into a fatal app error.
-      if (e && e.message) show();
+      if (!e) return;
+      var target = e.target;
+      var entryFailed = target && target.tagName === 'SCRIPT' &&
+        target.getAttribute('src') && target.getAttribute('type') === 'module';
+      if (e.message || entryFailed) show();
+    }, true);
+    document.addEventListener('DOMContentLoaded', function () {
+      if (pendingBootError) show();
     });
     window.addEventListener('unhandledrejection',function (e) {
       // Async failures after the React route starts are owned by the

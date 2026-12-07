@@ -52,9 +52,40 @@ def verify_startup_assets(html, digests):
             raise ValueError("Missing or empty referenced startup asset: " + path)
 
 
+# These four official plugins are used by the shipped offline Android UI.
+# The app's custom plugins are registered in MainActivity, not this JSON.
+REQUIRED_NATIVE_PLUGINS = {
+    ("@capacitor/app", "com.capacitorjs.plugins.app.AppPlugin"),
+    ("@capacitor/filesystem", "com.capacitorjs.plugins.filesystem.FilesystemPlugin"),
+    ("@capacitor/preferences", "com.capacitorjs.plugins.preferences.PreferencesPlugin"),
+    ("@capacitor/status-bar", "com.capacitorjs.plugins.statusbar.StatusBarPlugin"),
+}
+
+
+def verify_native_plugin_registry(registry):
+    if not isinstance(registry, list):
+        raise ValueError("Invalid packaged native plugin registry")
+    entries = set()
+    classes = set()
+    for item in registry:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid packaged native plugin entry")
+        package, classpath = item.get("pkg"), item.get("classpath")
+        if (not isinstance(package, str) or not package.strip() or
+                not isinstance(classpath, str) or not classpath.strip()):
+            raise ValueError("Invalid packaged native plugin identity")
+        if classpath in classes:
+            raise ValueError("Duplicate packaged native plugin class")
+        classes.add(classpath)
+        entries.add((package, classpath))
+    if not REQUIRED_NATIVE_PLUGINS.issubset(entries):
+        raise ValueError("Missing required packaged native plugins")
+
+
 def runtime_assets(archive: Path, prefix: str):
     digests = {}
     config = None
+    registry = None
     html = None
     names = set()
     with ZipFile(archive) as bundle:
@@ -77,6 +108,10 @@ def runtime_assets(archive: Path, prefix: str):
                 if item.file_size > 1024 * 1024:
                     raise ValueError("Oversized Capacitor configuration")
                 config = json.loads(bundle.read(item))
+            if name == "capacitor.plugins.json":
+                if item.file_size > 1024 * 1024:
+                    raise ValueError("Oversized native plugin registry")
+                registry = json.loads(bundle.read(item))
             digest = hashlib.sha256()
             with bundle.open(item) as stream:
                 for block in iter(lambda: stream.read(65536), b""):
@@ -89,6 +124,7 @@ def runtime_assets(archive: Path, prefix: str):
                for name, (size, _) in digests.items()):
         raise ValueError("Missing bundled JavaScript")
     verify_startup_assets(html, digests)
+    verify_native_plugin_registry(registry)
     if not isinstance(config, dict) or config.get("appId") != "app.lovable.privacygallery":
         raise ValueError("Invalid packaged Capacitor identity")
     server = config.get("server", {})

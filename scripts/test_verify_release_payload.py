@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import warnings
 from zipfile import ZipFile
-from verify_release_payload import verify_payload
+from verify_release_payload import verify_payload, REQUIRED_NATIVE_PLUGINS
 
 
 class ReleasePayloadTest(unittest.TestCase):
@@ -17,7 +17,8 @@ class ReleasePayloadTest(unittest.TestCase):
                        "plugins": {"SystemBars": {"insetsHandling": "disable"}}}
         self.assets = {"public/index.html": b'<html><script type="module" src="./assets/app.js"></script></html>', "public/assets/app.js": b"console.log(1)",
                        "capacitor.config.json": json.dumps(self.config).encode(),
-                       "capacitor.plugins.json": b"[]"}
+                       "capacitor.plugins.json": json.dumps([{"pkg": pkg, "classpath": cls}
+                           for pkg, cls in sorted(REQUIRED_NATIVE_PLUGINS)]).encode()}
 
     def write(self, path, prefix, assets):
         with ZipFile(path, "w") as archive:
@@ -96,6 +97,17 @@ class ReleasePayloadTest(unittest.TestCase):
         self.pair(changed, changed)
         with self.assertRaises(ValueError):
             verify_payload(self.apk, self.aab)
+
+    def test_identical_archives_with_incomplete_native_plugin_registry_are_rejected(self):
+        valid = json.loads(self.assets["capacitor.plugins.json"])
+        for registry in ({}, [], valid[:-1], valid + valid[:1],
+                         [{**valid[0], "classpath": "wrong.Class"}] + valid[1:],
+                         [{"pkg": valid[0]["pkg"]}] + valid[1:]):
+            with self.subTest(registry=registry):
+                changed = {**self.assets, "capacitor.plugins.json": json.dumps(registry).encode()}
+                self.pair(changed, changed)
+                with self.assertRaises(ValueError):
+                    verify_payload(self.apk, self.aab)
 
     def test_duplicate_and_unsafe_entries_rejected(self):
         self.pair()

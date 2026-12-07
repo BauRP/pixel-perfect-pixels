@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-08: parser recovery handles failed module resources immediately, defers pre-root errors until DOMContentLoaded, and removes only its own loading placeholder. Signed APK/AAB payload admission requires the actual official Capacitor plugin class registry (App, Filesystem, Preferences, StatusBar); custom native registration is unchanged.
+
 > 2026-12-07: release payload validation checks the actual offline entry document against the packaged nonempty module/script/style/preload assets; equality of APK/AAB alone is insufficient. Native startup tracks both loading and recovery deadlines across route transitions, without obscuring a mounted route.
 
 > 2026-12-07: route removal retires current frame evidence even when another route is inserted in the same mutation batch. Signed release drafts require a matching server-side asset digest for every file before publication; missing digest fails closed. Debug upload compatibility is unchanged.
