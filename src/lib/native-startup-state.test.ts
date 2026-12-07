@@ -137,3 +137,11 @@ it("retires a replaced route even when removal and insertion occur in one observ
   expect(hasRemovedRouteMarker(observer.takeRecords())).toBe(false);
   observer.disconnect();
 });
+
+it("restores loading if a route disappears after the loading deadline but before recovery", async () => {
+  const {nextBootOverlay} = await import("./native-startup-state");
+  expect(nextBootOverlay("waiting-for-layout", "loading", false, true)).toBe("quiet");
+  expect(nextBootOverlay("waiting-for-route", "quiet", false, true)).toBe("loading");
+  expect(nextBootOverlay("waiting-for-shell", "quiet", false, true)).toBe("loading");
+  expect(nextBootOverlay("waiting-for-route", "quiet", false, false)).toBe("quiet");
+});

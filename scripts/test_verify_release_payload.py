@@ -15,7 +15,7 @@ class ReleasePayloadTest(unittest.TestCase):
         self.aab = Path(self.temp.name) / "test.aab"
         self.config = {"appId": "app.lovable.privacygallery", "server": {"androidScheme": "https"},
                        "plugins": {"SystemBars": {"insetsHandling": "disable"}}}
-        self.assets = {"public/index.html": b"<html></html>", "public/assets/app.js": b"console.log(1)",
+        self.assets = {"public/index.html": b'<html><script type="module" src="./assets/app.js"></script></html>', "public/assets/app.js": b"console.log(1)",
                        "capacitor.config.json": json.dumps(self.config).encode(),
                        "capacitor.plugins.json": b"[]"}
 
@@ -77,6 +77,25 @@ class ReleasePayloadTest(unittest.TestCase):
         changed = {**self.assets, "capacitor.config.json": json.dumps(config).encode()}
         self.pair(changed, changed)
         self.assertEqual(verify_payload(self.apk, self.aab)[0], 4)
+
+    def test_identical_archives_with_broken_startup_references_are_rejected(self):
+        for html in (
+            b'<html></html>',
+            b'<script type="module" src="./assets/missing.js"></script>',
+            b'<script type="module" src="https://example.org/app.js"></script>',
+            b'<script type="module" src="../assets/app.js"></script>',
+            b'<base href="https://example.org/"><script type="module" src="./assets/app.js"></script>',
+            b'<script type="module" src="./assets/app.js"></script><link rel="stylesheet" href="./assets/missing.css">',
+        ):
+            with self.subTest(html=html):
+                changed = {**self.assets, "public/index.html": html}
+                self.pair(changed, changed)
+                with self.assertRaises(ValueError):
+                    verify_payload(self.apk, self.aab)
+        changed = {**self.assets, "public/assets/app.js": b""}
+        self.pair(changed, changed)
+        with self.assertRaises(ValueError):
+            verify_payload(self.apk, self.aab)
 
     def test_duplicate_and_unsafe_entries_rejected(self):
         self.pair()

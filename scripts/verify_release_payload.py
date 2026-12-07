@@ -3,12 +3,59 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, unquote
 from zipfile import ZipFile
+
+
+class StartupAssets(HTMLParser):
+    """Collect only executable entry scripts and startup styles/preloads."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.refs = []
+        self.modules = 0
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "base" and "href" in attrs:
+            raise ValueError("Offline startup must not override its base URL")
+        if tag == "script" and "src" in attrs:
+            module = (attrs.get("type") or "").lower() == "module"
+            self.modules += int(module)
+            self.refs.append((attrs["src"], "js" if module else None))
+        elif tag == "link" and set((attrs.get("rel") or "").lower().split()) & {"stylesheet", "modulepreload"}:
+            self.refs.append((attrs.get("href"), None))
+
+
+def verify_startup_assets(html, digests):
+    parser = StartupAssets()
+    parser.feed(html.decode("utf-8"))
+    parser.close()
+    if not parser.modules:
+        raise ValueError("Missing offline module entry")
+    for url, extension in parser.refs:
+        if not isinstance(url, str) or not url or url != url.strip():
+            raise ValueError("Invalid offline startup asset reference")
+        parsed = urlsplit(url)
+        path = unquote(parsed.path)
+        if parsed.scheme or parsed.netloc or url.startswith("//") or "\\" in path:
+            raise ValueError("External offline startup asset")
+        if path.startswith("./"):
+            path = path[2:]
+        elif path.startswith("/"):
+            path = path[1:]
+        if not path or any(p in ("", ".", "..") for p in path.split("/")):
+            raise ValueError("Unsafe offline startup asset reference")
+        if extension and not path.endswith("." + extension):
+            raise ValueError("Invalid offline module entry extension")
+        if digests.get("public/" + path, (0,))[0] <= 0:
+            raise ValueError("Missing or empty referenced startup asset: " + path)
 
 
 def runtime_assets(archive: Path, prefix: str):
     digests = {}
     config = None
+    html = None
     names = set()
     with ZipFile(archive) as bundle:
         for item in bundle.infolist():
@@ -22,6 +69,10 @@ def runtime_assets(archive: Path, prefix: str):
                 raise ValueError("Unsafe runtime asset path")
             if not (name.startswith("public/") or name in ("capacitor.config.json", "capacitor.plugins.json")):
                 continue
+            if name == "public/index.html":
+                if item.file_size > 1024 * 1024:
+                    raise ValueError("Oversized offline startup document")
+                html = bundle.read(item)
             if name == "capacitor.config.json":
                 if item.file_size > 1024 * 1024:
                     raise ValueError("Oversized Capacitor configuration")
@@ -37,6 +88,7 @@ def runtime_assets(archive: Path, prefix: str):
     if not any(name.startswith("public/") and name.endswith(".js") and size > 0
                for name, (size, _) in digests.items()):
         raise ValueError("Missing bundled JavaScript")
+    verify_startup_assets(html, digests)
     if not isinstance(config, dict) or config.get("appId") != "app.lovable.privacygallery":
         raise ValueError("Invalid packaged Capacitor identity")
     server = config.get("server", {})

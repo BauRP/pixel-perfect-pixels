@@ -76,11 +76,11 @@ export function reconcileGalleryLayoutReadiness(root: HTMLElement, ready: boolea
 export type BootOverlay = "quiet" | "loading" | "recovery" | "layout-recovery" | "ready";
 
 /** Keep recovery reachable when a slow route changes state after its deadline. */
-export function nextBootOverlay(state: ReturnType<typeof nativeStartupState>, previous: BootOverlay, deadlineReached: boolean): BootOverlay {
+export function nextBootOverlay(state: ReturnType<typeof nativeStartupState>, previous: BootOverlay, deadlineReached: boolean, loadingDeadlineReached = false): BootOverlay {
   if (state === "ready" || state === "error-recovery") return "ready";
   if (state === "waiting-for-layout") return deadlineReached ? "layout-recovery" : "quiet";
   if (deadlineReached) return "recovery";
-  return previous === "loading" ? "loading" : "quiet";
+  return loadingDeadlineReached || previous === "loading" ? "loading" : "quiet";
 }
 
 /** Route mount/unmount evidence, not ordinary gallery thumbnail mutations. */

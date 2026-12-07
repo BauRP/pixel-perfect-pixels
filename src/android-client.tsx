@@ -79,6 +79,7 @@ function NativeRouterBootMonitor() {
     let lastReason = "";
     let routeReported = false;
     let recoveryDeadlineReached = false;
+    let loadingDeadlineReached = false;
     const inspect = () => nativeStartupState({
       isPrivacy: !!document.querySelector("[data-nova-privacy-screen]"),
       isErrorRecovery: hasNativeRecoverySurface(document),
@@ -107,11 +108,11 @@ function NativeRouterBootMonitor() {
       if (state === "waiting-for-layout") {
         // Keep a user-triggered retry visible after timeout, without hiding
         // the DOM for a gallery that is merely waiting for system insets.
-        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached));
+        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached, loadingDeadlineReached));
         return;
       }
       if (state !== "ready" && state !== "error-recovery") {
-        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached));
+        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached, loadingDeadlineReached));
         return;
       }
       // Preserve AppShell's authoritative "gallery-layout-ready" marker:
@@ -133,8 +134,9 @@ function NativeRouterBootMonitor() {
       attributes: true, attributeFilter: ["data-nova-boot-phase"],
     });
     const showLoading = setTimeout(() => {
-      if (alive && shouldShowBlockingBootOverlay(inspect()))
-        setStatus("loading");
+      if (!alive) return;
+      loadingDeadlineReached = true;
+      check();
     }, 1800);
     const showRecovery = setTimeout(() => {
       if (!alive) return;
