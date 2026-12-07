@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-07: a negative in-flight layout receipt is logically retired when the first valid frame appears; the two physical-message limit remains. Explicit viewport refresh cancels its redundant queued resize read and immediately refreshes the current generation; hiding the document cancels queued resize work. No readiness or paint requirement is weakened.
+
 > 2026-12-07: explicit viewport refresh uses the same window-generation retirement path as resize before requesting native insets. The startup recovery overlay follows route availability after its deadline, retaining nonblocking recovery for mounted routes. Native geometry acknowledgement and actual paint requirements remain unchanged.
 
 > **Компактный график готовности (уточнение владельца 2026-12-07):** каждое направление показывать одной плотной строкой, без карточек отдельных направлений, пустых строк и больших вертикальных отступов. Порядок: номер и название, короткая горизонтальная полоса заполнения, точный текущий процент, сразу после него прирост за цикл в процентах/процентных пунктах (зелёным при положительном приросте). Все 11 направлений сохранить, завершённые сверху, общий индекс и число завершённых внизу. Это уточнение формата имеет приоритет над прежним требованием размещать название над полосой. В Markdown-журнале также использовать компактные строки графика без пустых строк между направлениями.

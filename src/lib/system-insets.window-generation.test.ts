@@ -77,6 +77,8 @@ it("does not publish inset reads captured before orientation or window size chan
     Object.defineProperty(window,"innerWidth",{configurable:true,value:window.innerWidth-30});
     try {
       mock.read.mockResolvedValue({...good,bottom:20,revision:14});
+      refreshSystemInsetsForViewport();
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
       push({...good,bottom:97,revision:13});
       expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("26px");

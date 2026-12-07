@@ -31,8 +31,8 @@ let nativeViewportRefresh: (() => void) | null = null;
  */
 export function refreshSystemInsetsForViewport(): void {
   if (!Capacitor.isNativePlatform() || !visible()) return;
-  nativeViewportRefresh?.();
-  nativeRefresh?.();
+  if (nativeViewportRefresh) nativeViewportRefresh();
+  else nativeRefresh?.();
 }
 
 /**
@@ -226,7 +226,8 @@ export function initSystemInsets(): void {
   // a compositor frame. Keep prompt CSS padding from cached real insets,
   // but coalesce the bridge reads into a single bounded timer per burst.
   let queuedWindowRefresh = false;
-  const refreshForWindow = () => {
+  let windowRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  const refreshForWindow = (immediate = false) => {
     if (!visible()) return;
     // Multi-window/fold resize need not dispatch orientationchange. Retire
     // reads from the previous window size before they can replace insets.
@@ -240,14 +241,22 @@ export function initSystemInsets(): void {
       markInsetsPending();
     }
     nativeResubscribe?.();
+    if (immediate) {
+      if (windowRefreshTimer !== undefined) clearTimeout(windowRefreshTimer);
+      windowRefreshTimer = undefined;
+      queuedWindowRefresh = false;
+      refresh();
+      return;
+    }
     if (queuedWindowRefresh) return;
     queuedWindowRefresh = true;
-    setTimeout(() => {
+    windowRefreshTimer = setTimeout(() => {
+      windowRefreshTimer = undefined;
       queuedWindowRefresh = false;
       refresh();
     }, 100);
   };
-  nativeViewportRefresh = refreshForWindow;
+  nativeViewportRefresh = () => refreshForWindow(true);
   const refreshForLifecycle = () => {
     // A real foreground/window transition can make a previously unavailable
     // Android view measurable. Renew an exhausted startup budget once,
@@ -269,15 +278,18 @@ export function initSystemInsets(): void {
     markInsetsPending();
     refreshForLifecycle();
   });
-  window.visualViewport?.addEventListener("resize", refreshForWindow);
-  window.visualViewport?.addEventListener("scroll", refreshForWindow);
-  window.addEventListener("resize", refreshForWindow);
+  window.visualViewport?.addEventListener("resize", () => refreshForWindow());
+  window.visualViewport?.addEventListener("scroll", () => refreshForWindow());
+  window.addEventListener("resize", () => refreshForWindow());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refreshForLifecycle();
     else if (document.visibilityState === "hidden") {
       windowVersion++;
       needsForegroundSnapshot = true;
       markInsetsPending();
+      if (windowRefreshTimer !== undefined) clearTimeout(windowRefreshTimer);
+      windowRefreshTimer = undefined;
+      queuedWindowRefresh = false;
       if (pendingRetry !== undefined) clearTimeout(pendingRetry);
       pendingRetry = undefined;
       pendingRetryCount = 0;

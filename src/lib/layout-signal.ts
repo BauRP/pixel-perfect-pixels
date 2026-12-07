@@ -90,7 +90,8 @@ export function createLayoutSignalPublisher(
     const signature = valid ? JSON.stringify(signal) : null;
     // A -> B -> A is not continuous evidence for A, even if every
     // intermediate measurement is individually valid. Retire its receipt.
-    if (lastObservedValid === true && (!valid || signature !== lastObservedSignature)) invalidate();
+    if ((lastObservedValid === true && (!valid || signature !== lastObservedSignature)) ||
+        (lastObservedValid === false && valid)) invalidate();
     lastObservedValid = valid;
     lastObservedSignature = signature;
   };

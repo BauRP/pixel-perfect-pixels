@@ -293,3 +293,27 @@ it("requires fresh native evidence after a valid A-B-A geometry transition", asy
   expect(publish.isAcknowledged(evidence)).toBe(true);
   publish.dispose();
 });
+
+it("retires an unresolved negative report when the first valid frame appears", async () => {
+  let negativeReply!: () => void;
+  let validReply!: () => void;
+  const notify = vi.fn();
+  const send = vi.fn()
+    .mockImplementationOnce(() => new Promise<void>(resolve => { negativeReply = resolve; }))
+    .mockImplementationOnce(() => new Promise<void>(resolve => { validReply = resolve; }));
+  const publish = createLayoutSignalPublisher(send, 10000, () => 100, notify);
+  const invalid = {...evidence, nativeInsetsReady: false, layoutIssue: "NATIVE_INSETS_PENDING"};
+  publish.observe(invalid);
+  expect(publish(invalid)).toBe(true);
+  publish.observe(evidence);
+  expect(publish(evidence)).toBe(true);
+  negativeReply();
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  expect(notify).not.toHaveBeenCalled();
+  validReply();
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(true);
+  expect(notify).toHaveBeenCalledWith(evidence);
+  publish.dispose();
+});
