@@ -102,3 +102,19 @@ it("keeps recovery available when a delayed route mounts or disappears after the
   expect(nextBootOverlay("waiting-for-layout", "loading", false)).toBe("quiet");
   expect(nextBootOverlay("ready", "layout-recovery", true)).toBe("ready");
 });
+
+it("observes replaced route wrappers without treating photo mutations as route changes", async () => {
+  const {hasRouteMarkerMutation} = await import("./native-startup-state");
+  const slot = document.createElement("div");
+  const observer = new MutationObserver(() => {});
+  observer.observe(slot, {childList: true, subtree: true});
+  const wrapper = document.createElement("section");
+  wrapper.innerHTML = "<div data-nova-route-content><img></div>";
+  slot.append(wrapper);
+  expect(hasRouteMarkerMutation(observer.takeRecords())).toBe(true);
+  wrapper.firstElementChild!.append(document.createElement("img"));
+  expect(hasRouteMarkerMutation(observer.takeRecords())).toBe(false);
+  wrapper.remove();
+  expect(hasRouteMarkerMutation(observer.takeRecords())).toBe(true);
+  observer.disconnect();
+});

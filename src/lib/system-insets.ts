@@ -239,6 +239,11 @@ export function initSystemInsets(): void {
       windowWidth = window.innerWidth;
       windowHeight = window.innerHeight;
       windowVersion++;
+      // Each real size change gets a fresh bounded retry budget. A same-size
+      // scroll/resize notification must never replenish exhausted retries.
+      if (pendingRetry !== undefined) clearTimeout(pendingRetry);
+      pendingRetry = undefined;
+      pendingRetryCount = 0;
       // Preserve cached padding, but not its proof of safe current geometry.
       needsForegroundSnapshot = true;
       markInsetsPending();

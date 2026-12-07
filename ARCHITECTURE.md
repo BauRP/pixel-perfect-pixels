@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-07: AppShell observes route-marker changes on the persistent content container, not a replaceable child; ordinary image mutations are filtered. Real viewport dimension changes cancel the old pending inset retry and renew its bounded budget, while same-size events do not.
+
 > 2026-12-07: expired read and listener registration capacity can wake a fresh visible-window operation when the physical limit was saturated. Stale payloads and handles are never promoted; normal settlements do not trigger a feedback loop. Insets refresh still requires current-generation evidence.
 
 > 2026-12-07: retired layout transport replies may wake a new measurement only when no current logical flight exists; they never certify readiness. AppShell cancels pending frame and retry work on hide and renews bounded measurement budgets on resume; fallback cancels superseded rAF callbacks.

@@ -82,3 +82,13 @@ export function nextBootOverlay(state: ReturnType<typeof nativeStartupState>, pr
   if (deadlineReached) return "recovery";
   return previous === "loading" ? "loading" : "quiet";
 }
+
+/** Route mount/unmount evidence, not ordinary gallery thumbnail mutations. */
+export function hasRouteMarkerMutation(records: ReadonlyArray<Pick<MutationRecord, "addedNodes" | "removedNodes">>): boolean {
+  const selector = "[data-nova-route-content]";
+  return records.some(record => [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(node => {
+    if (node.nodeType !== 1) return false;
+    const element = node as Element;
+    return element.matches(selector) || !!element.querySelector(selector);
+  }));
+}

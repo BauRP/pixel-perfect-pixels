@@ -8,7 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
 import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
-import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness } from "@/lib/native-startup-state";
+import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation } from "@/lib/native-startup-state";
 import { createSystemBarRefresh, runCurrentSystemBarCommands } from "@/lib/single-flight-refresh";
 
 /**
@@ -304,9 +304,18 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     // The child route may become available only after the persistent root
     // frame was committed. Observe the direct route slot so async route
     // completion promptly refreshes real geometry, without polling forever.
-    const routeSlot = document.querySelector("[data-app-content]")?.firstElementChild;
-    const routeObserver = new MutationObserver(schedule);
-    if (routeSlot) routeObserver.observe(routeSlot, { childList: true });
+    const routeSlot = document.querySelector("[data-app-content]");
+    const routeObserver = new MutationObserver(records => {
+      // The direct child may be replaced by Suspense or an error boundary.
+      // Observe its persistent parent, ignoring ordinary photo tile changes.
+      if (!hasRouteMarkerMutation(records)) return;
+      if (nativeFrame && !routeSlot?.querySelector("[data-nova-route-content]")) {
+        clearGalleryLayoutReadiness(document.documentElement);
+        publishLayout.invalidate();
+      }
+      schedule();
+    });
+    if (routeSlot) routeObserver.observe(routeSlot, { childList: true, subtree: true });
     // Label changes due to locale or font scaling can alter tab dimensions.
     const nav = document.querySelector("[data-bottom-nav]");
     let navObserver: ResizeObserver | undefined;
