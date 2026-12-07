@@ -16,6 +16,7 @@ export function createLayoutSignalPublisher(
   clock: () => number = () => Date.now(),
   onAcknowledged?: (signal: NativeLayoutSignal) => void,
   acknowledgementDeadlineMs = 5_000,
+  onRetiredSlotAvailable?: () => void,
 ): ((signal: NativeLayoutSignal) => boolean) & {
   isAcknowledged: (signal: NativeLayoutSignal) => boolean;
   observe: (signal: NativeLayoutSignal) => void;
@@ -57,7 +58,13 @@ export function createLayoutSignalPublisher(
         if (lease.timer !== undefined) clearTimeout(lease.timer);
         // A late reply from a retired flight must never unlock or
         // acknowledge the newer geometry, including after unmount.
-        if (disposed || flight !== lease) return;
+        if (disposed) return;
+        if (flight !== lease) {
+          if (flight === null && outstanding < 2) {
+            try { onRetiredSlotAvailable?.(); } catch { /* observer may be disposed */ }
+          }
+          return;
+        }
         flight = null;
         if (!acknowledged) {
           forget();

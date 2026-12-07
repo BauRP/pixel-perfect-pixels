@@ -153,7 +153,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
           console.info("[NovaBoot] layout-ack-js");
           report();
         } else schedule();
-      });
+      }, 5_000, () => schedule());
     // Independently timed geometry reports cannot be starved by resize,
     // mutation or inset events. On older WebViews those events can arrive
     // faster than requestAnimationFrame (and reset the debounced timer).
@@ -286,6 +286,8 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       // an appropriate action rather than guessing NO_REACT_SHELL.
       paintFallbackTimer = setTimeout(() => {
         paintFallbackTimer = undefined;
+        cancelAnimationFrame(firstFrame);
+        cancelAnimationFrame(secondFrame);
         report();
       }, 850);
       firstFrame = requestAnimationFrame(() => {
@@ -317,9 +319,18 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       if (document.visibilityState === "hidden") {
         clearGalleryLayoutReadiness(document.documentElement);
         publishLayout.invalidate();
+        cancelAnimationFrame(firstFrame);
+        cancelAnimationFrame(secondFrame);
+        if (paintFallbackTimer !== undefined) clearTimeout(paintFallbackTimer);
+        paintFallbackTimer = undefined;
+        if (pendingRetry !== undefined) clearTimeout(pendingRetry);
+        pendingRetry = undefined;
+        if (watchdog !== undefined) clearInterval(watchdog);
+        watchdog = undefined;
       } else if (document.visibilityState === "visible") {
         // A new foreground generation has one fresh bounded budget.
         watchdogChecks = 0;
+        insetRetryCount = 0;
         schedule();
       }
     };

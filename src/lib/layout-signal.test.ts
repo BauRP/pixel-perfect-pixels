@@ -317,3 +317,18 @@ it("retires an unresolved negative report when the first valid frame appears", a
   expect(notify).toHaveBeenCalledWith(evidence);
   publish.dispose();
 });
+
+it("wakes current measurement when a retired physical slot frees without accepting its receipt", async () => {
+  let finish!: () => void;
+  const wake = vi.fn();
+  const notify = vi.fn();
+  const publish = createLayoutSignalPublisher(() => new Promise<void>(resolve => { finish = resolve; }), 10000, () => 100, notify, 5000, wake);
+  publish(evidence);
+  publish.invalidate();
+  finish();
+  await Promise.resolve();
+  expect(wake).toHaveBeenCalledTimes(1);
+  expect(notify).not.toHaveBeenCalled();
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  publish.dispose();
+});

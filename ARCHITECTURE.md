@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-07: retired layout transport replies may wake a new measurement only when no current logical flight exists; they never certify readiness. AppShell cancels pending frame and retry work on hide and renews bounded measurement budgets on resume; fallback cancels superseded rAF callbacks.
+
 > 2026-12-07: a negative in-flight layout receipt is logically retired when the first valid frame appears; the two physical-message limit remains. Explicit viewport refresh cancels its redundant queued resize read and immediately refreshes the current generation; hiding the document cancels queued resize work. No readiness or paint requirement is weakened.
 
 > 2026-12-07: explicit viewport refresh uses the same window-generation retirement path as resize before requesting native insets. The startup recovery overlay follows route availability after its deadline, retaining nonblocking recovery for mounted routes. Native geometry acknowledgement and actual paint requirements remain unchanged.
