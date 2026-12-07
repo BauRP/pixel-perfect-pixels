@@ -8,7 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
 import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
-import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation } from "@/lib/native-startup-state";
+import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation, hasRemovedRouteMarker } from "@/lib/native-startup-state";
 import { createSystemBarRefresh, runCurrentSystemBarCommands } from "@/lib/single-flight-refresh";
 
 /**
@@ -309,7 +309,10 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       // The direct child may be replaced by Suspense or an error boundary.
       // Observe its persistent parent, ignoring ordinary photo tile changes.
       if (!hasRouteMarkerMutation(records)) return;
-      if (nativeFrame && !routeSlot?.querySelector("[data-nova-route-content]")) {
+      // React can remove and insert a route in the same mutation batch.
+      // Identical geometry is not evidence for the newly mounted route.
+      if (nativeFrame && (hasRemovedRouteMarker(records) ||
+          !routeSlot?.querySelector("[data-nova-route-content]"))) {
         clearGalleryLayoutReadiness(document.documentElement);
         publishLayout.invalidate();
       }

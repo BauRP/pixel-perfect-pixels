@@ -108,6 +108,10 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
                            {"assets": [{**assets[0], "digest": "sha256:"+"b"*64}] + assets[1:]}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     verify_signed_draft([[{**release, **change}]], "test", "a"*40, paths)
+            for missing_digest in (None, ""):
+                incomplete = [{**assets[0], "digest": missing_digest}] + assets[1:]
+                with self.assertRaises(ValueError):
+                    verify_signed_draft([[{**release, "assets": incomplete}]], "test", "a"*40, paths, "example/project")
             # Matching upload metadata cannot authorize an incorrect
             # checksum document or provenance from another source.
             for path, content in ((paths[2], b"wrong checksum\n"),

@@ -5,11 +5,13 @@ from pathlib import Path
 import sys
 import os
 from urllib.parse import quote
-def verify_uploaded_asset(receipt, name, size, sha256):
+def verify_uploaded_asset(receipt, name, size, sha256, *, require_digest=False):
     if (receipt.get("name") != name or receipt.get("state") != "uploaded"
             or receipt.get("size") != size):
         raise ValueError("Release asset upload is incomplete or mismatched")
     digest = receipt.get("digest")
+    if require_digest and digest is None:
+        raise ValueError("Signed release asset upload digest missing")
     if digest is not None and digest != "sha256:" + sha256:
         raise ValueError("Release asset upload digest mismatch")
     url = receipt.get("browser_download_url")
@@ -53,7 +55,10 @@ def verify_signed_draft(pages, tag, source_sha, files, repository=None):
             raise ValueError("Empty signed release asset")
         digest = sha256_file(path)
         digests[path.name] = digest
-        url = verify_uploaded_asset(by_name[path.name], path.name, path.stat().st_size, digest)
+        # A signed release must have independent server-side byte evidence.
+        # Name and length alone cannot prove the uploaded binary is identical.
+        url = verify_uploaded_asset(by_name[path.name], path.name, path.stat().st_size, digest,
+                                    require_digest=True)
         if repository is not None:
             expected = f"https://github.com/{repository}/releases/download/{quote(tag, safe='')}/{quote(path.name, safe='')}"
             if url != expected:

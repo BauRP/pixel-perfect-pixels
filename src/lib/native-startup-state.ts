@@ -84,11 +84,17 @@ export function nextBootOverlay(state: ReturnType<typeof nativeStartupState>, pr
 }
 
 /** Route mount/unmount evidence, not ordinary gallery thumbnail mutations. */
-export function hasRouteMarkerMutation(records: ReadonlyArray<Pick<MutationRecord, "addedNodes" | "removedNodes">>): boolean {
+function containsRouteMarker(nodes: NodeList): boolean {
   const selector = "[data-nova-route-content]";
-  return records.some(record => [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(node => {
+  return Array.from(nodes).some(node => {
     if (node.nodeType !== 1) return false;
     const element = node as Element;
     return element.matches(selector) || !!element.querySelector(selector);
-  }));
+  });
+}
+export function hasRemovedRouteMarker(records: ReadonlyArray<Pick<MutationRecord, "removedNodes">>): boolean {
+  return records.some(record => containsRouteMarker(record.removedNodes));
+}
+export function hasRouteMarkerMutation(records: ReadonlyArray<Pick<MutationRecord, "addedNodes" | "removedNodes">>): boolean {
+  return records.some(record => containsRouteMarker(record.addedNodes) || containsRouteMarker(record.removedNodes));
 }

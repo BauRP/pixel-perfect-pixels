@@ -118,3 +118,22 @@ it("observes replaced route wrappers without treating photo mutations as route c
   expect(hasRouteMarkerMutation(observer.takeRecords())).toBe(true);
   observer.disconnect();
 });
+
+it("retires a replaced route even when removal and insertion occur in one observer batch", async () => {
+  const {hasRemovedRouteMarker, hasRouteMarkerMutation} = await import("./native-startup-state");
+  const slot = document.createElement("div");
+  const oldRoute = document.createElement("div");
+  oldRoute.setAttribute("data-nova-route-content", "");
+  slot.append(oldRoute);
+  const observer = new MutationObserver(() => {});
+  observer.observe(slot, {childList: true, subtree: true});
+  const nextRoute = oldRoute.cloneNode(true);
+  oldRoute.replaceWith(nextRoute);
+  const records = observer.takeRecords();
+  expect(slot.querySelector("[data-nova-route-content]")).not.toBeNull();
+  expect(hasRouteMarkerMutation(records)).toBe(true);
+  expect(hasRemovedRouteMarker(records)).toBe(true);
+  nextRoute.appendChild(document.createElement("img"));
+  expect(hasRemovedRouteMarker(observer.takeRecords())).toBe(false);
+  observer.disconnect();
+});
