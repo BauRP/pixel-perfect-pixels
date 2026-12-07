@@ -135,7 +135,9 @@ export function initSystemInsets(): void {
   // Never have more than one native read active or one queued follow-up.
   // Only read-only snapshots may be retired on timeout. A late result
   // cannot update CSS and at most two native callbacks can be outstanding.
-  const readSnapshot = createBoundedSnapshotReader(() => nativeInsets.getInsets(), 5000);
+  const readSnapshot = createBoundedSnapshotReader(() => nativeInsets.getInsets(), 5000, 2, () => {
+    if (visible() && (!lastAppliedNativeInsets || needsForegroundSnapshot)) nativeRefresh?.();
+  });
   let firstRequestLogged = false;
   let firstReplyLogged = false;
   let firstTrustedReplyLogged = false;
@@ -211,6 +213,7 @@ export function initSystemInsets(): void {
     },
     {
       onReady: refresh,
+      onRetiredSlotAvailable: () => { if (visible()) nativeResubscribe?.(); },
       onFailure: () => {
         console.warn("[insets] native listener unavailable; retrying on resume");
         refresh();

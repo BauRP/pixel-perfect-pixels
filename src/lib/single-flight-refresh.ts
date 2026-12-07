@@ -52,6 +52,7 @@ export function createSystemBarRefresh(
  * Never use this for writes or commands with side effects. */
 export function createBoundedSnapshotReader<T>(
   read: () => Promise<T>, deadlineMs: number, physicalLimit = 2,
+  onRetiredSlotAvailable?: () => void,
 ): () => Promise<T> {
   let outstanding = 0;
   return () => {
@@ -62,10 +63,22 @@ export function createBoundedSnapshotReader<T>(
     try { operation = Promise.resolve(read()); }
     catch (error) { outstanding--; throw error; }
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let expired = false;
     const deadline = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("native snapshot timeout")), deadlineMs);
+      timer = setTimeout(() => {
+        expired = true;
+        reject(new Error("native snapshot timeout"));
+      }, deadlineMs);
     });
-    return Promise.race([operation.finally(() => { outstanding--; }), deadline])
+    return Promise.race([operation.finally(() => {
+      const wasFull = outstanding >= physicalLimit;
+      outstanding--;
+      // A late result never escapes the expired race. Wake a fresh read
+      // only when capacity was exhausted, not after normal responses.
+      if (expired && wasFull) {
+        try { onRetiredSlotAvailable?.(); } catch { /* caller may be gone */ }
+      }
+    }), deadline])
       .finally(() => { if (timer !== undefined) clearTimeout(timer); });
   };
 }

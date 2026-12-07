@@ -76,6 +76,10 @@ it("does not publish inset reads captured before orientation or window size chan
     const originalWidth=Object.getOwnPropertyDescriptor(window,"innerWidth");
     Object.defineProperty(window,"innerWidth",{configurable:true,value:window.innerWidth-30});
     try {
+      // Explicit refresh is immediate; keep the new read pending so the
+      // assertion isolates the stale response rather than racing a good one.
+      let currentReply!: (value: typeof good & {revision: number}) => void;
+      mock.read.mockImplementationOnce(() => new Promise(resolve => { currentReply = resolve; }));
       mock.read.mockResolvedValue({...good,bottom:20,revision:14});
       refreshSystemInsetsForViewport();
       expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
@@ -86,6 +90,7 @@ it("does not publish inset reads captured before orientation or window size chan
       await vi.advanceTimersByTimeAsync(1);
       expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("26px");
+      currentReply({...good,bottom:20,revision:14});
       await vi.advanceTimersByTimeAsync(200);
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("20px");
       expect(document.documentElement.dataset.novaInsetsReady).toBe("true");

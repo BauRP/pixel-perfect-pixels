@@ -6,7 +6,7 @@ type ListenerHandle = { remove: () => Promise<void> };
 export function createRecoverableNativeListener<T>(
   register: (callback: (value: T) => void) => Promise<ListenerHandle>,
   receive: (value: T) => void,
-  options: { deadlineMs?: number; onReady?: () => void; onFailure?: () => void } = {},
+  options: { deadlineMs?: number; onReady?: () => void; onFailure?: () => void; onRetiredSlotAvailable?: () => void } = {},
 ): () => void {
   let state: "idle" | "pending" | "ready" = "idle";
   let outstanding = 0;
@@ -32,8 +32,15 @@ export function createRecoverableNativeListener<T>(
       fail();
       return;
     }
-    void Promise.resolve(operation).then(handle => {
+    const release = () => {
+      const wasFull = outstanding >= 2;
       outstanding--;
+      if (!active && wasFull && state === "idle") {
+        try { options.onRetiredSlotAvailable?.(); } catch { /* caller may be gone */ }
+      }
+    };
+    void Promise.resolve(operation).then(handle => {
+      release();
       if (!active) {
         try { void Promise.resolve(handle.remove()).catch(() => {}); }
         catch { /* original handle already detached */ }
@@ -43,7 +50,7 @@ export function createRecoverableNativeListener<T>(
       state = "ready";
       options.onReady?.();
     }, () => {
-      outstanding--;
+      release();
       fail();
     });
   };

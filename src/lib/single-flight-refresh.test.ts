@@ -115,3 +115,25 @@ it("retires optional system bar commands when the visible frame or theme changes
   expect(background).toHaveBeenCalledTimes(1);
   expect(show).toHaveBeenCalledTimes(1);
 });
+
+it("wakes a fresh snapshot only when an expired read frees saturated capacity", async () => {
+  vi.useFakeTimers();
+  try {
+    let late!: (v: number) => void;
+    const wake = vi.fn();
+    const read = vi.fn().mockImplementationOnce(() => new Promise<number>(r => { late = r; }))
+      .mockImplementationOnce(() => new Promise<number>(() => {})).mockResolvedValue(24);
+    const snapshot = createBoundedSnapshotReader<number>(read, 5000, 2, wake);
+    const first = snapshot().catch(() => null);
+    await vi.advanceTimersByTimeAsync(5001);
+    const second = snapshot().catch(() => null);
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(await first).toBeNull(); expect(await second).toBeNull();
+    expect(wake).not.toHaveBeenCalled();
+    late(99);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wake).toHaveBeenCalledTimes(1);
+    expect(await snapshot()).toBe(24);
+    expect(wake).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});

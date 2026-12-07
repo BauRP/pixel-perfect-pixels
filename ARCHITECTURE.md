@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-07: expired read and listener registration capacity can wake a fresh visible-window operation when the physical limit was saturated. Stale payloads and handles are never promoted; normal settlements do not trigger a feedback loop. Insets refresh still requires current-generation evidence.
+
 > 2026-12-07: retired layout transport replies may wake a new measurement only when no current logical flight exists; they never certify readiness. AppShell cancels pending frame and retry work on hide and renews bounded measurement budgets on resume; fallback cancels superseded rAF callbacks.
 
 > 2026-12-07: a negative in-flight layout receipt is logically retired when the first valid frame appears; the two physical-message limit remains. Explicit viewport refresh cancels its redundant queued resize read and immediately refreshes the current generation; hiding the document cancels queued resize work. No readiness or paint requirement is weakened.
