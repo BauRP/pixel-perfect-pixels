@@ -16,6 +16,8 @@
         !!document.querySelector('[data-nova-privacy-screen]') ||
         !!document.querySelector('[data-nova-react-recovery]') ||
         !!document.querySelector('[data-nova-route-recovery]') ||
+        !!document.querySelector('[data-nova-router-boot-monitor]') ||
+        !!document.querySelector('[data-nova-layout-recovery]') ||
         (root && root.dataset.novaBootPhase === 'gallery-layout-ready');
     }
     var pendingBootError = false;
@@ -51,7 +53,8 @@
       if (!e) return;
       var target = e.target;
       var entryFailed = target && target.tagName === 'SCRIPT' &&
-        target.getAttribute('src') && target.getAttribute('type') === 'module';
+        target.getAttribute('src') && (target.getAttribute('type') === 'module' ||
+          target.getAttribute('src') === './assets/nova-core-polyfills.js');
       if (e.message || entryFailed) show();
     }, true);
     document.addEventListener('DOMContentLoaded', function () {

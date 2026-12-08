@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-08: parser recovery recognizes existing React boot recovery surfaces and the required local polyfill resource failure. The legacy static guard matches the narrow script-resource exception policy. Signed archive admission requires the exact single-root, inline recovery, local polyfill, module order, not merely asset equality.
+
 > 2026-12-08: parser recovery handles failed module resources immediately, defers pre-root errors until DOMContentLoaded, and removes only its own loading placeholder. Signed APK/AAB payload admission requires the actual official Capacitor plugin class registry (App, Filesystem, Preferences, StatusBar); custom native registration is unchanged.
 
 > 2026-12-07: release payload validation checks the actual offline entry document against the packaged nonempty module/script/style/preload assets; equality of APK/AAB alone is insufficient. Native startup tracks both loading and recovery deadlines across route transitions, without obscuring a mounted route.

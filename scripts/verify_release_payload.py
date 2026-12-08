@@ -14,15 +14,27 @@ class StartupAssets(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.refs = []
         self.modules = 0
+        self.scripts = []
+        self.inline_boot = 0
+        self.root_count = 0
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "base" and "href" in attrs:
             raise ValueError("Offline startup must not override its base URL")
-        if tag == "script" and "src" in attrs:
-            module = (attrs.get("type") or "").lower() == "module"
-            self.modules += int(module)
-            self.refs.append((attrs["src"], "js" if module else None))
+        if attrs.get("id") == "root":
+            self.root_count += 1
+        if tag == "script":
+            if "src" in attrs:
+                module = (attrs.get("type") or "").lower() == "module"
+                self.modules += int(module)
+                self.scripts.append((attrs["src"], module))
+                self.refs.append((attrs["src"], "js" if module else None))
+            else:
+                if attrs.get("data-nova-boot-error") != "1":
+                    raise ValueError("Unexpected inline startup script")
+                self.inline_boot += 1
+                self.scripts.append((None, False))
         elif tag == "link" and set((attrs.get("rel") or "").lower().split()) & {"stylesheet", "modulepreload"}:
             self.refs.append((attrs.get("href"), None))
 
@@ -31,8 +43,12 @@ def verify_startup_assets(html, digests):
     parser = StartupAssets()
     parser.feed(html.decode("utf-8"))
     parser.close()
-    if not parser.modules:
-        raise ValueError("Missing offline module entry")
+    if parser.modules != 1 or parser.inline_boot != 1 or parser.root_count != 1:
+        raise ValueError("Missing or ambiguous offline startup contract")
+    if (len(parser.scripts) != 3 or parser.scripts[0] != (None, False)
+            or parser.scripts[1] != ("./assets/nova-core-polyfills.js", False)
+            or not parser.scripts[2][1]):
+        raise ValueError("Offline polyfills and module startup order mismatch")
     for url, extension in parser.refs:
         if not isinstance(url, str) or not url or url != url.strip():
             raise ValueError("Invalid offline startup asset reference")

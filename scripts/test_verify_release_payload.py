@@ -15,7 +15,11 @@ class ReleasePayloadTest(unittest.TestCase):
         self.aab = Path(self.temp.name) / "test.aab"
         self.config = {"appId": "app.lovable.privacygallery", "server": {"androidScheme": "https"},
                        "plugins": {"SystemBars": {"insetsHandling": "disable"}}}
-        self.assets = {"public/index.html": b'<html><script type="module" src="./assets/app.js"></script></html>', "public/assets/app.js": b"console.log(1)",
+        self.html = (b'<html><script data-nova-boot-error="1">/* recovery */</script><div id="root"></div>'
+                     b'<script src="./assets/nova-core-polyfills.js"></script>'
+                     b'<script type="module" src="./assets/app.js"></script></html>')
+        self.assets = {"public/index.html": self.html, "public/assets/app.js": b"console.log(1)",
+                       "public/assets/nova-core-polyfills.js": b"/* local polyfills */",
                        "capacitor.config.json": json.dumps(self.config).encode(),
                        "capacitor.plugins.json": json.dumps([{"pkg": pkg, "classpath": cls}
                            for pkg, cls in sorted(REQUIRED_NATIVE_PLUGINS)]).encode()}
@@ -32,7 +36,7 @@ class ReleasePayloadTest(unittest.TestCase):
     def test_matching_payload_and_stable_digest(self):
         self.pair()
         count, digest = verify_payload(self.apk, self.aab)
-        self.assertEqual(count, 4)
+        self.assertEqual(count, 5)
         self.assertRegex(digest, r"^[0-9a-f]{64}$")
         self.pair(other=dict(reversed(list(self.assets.items()))))
         self.assertEqual(verify_payload(self.apk, self.aab), (count, digest))
@@ -77,7 +81,7 @@ class ReleasePayloadTest(unittest.TestCase):
                   "android": {"allowMixedContent": False}}
         changed = {**self.assets, "capacitor.config.json": json.dumps(config).encode()}
         self.pair(changed, changed)
-        self.assertEqual(verify_payload(self.apk, self.aab)[0], 4)
+        self.assertEqual(verify_payload(self.apk, self.aab)[0], 5)
 
     def test_identical_archives_with_broken_startup_references_are_rejected(self):
         for html in (
@@ -95,6 +99,23 @@ class ReleasePayloadTest(unittest.TestCase):
                     verify_payload(self.apk, self.aab)
         changed = {**self.assets, "public/assets/app.js": b""}
         self.pair(changed, changed)
+        with self.assertRaises(ValueError):
+            verify_payload(self.apk, self.aab)
+
+    def test_missing_root_or_polyfill_order_is_rejected(self):
+        polyfill = b'<script src="./assets/nova-core-polyfills.js"></script>'
+        module = b'<script type="module" src="./assets/app.js"></script>'
+        for html in (self.html.replace(b'id="root"', b'id="other"'),
+                     self.html.replace(polyfill + module, module + polyfill),
+                     self.html.replace(polyfill, b""),
+                     self.html.replace(module, module + module)):
+            with self.subTest(html=html):
+                changed = {**self.assets, "public/index.html": html}
+                self.pair(changed, changed)
+                with self.assertRaises(ValueError):
+                    verify_payload(self.apk, self.aab)
+        missing = {k: v for k, v in self.assets.items() if k != "public/assets/nova-core-polyfills.js"}
+        self.pair(missing, missing)
         with self.assertRaises(ValueError):
             verify_payload(self.apk, self.aab)
 

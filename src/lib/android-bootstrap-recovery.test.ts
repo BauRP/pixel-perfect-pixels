@@ -20,7 +20,7 @@ function bootstrap(marker = "") {
   return {doc,callbacks,timers,documentCallbacks};
 }
 describe("Android parser-time recovery",()=>{
-  it.each(["data-nova-route-recovery","data-nova-react-recovery","data-nova-privacy-screen","data-nova-route-content"])(
+  it.each(["data-nova-route-recovery","data-nova-react-recovery","data-nova-privacy-screen","data-nova-route-content","data-nova-router-boot-monitor","data-nova-layout-recovery"])(
     "never overlays an already mounted %s", marker=>{
       const {doc,callbacks,timers}=bootstrap("<div "+marker+"></div>");
       callbacks.error({message:"private-photo.jpg"});
@@ -61,4 +61,15 @@ it("remembers a boot error before the root exists, without replacing a live rout
     documentCallbacks.DOMContentLoaded();
     expect(!!doc.querySelector("[data-nova-error]")).toBe(!live);
   }
+});
+
+it("recovers a missing local polyfill but ignores unrelated script resource errors", () => {
+  const {doc, callbacks} = bootstrap();
+  const script = doc.createElement("script");
+  script.setAttribute("src", "./assets/optional.js");
+  callbacks.error({target:script});
+  expect(doc.querySelector("[data-nova-error]")).toBeNull();
+  script.setAttribute("src", "./assets/nova-core-polyfills.js");
+  callbacks.error({target:script});
+  expect(doc.querySelector("[data-nova-error] button")?.textContent).toBe("Retry");
 });
