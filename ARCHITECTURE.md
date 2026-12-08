@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-09: layout receipt retries no longer reacquire already measured insets; a real ready-to-pending transition renews bounded measurement budgets once. JS/native geometry validation rejects impossible outer and inner navigation bounds and inverted tab extents consistently. No new compositor or reload experiment.
+
 > 2026-12-08: native boot monitor filters child mutations by the seven startup surface markers, keeping its independent root acknowledgement observer. Insets window retirement shares one cancellation/reset path for actual resize, orientation, hide, regained focus and persisted page restoration. Cached measured padding remains, but old native reads cannot certify the restored document.
 
 > 2026-12-08: layout rate-limit state is separate from an actual asynchronous native receipt; synchronous submission cannot certify readiness. Route replacement renews bounded measurements and first acknowledgement recheck. Insets reads from before a blur/focus transition are retired even when viewport dimensions remain unchanged; cached CSS padding is preserved pending the fresh measurement.

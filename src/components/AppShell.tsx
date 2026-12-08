@@ -6,7 +6,7 @@ import { Capacitor } from "@capacitor/core";
 import { useVault } from "@/lib/vault-store";
 import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
-import { assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
+import { shouldRefreshLayoutInsets, assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
 import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation, hasRemovedRouteMarker } from "@/lib/native-startup-state";
 import { createSystemBarRefresh, runCurrentSystemBarCommands } from "@/lib/single-flight-refresh";
@@ -141,6 +141,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     let lastReportedIssue = "";
     let disposed = false;
     let initialAckRechecked = false;
+    let insetsWereReady = document.documentElement.dataset.novaInsetsReady === "true";
     const publishLayout = createLayoutSignalPublisher(signalGalleryUiReady, 10_000,
       () => Date.now(), (acknowledgedSignal) => {
         if (disposed || document.visibilityState === "hidden") return;
@@ -243,8 +244,12 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
           pendingRetry = undefined;
           // The Capacitor platform may not have been injected at the first
           // React commit. Retry initialization as well as snapshot reads.
-          initSystemInsets();
-          refreshSystemInsetsForViewport();
+          // A measured safe area does not need another native snapshot
+          // merely because the separate layout receipt is still pending.
+          if (shouldRefreshLayoutInsets(document.documentElement.dataset.novaInsetsReady)) {
+            initSystemInsets();
+            refreshSystemInsetsForViewport();
+          }
           schedule();
         }, 1200);
       } else if (layoutIssue === "OK" && acknowledged) {
@@ -353,10 +358,15 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       }
     };
     const onNativeInsets = () => {
-      if (nativeFrame && document.documentElement.dataset.novaInsetsReady !== "true") {
+      const ready = document.documentElement.dataset.novaInsetsReady === "true";
+      if (nativeFrame && !ready && insetsWereReady) {
         clearGalleryLayoutReadiness(document.documentElement);
         publishLayout.invalidate();
+        watchdogChecks = 0;
+        insetRetryCount = 0;
+        initialAckRechecked = false;
       }
+      insetsWereReady = ready;
       schedule();
     };
     if (nativeFrame) document.addEventListener("visibilitychange", onVisibility);

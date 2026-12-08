@@ -25,12 +25,22 @@ export function assessGalleryLayout(v: GalleryLayoutEvidence): string {
   if (v.imeOpen) return "TABS_HIDDEN_BY_KEYBOARD";
   if (v.links !== 3) return "MISSING_TABS";
   if (v.navWidth < 100 || v.navHeight < 36) return "NAV_NOT_VISIBLE";
-  if (v.navBottom > v.viewportHeight + 3 || v.navBottom < 0) return "NAV_OUTSIDE_VIEWPORT";
+  if (v.navBottom > v.viewportHeight + 3 || v.navBottom < 0 ||
+      v.navWidth > v.viewportWidth + 3 || v.navHeight > v.navBottom + 3 ||
+      v.navInnerBottom < v.navBottom - v.navHeight - 3 || v.navInnerBottom > v.navBottom + 3 ||
+      v.navInnerLeft < -3 || v.navInnerRight > v.viewportWidth + 3 ||
+      v.navInnerRight < v.navInnerLeft) return "NAV_OUTSIDE_VIEWPORT";
   if (v.minLinkWidth < 48 || v.minLinkHeight < 48) return "TINY_TAB_TARGET";
+  if (v.minLinkLeft > v.maxLinkRight || v.maxLinkBottom < v.navBottom - v.navHeight - 3) return "INVALID_LAYOUT_BOUNDS";
   if (v.maxLinkBottom > v.navInnerBottom + 3) return "TAB_OVERLAPS_SYSTEM_BAR";
   if (v.minLinkLeft < v.navInnerLeft - 3 ||
       v.maxLinkRight > v.navInnerRight + 3) return "TAB_OVERLAPS_SIDE_CUTOUT";
   if (v.contentTop < v.safeTop - 3) return "STATUS_BAR_OVERLAP";
   if (!v.nativeInsetsReady) return "NATIVE_INSETS_PENDING";
   return "OK";
+}
+
+/** Insets acquisition and layout receipt are independent native operations. */
+export function shouldRefreshLayoutInsets(readiness: string | undefined): boolean {
+  return readiness !== "true";
 }

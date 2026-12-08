@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessGalleryLayout, type GalleryLayoutEvidence } from "./gallery-geometry";
+import { assessGalleryLayout, shouldRefreshLayoutInsets, type GalleryLayoutEvidence } from "./gallery-geometry";
 
 const baseline: GalleryLayoutEvidence = {
   viewportWidth: 360, viewportHeight: 780, navBottom: 780,
@@ -58,4 +58,15 @@ describe("persistent Android root frame", () => {
   it("keeps the full-screen privacy document independent", () => {
     expect(nativeRouteUsesPersistentFrame("/privacy")).toBe(false);
   });
+});
+
+it("rejects impossible navigation bounds even with three large tabs", () => {
+  for (const change of [{navWidth: 900}, {navHeight: 900}, {navInnerBottom: 900}, {navInnerLeft: -20}, {navInnerRight: 900}, {navInnerLeft: 300,navInnerRight: 200}, {maxLinkBottom: 100}, {minLinkLeft: 300,maxLinkRight: 200}]) {
+    expect(inspect(change)).not.toBe("OK");
+  }
+});
+it("does not reacquire measured insets only to retry the separate layout receipt", () => {
+  expect(shouldRefreshLayoutInsets("true")).toBe(false);
+  expect(shouldRefreshLayoutInsets("pending")).toBe(true);
+  expect(shouldRefreshLayoutInsets(undefined)).toBe(true);
 });

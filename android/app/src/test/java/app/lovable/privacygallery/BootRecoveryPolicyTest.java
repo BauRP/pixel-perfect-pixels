@@ -58,6 +58,16 @@ public class BootRecoveryPolicyTest {
         overlaps[13] = -4;
         assertFalse(BootRecoveryPolicy.validGalleryGeometry(overlaps, 3, true, false));
     }
+    @Test public void impossibleNavigationBoundsCannotCertifyLayout() {
+        double[] good = {360,780,780,360,108,725,0,360,108,48,724,12,348,2};
+        int[] fields = {3,4,5,6,7,10,11};
+        double[] invalid = {900,900,900,-20,900,100,350};
+        for (int i = 0; i < fields.length; i++) {
+            double[] bad = good.clone();
+            bad[fields[i]] = invalid[i];
+            assertFalse(BootRecoveryPolicy.validGalleryGeometry(bad, 3, true, false));
+        }
+    }
     @Test public void systemOperationsRequireBothCurrentForegroundAndWindow() {
         assertTrue(BootRecoveryPolicy.isCurrentSystemWindow(3, 3, 6, 6, true));
         assertFalse(BootRecoveryPolicy.isCurrentSystemWindow(3, 4, 6, 6, true));
