@@ -55,6 +55,12 @@ public final class BootRecoveryPolicy {
         return foreground && requestEpoch == currentEpoch && requestWindow == currentWindow;
     }
 
+    /** Equal inset values in a new actual window are a new OS event. */
+    public static boolean shouldPublishInsets(String signature, String previous,
+            long generation, long previousGeneration) {
+        return generation != previousGeneration || !signature.equals(previous);
+    }
+
     /** Only a sample of the current focused startup window can drive recovery. */
     public static boolean isCurrentPaintSample(long sampleGeneration, long currentGeneration,
             int sampleWidth, int sampleHeight, int currentWidth, int currentHeight,

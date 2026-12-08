@@ -27,6 +27,7 @@ public class SystemInsetsPlugin extends Plugin {
     // Only delivered OS events participate in event deduplication. Snapshot
     // reads are independent and must not suppress the next real push.
     private String lastPublishedInsets = null;
+    private long lastPublishedWindow = Long.MIN_VALUE;
     // Process-wide sequence avoids out-of-order deliveries between OS
     // events and explicit reads, including plugin recreation.
     private static final java.util.concurrent.atomic.AtomicLong NEXT_REVISION =
@@ -95,7 +96,6 @@ public class SystemInsetsPlugin extends Plugin {
             lastPublishedInsets = null;
             return;
         }
-        if (signature.equals(lastPublishedInsets)) return;
         // Activity recreation can deliver one final WindowInsets callback
         // after the old Capacitor JavaScript bridge has been detached.
         // The old listener then throws "triggerEvent of undefined" and
@@ -104,12 +104,16 @@ public class SystemInsetsPlugin extends Plugin {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()
                 || getBridge() == null || getBridge().getWebView() == null
                 || !getBridge().getWebView().isAttachedToWindow()) return;
+        final long generation = activityWindow(activity);
+        if (!BootRecoveryPolicy.shouldPublishInsets(signature, lastPublishedInsets,
+                generation, lastPublishedWindow)) return;
         try {
             // The signature above intentionally excludes this sequence,
             // so identical physical OS events still coalesce.
             next.put("revision", NEXT_REVISION.incrementAndGet());
             notifyListeners("insetsChanged", next, false);
             lastPublishedInsets = signature;
+            lastPublishedWindow = generation;
         } catch (RuntimeException unavailable) {
             // A detached bridge must not throw from OS layout dispatch.
             // Leave the signature uncommitted for the next real measurement.

@@ -64,6 +64,12 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.isCurrentSystemWindow(3, 3, 6, 7, true));
         assertFalse(BootRecoveryPolicy.isCurrentSystemWindow(3, 3, 6, 6, false));
     }
+    @Test public void equalInsetsAreDeduplicatedOnlyWithinTheSameWindow() {
+        assertTrue(BootRecoveryPolicy.shouldPublishInsets("24:32", null, 4, 4));
+        assertFalse(BootRecoveryPolicy.shouldPublishInsets("24:32", "24:32", 4, 4));
+        assertTrue(BootRecoveryPolicy.shouldPublishInsets("24:32", "24:32", 5, 4));
+        assertTrue(BootRecoveryPolicy.shouldPublishInsets("24:18", "24:32", 4, 4));
+    }
     @Test public void invalidPaintSampleDoesNotRetireLaterSameWindowLayout() {
         long window = 4, oldPaint = 7, currentPaint = 8;
         assertTrue(BootRecoveryPolicy.isCurrentLayoutReceipt(window, window, true));

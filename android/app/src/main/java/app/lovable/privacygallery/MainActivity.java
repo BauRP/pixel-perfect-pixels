@@ -71,6 +71,15 @@ public class MainActivity extends BridgeActivity {
         layoutWindowGeneration++;
         paintWindowGeneration++;
     }
+    /** Existing bounded reloads must not retain proof from the old document. */
+    private void retireBootDocument() {
+        retireWindowGeneration();
+        galleryUiReady = false;
+        currentLayoutValid = false;
+        latestUiLayout = null;
+        lastLayoutIssue = "";
+        mainHandler.removeCallbacks(verifyPaint);
+    }
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
     private boolean activityResumed;
@@ -89,7 +98,7 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing() || isDestroyed()
                 || initialPaintVerified || SystemClock.elapsedRealtime() - bootStartedAt > 45_000L
                 || !BootRecoveryPolicy.canSamplePaint(galleryUiReady, currentLayoutValid)
-                || bootRecoveryView != null || !hasWindowFocus() || paintCopyPending) return;
+                || bootRecoveryView != null || !activityResumed || !hasWindowFocus() || paintCopyPending) return;
         View decor = getWindow().getDecorView();
         if (decor.getWidth() < 100 || decor.getHeight() < 100) return;
         final int sourceWidth = decor.getWidth();
@@ -116,10 +125,10 @@ public class MainActivity extends BridgeActivity {
                     View current = getWindow().getDecorView();
                     if (!BootRecoveryPolicy.isCurrentPaintSample(generation, paintWindowGeneration,
                             sourceWidth, sourceHeight, current.getWidth(), current.getHeight(),
-                            hasWindowFocus(), SystemClock.elapsedRealtime() - bootStartedAt)) {
+                            activityResumed && hasWindowFocus(), SystemClock.elapsedRealtime() - bootStartedAt)) {
                         // A current foreground window may still use the existing
                         // bounded startup verification, not the retired sample.
-                        if (hasWindowFocus() && SystemClock.elapsedRealtime() - bootStartedAt < 40_000L)
+                        if (activityResumed && hasWindowFocus() && SystemClock.elapsedRealtime() - bootStartedAt < 40_000L)
                             schedulePaintVerification();
                         return;
                     }
@@ -145,7 +154,7 @@ public class MainActivity extends BridgeActivity {
                     WebView web = getBridge() == null ? null : getBridge().getWebView();
                     if (web != null && isEmulatorRuntime() && !softwarePaintRetryAttempted) {
                         softwarePaintRetryAttempted = true;
-                        galleryUiReady = false;
+                        retireBootDocument();
                         // Switch rendering only after a verified blank frame,
                         // never for normally working gallery/video sessions.
                         web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
@@ -434,6 +443,7 @@ public class MainActivity extends BridgeActivity {
             web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             Log.w("NovaGalleryBoot", "Startup software compositor fallback (no React geometry)");
         }
+        retireBootDocument();
         web.stopLoading();
         web.reload();
         // Only one automatic reload. If the renderer stays blank, native

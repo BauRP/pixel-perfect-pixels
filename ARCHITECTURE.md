@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-08: existing bounded startup reloads retire prior native layout and paint generations before reloading, including accepted layout metrics. PixelCopy admission and receipt require resumed foreground focus. Native inset event deduplication is scoped to actual Activity window generation as well as the measured signature; identical insets on a new window remain deliverable.
+
 > 2026-12-08: parser recovery recognizes existing React boot recovery surfaces and the required local polyfill resource failure. The legacy static guard matches the narrow script-resource exception policy. Signed archive admission requires the exact single-root, inline recovery, local polyfill, module order, not merely asset equality.
 
 > 2026-12-08: parser recovery handles failed module resources immediately, defers pre-root errors until DOMContentLoaded, and removes only its own loading placeholder. Signed APK/AAB payload admission requires the actual official Capacitor plugin class registry (App, Filesystem, Preferences, StatusBar); custom native registration is unchanged.
