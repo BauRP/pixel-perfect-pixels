@@ -230,6 +230,17 @@ export function initSystemInsets(): void {
   // but coalesce the bridge reads into a single bounded timer per burst.
   let queuedWindowRefresh = false;
   let windowRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  const retireWindow = () => {
+    windowVersion++;
+    needsForegroundSnapshot = true;
+    if (pendingRetry !== undefined) clearTimeout(pendingRetry);
+    pendingRetry = undefined;
+    pendingRetryCount = 0;
+    if (windowRefreshTimer !== undefined) clearTimeout(windowRefreshTimer);
+    windowRefreshTimer = undefined;
+    queuedWindowRefresh = false;
+    markInsetsPending();
+  };
   const refreshForWindow = (immediate = false) => {
     if (!visible()) return;
     // Multi-window/fold resize need not dispatch orientationchange. Retire
@@ -238,15 +249,8 @@ export function initSystemInsets(): void {
     if (window.innerWidth !== windowWidth || window.innerHeight !== windowHeight) {
       windowWidth = window.innerWidth;
       windowHeight = window.innerHeight;
-      windowVersion++;
-      // Each real size change gets a fresh bounded retry budget. A same-size
-      // scroll/resize notification must never replenish exhausted retries.
-      if (pendingRetry !== undefined) clearTimeout(pendingRetry);
-      pendingRetry = undefined;
-      pendingRetryCount = 0;
-      // Preserve cached padding, but not its proof of safe current geometry.
-      needsForegroundSnapshot = true;
-      markInsetsPending();
+      // Same-size scroll/resize notifications cannot replenish retries.
+      retireWindow();
     }
     nativeResubscribe?.();
     if (immediate) {
@@ -283,22 +287,20 @@ export function initSystemInsets(): void {
   window.addEventListener("focus", () => {
     if (lostWindowFocus && visible()) {
       lostWindowFocus = false;
-      windowVersion++;
-      needsForegroundSnapshot = true;
-      if (pendingRetry !== undefined) clearTimeout(pendingRetry);
-      pendingRetry = undefined;
-      pendingRetryCount = 0;
-      markInsetsPending();
+      retireWindow();
     }
     refreshForLifecycle();
   });
-  window.addEventListener("pageshow", refreshForLifecycle);
+  window.addEventListener("pageshow", (event: PageTransitionEvent) => {
+    // Restored documents can retain their prior dimensions and CSS, but
+    // native window ownership and outstanding replies must be refreshed.
+    if (event.persisted && visible()) retireWindow();
+    refreshForLifecycle();
+  });
   window.addEventListener("orientationchange", () => {
     // A reply captured in the old orientation is not the current safe area.
     // Keep the last measured layout until the new native measurement arrives.
-    windowVersion++;
-    needsForegroundSnapshot = true;
-    markInsetsPending();
+    retireWindow();
     refreshForLifecycle();
   });
   window.visualViewport?.addEventListener("resize", () => refreshForWindow());
@@ -307,15 +309,7 @@ export function initSystemInsets(): void {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refreshForLifecycle();
     else if (document.visibilityState === "hidden") {
-      windowVersion++;
-      needsForegroundSnapshot = true;
-      markInsetsPending();
-      if (windowRefreshTimer !== undefined) clearTimeout(windowRefreshTimer);
-      windowRefreshTimer = undefined;
-      queuedWindowRefresh = false;
-      if (pendingRetry !== undefined) clearTimeout(pendingRetry);
-      pendingRetry = undefined;
-      pendingRetryCount = 0;
+      retireWindow();
     }
   });
 }

@@ -84,8 +84,7 @@ export function nextBootOverlay(state: ReturnType<typeof nativeStartupState>, pr
 }
 
 /** Route mount/unmount evidence, not ordinary gallery thumbnail mutations. */
-function containsRouteMarker(nodes: NodeList): boolean {
-  const selector = "[data-nova-route-content]";
+function containsMarker(nodes: NodeList, selector: string): boolean {
   return Array.from(nodes).some(node => {
     if (node.nodeType !== 1) return false;
     const element = node as Element;
@@ -93,8 +92,14 @@ function containsRouteMarker(nodes: NodeList): boolean {
   });
 }
 export function hasRemovedRouteMarker(records: ReadonlyArray<Pick<MutationRecord, "removedNodes">>): boolean {
-  return records.some(record => containsRouteMarker(record.removedNodes));
+  return records.some(record => containsMarker(record.removedNodes, "[data-nova-route-content]"));
 }
 export function hasRouteMarkerMutation(records: ReadonlyArray<Pick<MutationRecord, "addedNodes" | "removedNodes">>): boolean {
-  return records.some(record => containsRouteMarker(record.addedNodes) || containsRouteMarker(record.removedNodes));
+  return records.some(record => containsMarker(record.addedNodes, "[data-nova-route-content]") || containsMarker(record.removedNodes, "[data-nova-route-content]"));
+}
+
+/** Only changes that can affect nativeStartupState should wake its monitor. */
+export function hasStartupMarkerMutation(records: ReadonlyArray<Pick<MutationRecord, "addedNodes" | "removedNodes">>): boolean {
+  const selector = "[data-nova-route-content], [data-app-shell], [data-bottom-nav], [data-nova-privacy-screen], [data-nova-react-recovery], [data-nova-error], [data-nova-route-recovery]";
+  return records.some(record => containsMarker(record.addedNodes, selector) || containsMarker(record.removedNodes, selector));
 }

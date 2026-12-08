@@ -109,6 +109,21 @@ it("does not publish inset reads captured before orientation or window size chan
       await vi.advanceTimersByTimeAsync(200);
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("22px");
       expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+      let beforePageRestore!: (value: typeof good & {revision: number}) => void;
+      mock.read.mockImplementationOnce(() => new Promise(resolve => { beforePageRestore = resolve; }));
+      refreshSystemInsetsForViewport();
+      await vi.advanceTimersByTimeAsync(1);
+      const restored = new Event("pageshow");
+      Object.defineProperty(restored, "persisted", {value: true});
+      window.dispatchEvent(restored);
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+      mock.read.mockResolvedValue({...good,bottom:24,revision:18});
+      beforePageRestore({...good,bottom:99,revision:17});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("22px");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("24px");
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
     } finally {
       if(originalWidth) Object.defineProperty(window,"innerWidth",originalWidth);
       else Reflect.deleteProperty(window,"innerWidth");

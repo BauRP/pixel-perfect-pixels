@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-08: native boot monitor filters child mutations by the seven startup surface markers, keeping its independent root acknowledgement observer. Insets window retirement shares one cancellation/reset path for actual resize, orientation, hide, regained focus and persisted page restoration. Cached measured padding remains, but old native reads cannot certify the restored document.
+
 > 2026-12-08: layout rate-limit state is separate from an actual asynchronous native receipt; synchronous submission cannot certify readiness. Route replacement renews bounded measurements and first acknowledgement recheck. Insets reads from before a blur/focus transition are retired even when viewport dimensions remain unchanged; cached CSS padding is preserved pending the fresh measurement.
 
 > 2026-12-08: existing bounded startup reloads retire prior native layout and paint generations before reloading, including accepted layout metrics. PixelCopy admission and receipt require resumed foreground focus. Native inset event deduplication is scoped to actual Activity window generation as well as the measured signature; identical insets on a new window remain deliverable.

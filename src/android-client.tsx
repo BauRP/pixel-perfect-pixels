@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay, hasStartupMarkerMutation } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
@@ -124,7 +124,12 @@ function NativeRouterBootMonitor() {
       clearTimeout(showLoading);
       clearTimeout(showRecovery);
     };
-    const observer = new MutationObserver(check);
+    // While native acknowledgement is pending, the gallery may already
+    // populate thousands of thumbnails. Only startup surface changes can
+    // change this monitor's decision; do not re-query the DOM for each tile.
+    const observer = new MutationObserver(records => {
+      if (hasStartupMarkerMutation(records)) check();
+    });
     const mount = document.getElementById("root");
     if (mount) observer.observe(mount, { childList: true, subtree: true });
     // AppShell sets this marker after Android geometry and tabs are verified.

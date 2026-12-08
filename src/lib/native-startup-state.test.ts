@@ -145,3 +145,22 @@ it("restores loading if a route disappears after the loading deadline but before
   expect(nextBootOverlay("waiting-for-shell", "quiet", false, true)).toBe("loading");
   expect(nextBootOverlay("waiting-for-route", "quiet", false, false)).toBe("quiet");
 });
+
+it("filters startup monitor photo updates but observes every readiness surface", async () => {
+  const {hasStartupMarkerMutation} = await import("./native-startup-state");
+  const root = document.createElement("div");
+  const observer = new MutationObserver(() => {});
+  observer.observe(root, {childList: true, subtree: true});
+  try {
+    for (const marker of ["data-nova-route-content", "data-app-shell", "data-bottom-nav", "data-nova-privacy-screen", "data-nova-react-recovery", "data-nova-error", "data-nova-route-recovery"]) {
+      const wrapper = document.createElement("section");
+      wrapper.innerHTML = "<div " + marker + "></div>";
+      root.append(wrapper);
+      expect(hasStartupMarkerMutation(observer.takeRecords())).toBe(true);
+      wrapper.firstElementChild!.append(document.createElement("img"));
+      expect(hasStartupMarkerMutation(observer.takeRecords())).toBe(false);
+      wrapper.remove();
+      expect(hasStartupMarkerMutation(observer.takeRecords())).toBe(true);
+    }
+  } finally { observer.disconnect(); }
+});
