@@ -94,6 +94,21 @@ it("does not publish inset reads captured before orientation or window size chan
       await vi.advanceTimersByTimeAsync(200);
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("20px");
       expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+      // A permission dialog can return focus at exactly the same size.
+      let beforeFocus!: (value: typeof good & {revision: number}) => void;
+      mock.read.mockImplementationOnce(() => new Promise(resolve => { beforeFocus = resolve; }));
+      refreshSystemInsetsForViewport();
+      await vi.advanceTimersByTimeAsync(1);
+      window.dispatchEvent(new Event("blur"));
+      window.dispatchEvent(new Event("focus"));
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+      mock.read.mockResolvedValue({...good,bottom:22,revision:16});
+      beforeFocus({...good,bottom:98,revision:15});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("20px");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("22px");
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
     } finally {
       if(originalWidth) Object.defineProperty(window,"innerWidth",originalWidth);
       else Reflect.deleteProperty(window,"innerWidth");

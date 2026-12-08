@@ -332,3 +332,19 @@ it("wakes current measurement when a retired physical slot frees without accepti
   expect(publish.isAcknowledged(evidence)).toBe(false);
   publish.dispose();
 });
+
+it("never certifies a synchronous submission as a native receipt", async () => {
+  let now = 100;
+  const send = vi.fn().mockReturnValueOnce(undefined).mockResolvedValueOnce(undefined);
+  const notify = vi.fn();
+  const publish = createLayoutSignalPublisher(send, 10000, () => now, notify);
+  expect(publish(evidence)).toBe(true);
+  expect(publish.isAcknowledged(evidence)).toBe(false);
+  expect(notify).not.toHaveBeenCalled();
+  expect(publish(evidence)).toBe(false);
+  now += 10000;
+  expect(publish(evidence)).toBe(true);
+  await Promise.resolve();
+  expect(publish.isAcknowledged(evidence)).toBe(true);
+  publish.dispose();
+});

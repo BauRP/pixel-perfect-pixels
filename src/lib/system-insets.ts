@@ -276,7 +276,22 @@ export function initSystemInsets(): void {
   // A native listener may deliver its initial snapshot synchronously.
   // All window retirement handlers must exist before registration.
   if (visible()) subscribeInsets();
-  window.addEventListener("focus", refreshForLifecycle);
+  // Native focus ownership can change without viewport dimensions or
+  // document visibility changing (e.g. a system permission dialog).
+  let lostWindowFocus = false;
+  window.addEventListener("blur", () => { lostWindowFocus = true; });
+  window.addEventListener("focus", () => {
+    if (lostWindowFocus && visible()) {
+      lostWindowFocus = false;
+      windowVersion++;
+      needsForegroundSnapshot = true;
+      if (pendingRetry !== undefined) clearTimeout(pendingRetry);
+      pendingRetry = undefined;
+      pendingRetryCount = 0;
+      markInsetsPending();
+    }
+    refreshForLifecycle();
+  });
   window.addEventListener("pageshow", refreshForLifecycle);
   window.addEventListener("orientationchange", () => {
     // A reply captured in the old orientation is not the current safe area.

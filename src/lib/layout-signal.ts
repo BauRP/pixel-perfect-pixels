@@ -24,6 +24,7 @@ export function createLayoutSignalPublisher(
   dispose: () => void;
 } {
   let lastSignature: string | null = null;
+  let acknowledgedSignature: string | null = null;
   let lastSentAt = Number.NEGATIVE_INFINITY;
   let disposed = false;
   let lastObservedValid: boolean | undefined;
@@ -32,6 +33,7 @@ export function createLayoutSignalPublisher(
   let flight: { timer?: ReturnType<typeof setTimeout> } | null = null;
   const forget = () => {
     lastSignature = null;
+    acknowledgedSignature = null;
     lastSentAt = Number.NEGATIVE_INFINITY;
   };
   const send = (signal: NativeLayoutSignal): boolean => {
@@ -42,6 +44,8 @@ export function createLayoutSignalPublisher(
     // A synchronous throw retains the previous retry behavior. No flight
     // is acquired until the bridge actually returns a promise.
     const result = publish(signal);
+    // A synchronous submission is rate-limit evidence, not a receipt.
+    acknowledgedSignature = null;
     if (result !== undefined) {
       const lease: { timer?: ReturnType<typeof setTimeout> } = {};
       flight = lease;
@@ -71,6 +75,7 @@ export function createLayoutSignalPublisher(
           return;
         }
         lastSignature = signature;
+        acknowledgedSignature = signature;
         lastSentAt = clock();
         try { onAcknowledged?.(signal); } catch { /* observer may be disposed */ }
       };
@@ -106,7 +111,7 @@ export function createLayoutSignalPublisher(
     observe,
     invalidate,
     isAcknowledged: (signal: NativeLayoutSignal) =>
-      !disposed && flight === null && lastSignature === JSON.stringify(signal),
+      !disposed && flight === null && acknowledgedSignature === JSON.stringify(signal),
     dispose: () => {
       disposed = true;
       invalidate();

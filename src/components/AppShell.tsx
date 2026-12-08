@@ -315,6 +315,11 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
           !routeSlot?.querySelector("[data-nova-route-content]"))) {
         clearGalleryLayoutReadiness(document.documentElement);
         publishLayout.invalidate();
+        // A genuinely replaced route is a new startup measurement target.
+        // Do not inherit the exhausted retry budget of its predecessor.
+        watchdogChecks = 0;
+        insetRetryCount = 0;
+        initialAckRechecked = false;
       }
       schedule();
     });
@@ -343,6 +348,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         // A new foreground generation has one fresh bounded budget.
         watchdogChecks = 0;
         insetRetryCount = 0;
+        initialAckRechecked = false;
         schedule();
       }
     };
