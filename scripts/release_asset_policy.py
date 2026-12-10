@@ -59,6 +59,8 @@ def verify_signed_provenance(lines, tag, source_sha, run_id=None, evidence=None)
             "sdk37_checkpoint_run_attempt": r"[1-9][0-9]*",
             "offline_asset_count": r"[1-9][0-9]*",
             "offline_asset_manifest_sha256": r"[0-9a-f]{64}",
+            "native_dex_count": r"[1-9][0-9]*",
+            "native_dex_manifest_sha256": r"[0-9a-f]{64}",
             "previous_signed_candidate": r"(?:none|nova-gallery-signed-rc-[1-9][0-9]{0,8}-a[1-9][0-9]*)",
         }
         for key, pattern in fields.items():

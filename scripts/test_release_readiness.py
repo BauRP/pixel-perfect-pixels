@@ -87,6 +87,7 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
                     "full_matrix_run_attempt=1", "sdk37_checkpoint_run_id=456",
                     "sdk37_checkpoint_run_attempt=2", "offline_asset_count=10",
                     "offline_asset_manifest_sha256=" + "c"*64,
+                    "native_dex_count=2", "native_dex_manifest_sha256=" + "d"*64,
                     "previous_signed_candidate=none"]
         lines = ["source_sha=" + sha, "version_code=257", "run_attempt=2",
                  "run_id=789", "variant=release", "min_sdk=24", "target_sdk=37"] + evidence

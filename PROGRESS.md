@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK403 PASS on f9ab66c; explicit full matrix361 started all API24–37 + AOSP, producer/AOSP33 PASS, AOSP29/30 FAIL, other jobs not final at review. SDK37-336 compile PASS/runtime running. No new code in this evidence-only update.
+> APK403 and SDK37-336 PASS on f9ab66c. Matrix361 full coverage, legacy API29/30/31/33 and AOSP29/30 FAIL; API27 FAIL reason not yet available. New package CI unconfirmed.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -19,10 +19,16 @@
 - 8\. 🟢 **Удаление и восстановление** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. Стабильность запуска 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜ **99,9%** · 0
-- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,2%** · 0
+- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,5%** · 🟢 +0,3 п.п.
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,83%; предыдущий: 99,83%; прирост 0 п.п.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,85%; предыдущий: 99,83%; прирост +0,03 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — паритет нативного исполняемого кода APK/AAB и охват выявленных renderer stalls
+
+- Родитель ede504989a24e9d8561da41507842085faa70163; точный SHA — коммит с этой записью. Android17 +0,3 п.п. за реализацию проверки native DEX parity: оба реальных release archives теперь обязаны содержать непрерывный classes.dex/classes2.dex/... набор, согласованный размер/header, внутреннюю DEX signature/checksum и побайтовое соответствие SHA256. Потоковое чтение без распаковки; count/manifest SHA256 входят в прежний независимый payload receipt и signed provenance admission. Адресные Python fixtures. Существующие SDK37 и signed workflow уже вызывают CLI; новых зависимостей/подписей/разрешений нет. Реальная AGP parity ещё не подтверждена, несовпадение блокирует выпуск до выяснения.
+- Стабильность запуска 99,9%: matrix361 Google31 воспроизвёл тот же профиль 6/105 failures, 6 blank, 13 accepted layouts, 1 raw JS reply/1 logical ack, 3 DOM callback timeouts; Google33 6/105, 6 blank, 13 accepted, 0 replies/acks, 3 timeouts. Расширен уже существующий emulator-only WebViewRenderProcessClient observer с API29/33 на фактически затронутые API30/31; real devices, GPU, recovery policy и сроки не изменены. JVM/instrumentation policy cases обновлены. Это диагностическое изменение, не исправление black screen.
+- [APK403](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48628412564) PASS; [SDK37-336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48628412906) PASS. [Matrix361](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48628413386) при сверке: producer, API24/28/32/34/35/36/37, AOSP33 PASS; API27/29/30/31/33, AOSP29/30 FAIL; API25/26 выполнялись. API27 причина не доступна в полученном логе. Новый пакет запрашивает полный checkpoint на точном SHA; существующая matrix361 не отменяется. Signed RC заблокирован. Не заявлять root cause или 100%. Устройства владельца отдельно. AGENTS2.md неизменён, данные, design, SDK, permissions, ads и signing неизменны.
 
 ## 2026-12-11 — фактический результат полного checkpoint, блокер старого renderer
 

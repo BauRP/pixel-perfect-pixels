@@ -534,9 +534,9 @@ public class MainActivity extends BridgeActivity {
      * composition without evidence. Diagnostic only; never kill a renderer,
      * reload a user's screen, or log a URL/photo/private directory.
      *
-     * Android API 29 introduced WebViewRenderProcessClient. Restrict this
-     * observer to disposable API 29/33 emulator images where the startup
-     * failure has been reproduced, not personal devices.
+     * Android API 29 introduced WebViewRenderProcessClient. Matrix361
+     * reproduced the same stall on API31 as well as 29/30/33. Observe only
+     * affected disposable emulator images, not personal devices.
      */
     private void installEmulatorRendererHealthObserver(WebView web) {
         if (web == null || !isEmulatorRuntime()

@@ -2,6 +2,9 @@
 import argparse
 import hashlib
 import json
+import re
+import struct
+import zlib
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, unquote
@@ -193,10 +196,70 @@ def verify_payload(apk: Path, aab: Path):
     return len(installed), hashlib.sha256(manifest).hexdigest()
 
 
+def native_dex_manifest(archive: Path, bundle: bool):
+    """Bind the actual executable base code, independent of ZIP metadata.
+
+    AGP's APK and base AAB consume the same release dex output. Stream
+    the original bytes; do not unpack archives or load entire dex files.
+    """
+    prefix = "base/dex/" if bundle else ""
+    result = {}
+    with ZipFile(archive) as package:
+        for entry in package.infolist():
+            name = entry.filename
+            if not name.startswith(prefix):
+                continue
+            leaf = name[len(prefix):]
+            if "/" in leaf or not leaf.startswith("classes") or not leaf.endswith(".dex"):
+                continue
+            if not re.fullmatch(r"classes(?:[2-9]|[1-9][0-9]+)?\.dex", leaf):
+                raise ValueError("Unexpected native dex filename")
+            if leaf in result or entry.is_dir() or entry.file_size < 112:
+                raise ValueError("Missing or ambiguous native dex payload")
+            digest = hashlib.sha256()
+            signature = hashlib.sha1()
+            with package.open(entry) as stream:
+                header = stream.read(112)
+                if (len(header) != 112 or not re.fullmatch(rb"dex\n0[0-9]{2}\x00", header[:8])
+                        or struct.unpack_from("<I", header, 32)[0] != entry.file_size
+                        or struct.unpack_from("<I", header, 36)[0] < 112
+                        or struct.unpack_from("<I", header, 40)[0] != 0x12345678):
+                    raise ValueError("Invalid native dex header")
+                digest.update(header)
+                signature.update(header[32:])
+                checksum = zlib.adler32(header[12:])
+                total = len(header)
+                for block in iter(lambda: stream.read(65536), b""):
+                    total += len(block)
+                    digest.update(block)
+                    signature.update(block)
+                    checksum = zlib.adler32(block, checksum)
+                if (total != entry.file_size or signature.digest() != header[12:32]
+                        or checksum & 0xffffffff != struct.unpack_from("<I", header, 8)[0]):
+                    raise ValueError("Invalid native dex checksum or signature")
+            result[leaf] = (entry.file_size, digest.hexdigest())
+    # Android discovers classes.dex, classes2.dex, ... as one sequence.
+    expected = {"classes.dex"} | {f"classes{i}.dex" for i in range(2, len(result) + 1)}
+    if result.keys() != expected:
+        raise ValueError("Missing or noncontiguous native dex payload")
+    return result
+
+
+def verify_native_dex_pair(apk: Path, aab: Path):
+    installed = native_dex_manifest(apk, False)
+    store = native_dex_manifest(aab, True)
+    if installed != store:
+        raise ValueError("APK/AAB native dex bytes differ")
+    manifest = json.dumps(installed, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return len(installed), hashlib.sha256(manifest).hexdigest()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("apk", type=Path)
     parser.add_argument("aab", type=Path)
     args = parser.parse_args()
     count, digest = verify_payload(args.apk, args.aab)
+    dex_count, dex_digest = verify_native_dex_pair(args.apk, args.aab)
     print(f"offline_asset_count={count}\noffline_asset_manifest_sha256={digest}")
+    print(f"native_dex_count={dex_count}\nnative_dex_manifest_sha256={dex_digest}")

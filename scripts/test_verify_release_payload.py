@@ -1,10 +1,13 @@
 import json
+import hashlib
+import struct
+import zlib
 from pathlib import Path
 import tempfile
 import unittest
 import warnings
 from zipfile import ZipFile
-from verify_release_payload import verify_payload, REQUIRED_NATIVE_PLUGINS
+from verify_release_payload import verify_payload, verify_native_dex_pair, REQUIRED_NATIVE_PLUGINS
 
 
 class ReleasePayloadTest(unittest.TestCase):
@@ -32,6 +35,43 @@ class ReleasePayloadTest(unittest.TestCase):
     def pair(self, assets=None, other=None):
         self.write(self.apk, "assets/", self.assets if assets is None else assets)
         self.write(self.aab, "base/assets/", self.assets if other is None else other)
+
+    @staticmethod
+    def dex_fixture(body=b"native-code"):
+        # Structural fixture for the archive contract, not an executable DEX.
+        data = bytearray(112) + body
+        data[:8] = b"dex\n039\x00"
+        struct.pack_into("<III", data, 32, len(data), 112, 0x12345678)
+        data[12:32] = hashlib.sha1(data[32:]).digest()
+        struct.pack_into("<I", data, 8, zlib.adler32(data[12:]))
+        return bytes(data)
+
+    def dex_pair(self, installed, store):
+        self.write(self.apk, "", installed)
+        self.write(self.aab, "base/dex/", store)
+
+    def test_native_dex_parity_and_contiguous_multidex(self):
+        dex = {"classes.dex": self.dex_fixture(), "classes2.dex": self.dex_fixture(b"second")}
+        self.dex_pair(dex, dict(reversed(list(dex.items()))))
+        count, digest = verify_native_dex_pair(self.apk, self.aab)
+        self.assertEqual(count, 2)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+        for changed in ({}, {"classes.dex": dex["classes.dex"]},
+                        {**dex, "classes2.dex": self.dex_fixture(b"changed")},
+                        {"classes.dex": dex["classes.dex"], "classes3.dex": dex["classes2.dex"]},
+                        {**dex, "classes2.dex": b""},
+                        {**dex, "classes2.dex": dex["classes2.dex"][:-1]+b"x"},
+                        {**dex, "classes02.dex": dex["classes2.dex"]}):
+            with self.subTest(changed=list(changed)), self.assertRaises(ValueError):
+                self.dex_pair(dex, changed)
+                verify_native_dex_pair(self.apk, self.aab)
+        self.dex_pair(dex, dex)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with ZipFile(self.aab, "a") as package:
+                package.writestr("base/dex/classes.dex", dex["classes.dex"])
+        with self.assertRaises(ValueError):
+            verify_native_dex_pair(self.apk, self.aab)
 
     def test_matching_payload_and_stable_digest(self):
         self.pair()

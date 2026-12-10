@@ -4,6 +4,15 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class BootRecoveryPolicyTest {
+    @Test public void rendererObservationCoversReproducedMatrix361FailuresOnly() {
+        for (int sdk : new int[]{29,30,31,33}) {
+            assertTrue(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
+            assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, false));
+        }
+        for (int sdk : new int[]{24,25,26,27,28,32,34,35,36,37}) {
+            assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
+        }
+    }
     @Test public void rejectsPaintFromRetiredWindowOrFocus() {
         assertTrue(BootRecoveryPolicy.isCurrentPaintSample(4, 4, 360, 800, 360, 800, true, 8000));
         assertFalse(BootRecoveryPolicy.isCurrentPaintSample(4, 5, 360, 800, 360, 800, true, 8000));

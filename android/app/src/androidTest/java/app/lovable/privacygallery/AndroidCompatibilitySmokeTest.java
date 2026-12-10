@@ -116,9 +116,11 @@ public class AndroidCompatibilitySmokeTest {
 
     @Test
     public void rendererHealthObserverOnlyTargetsProblematicEmulators() {
-        assertTrue(BootRecoveryPolicy.observeLegacyRendererOnEmulator(29, true));
-        assertTrue(BootRecoveryPolicy.observeLegacyRendererOnEmulator(33, true));
-        for (int sdk : new int[]{24, 26, 28, 30, 31, 32, 34, 35, 36, 37}) {
+        for (int sdk : new int[]{29, 30, 31, 33}) {
+            assertTrue(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
+            assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, false));
+        }
+        for (int sdk : new int[]{24, 25, 26, 27, 28, 32, 34, 35, 36, 37}) {
             assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
         }
         assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(29, false));

@@ -8,11 +8,10 @@ package app.lovable.privacygallery;
 public final class BootRecoveryPolicy {
     private BootRecoveryPolicy() {}
 
-    /** Observe API29/33 emulator renderer health without forcing software
-     * before first paint. Keep bounded software recovery after proven failure.
-     * Previous CI showed early software layer did not fix these blank screens. */
+    /** Observe the reproduced failing API29/30/31/33 emulator renderers.
+     * No renderer, recovery timing or real-device behavior is changed. */
     public static boolean observeLegacyRendererOnEmulator(int sdk, boolean emulator) {
-        return emulator && (sdk == 29 || sdk == 33);
+        return emulator && (sdk == 29 || sdk == 30 || sdk == 31 || sdk == 33);
     }
 
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
