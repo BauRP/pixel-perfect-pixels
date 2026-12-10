@@ -29,6 +29,7 @@ let lastAppliedNativeInsets: Insets | null = null;
 let nativeRefresh: (() => void) | null = null;
 let nativeResubscribe: (() => void) | null = null;
 let nativeViewportRefresh: (() => void) | null = null;
+let nativeRetireRejectedLayout: ((generation: number | undefined) => void) | null = null;
 
 /** The app window may resize without the OS sending a new inset event.
  * Recalculate against the last real snapshot immediately while requesting
@@ -68,7 +69,7 @@ export function initSystemInsets(): void {
   let needsForegroundSnapshot = !visible();
   const markInsetsPending = () => {
     const root = document.documentElement;
-    if (root.dataset.novaInsetsReady === "pending") return;
+    if (root.dataset.novaInsetsReady === "pending" && root.dataset.novaInsetsWindow === undefined) return;
     root.dataset.novaInsetsReady = "pending";
     delete root.dataset.novaInsetsWindow;
     // Retire the gallery acknowledgement immediately, before the next
@@ -93,6 +94,13 @@ export function initSystemInsets(): void {
   const apply = (i: Insets, authoritative = true) => {
     if (!visible()) return;
     if (!isTrustedNativeInsetsSnapshot(i)) {
+      // An explicitly unmeasured reply may still identify a new native
+      // window. Old CSS is retained, but never certifies that window.
+      if (authoritative && i?.measured === false && newerWindow(i) && isNewReceipt(i)) {
+        lastNativeWindow = i.windowGeneration;
+        if (i.revision !== undefined) lastNativeRevision = i.revision;
+        retireWindow();
+      }
       if (!lastAppliedNativeInsets || needsForegroundSnapshot) {
         // No trustworthy measurements yet: retry the native snapshot a
         // bounded number of times without claiming that bars are zero.
@@ -232,6 +240,7 @@ export function initSystemInsets(): void {
         if (!isNewReceipt(event)) return;
         if (newerWindow(event)) {
           lastNativeWindow = event.windowGeneration;
+          if (event.revision !== undefined) lastNativeRevision = event.revision;
           retireWindow();
           refresh();
           return;
@@ -305,6 +314,16 @@ export function initSystemInsets(): void {
     }, 100);
   };
   nativeViewportRefresh = () => refreshForWindow(true);
+  nativeRetireRejectedLayout = generation => {
+    if (!visible()) return;
+    const root = document.documentElement;
+    const stamp = generation === undefined ? undefined : String(generation);
+    // A delayed rejection for an old report must never retire a newer
+    // measured window. Only a still-current ready stamp is affected.
+    if (root.dataset.novaInsetsReady !== "true" || root.dataset.novaInsetsWindow !== stamp) return;
+    retireWindow();
+    refreshForWindow(true);
+  };
   const refreshForLifecycle = () => {
     // A real foreground/window transition can make a previously unavailable
     // Android view measurable. Renew an exhausted startup budget once,
@@ -379,7 +398,17 @@ export async function signalGalleryUiReady(evidence: GalleryLayoutEvidence): Pro
       throw new Error("Native layout bridge not ready");
     return;
   }
-  await nativeInsets.signalUiReady(evidence);
+  try {
+    await nativeInsets.signalUiReady(evidence);
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "LAYOUT_WINDOW_STALE" && evidence.nativeInsetsReady) {
+      // A native rejection can be the only delivered signal that Android
+      // changed its window. Reacquire insets, not the rejected old layout.
+      nativeRetireRejectedLayout?.(evidence.nativeWindowGeneration);
+    }
+    throw error;
+  }
   // Separate actual transport completion from AppShell's current-generation
   // logical acknowledgement. This marker does not authorize readiness.
   if (!loggedRawLayoutReply && evidence.layoutIssue === "OK") {

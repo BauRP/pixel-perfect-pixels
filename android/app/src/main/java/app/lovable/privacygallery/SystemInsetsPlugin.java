@@ -219,7 +219,7 @@ public class SystemInsetsPlugin extends Plugin {
         // Resolve only after the Activity has actually consumed the
         // evidence on the UI thread, not merely queued a Runnable.
         ((MainActivity) activity).onGalleryUiReady(call.getData(), call::resolve,
-                () -> call.reject("Gallery layout evidence unavailable"));
+                reason -> call.reject("Gallery layout evidence unavailable", reason));
     }
 
     @PluginMethod
@@ -270,6 +270,8 @@ public class SystemInsetsPlugin extends Plugin {
             ViewCompat.requestApplyInsets(source);
             JSObject pending = new JSObject();
             pending.put("measured", false);
+            pending.put("windowGeneration", nativeWindow);
+            pending.put("revision", NEXT_REVISION.incrementAndGet());
             if (!firstPendingLogged) {
                 firstPendingLogged = true;
                 android.util.Log.i("NovaGalleryBoot", "Insets bridge pending reply");

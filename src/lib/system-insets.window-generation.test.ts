@@ -1,8 +1,8 @@
 import { expect,it,vi } from "vitest";
-const mock=vi.hoisted(()=>({read:vi.fn(),register:vi.fn()}));
+const mock=vi.hoisted(()=>({read:vi.fn(),register:vi.fn(),signal:vi.fn()}));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{isNativePlatform:()=>true},
-  registerPlugin:()=>({getInsets:mock.read,addListener:mock.register}),
+  registerPlugin:()=>({getInsets:mock.read,addListener:mock.register,signalUiReady:mock.signal}),
 }));
 it("does not publish inset reads captured before orientation or window size changes",async()=>{
   vi.useFakeTimers();
@@ -11,7 +11,7 @@ it("does not publish inset reads captured before orientation or window size chan
     let push!:(value:typeof good & {revision?:number})=>void;
     mock.register.mockImplementation(async(_name,callback)=>{push=callback;return {remove:async()=>{}};});
     mock.read.mockResolvedValue(good);
-    const {initSystemInsets,refreshSystemInsetsForViewport}=await import("./system-insets");
+    const {initSystemInsets,refreshSystemInsetsForViewport,signalGalleryUiReady}=await import("./system-insets");
     initSystemInsets();
     await vi.advanceTimersByTimeAsync(200);
     expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("32px");
@@ -160,6 +160,32 @@ it("does not publish inset reads captured before orientation or window size chan
       push({...same,bottom:99,revision:24,windowGeneration:7} as typeof same);
       expect(document.documentElement.dataset.novaInsetsWindow).toBe("8");
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("24px");
+
+      // No JS focus event or native push: an explicit native rejection
+      // still renews the old inset measurement once, without guessing.
+      const evidence = { viewportWidth:360,viewportHeight:780,navBottom:780,
+        navWidth:360,navHeight:72,navInnerBottom:756,navInnerLeft:0,navInnerRight:360,
+        links:3,minLinkWidth:48,minLinkHeight:48,maxLinkBottom:756,minLinkLeft:0,
+        maxLinkRight:360,contentTop:24,safeTop:24,nativeInsetsReady:true,
+        imeOpen:false,layoutIssue:"OK",nativeWindowGeneration:8 };
+      const stale = {code:"LAYOUT_WINDOW_STALE"};
+      mock.signal.mockRejectedValue(stale);
+      let pendingWindow!: (value: typeof same) => void;
+      mock.read.mockImplementationOnce(() => new Promise(resolve => { pendingWindow=resolve; }));
+      await expect(signalGalleryUiReady(evidence)).rejects.toEqual(stale);
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+      expect(document.documentElement.dataset.novaInsetsWindow).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      pendingWindow({...same,measured:false,revision:25,windowGeneration:9});
+      mock.read.mockResolvedValue({...same,bottom:30,revision:26,windowGeneration:9});
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.documentElement.dataset.novaInsetsWindow).toBe("9");
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("30px");
+      const beforeLateRejection=mock.read.mock.calls.length;
+      await expect(signalGalleryUiReady(evidence)).rejects.toEqual(stale);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mock.read).toHaveBeenCalledTimes(beforeLateRejection);
+      expect(document.documentElement.dataset.novaInsetsWindow).toBe("9");
     } finally {
       if(originalWidth) Object.defineProperty(window,"innerWidth",originalWidth);
       else Reflect.deleteProperty(window,"innerWidth");

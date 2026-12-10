@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 from release_readiness import MATRIX, CHECKPOINT, select_run, verify_jobs
 from verify_release_version import verify_version, latest_signed_candidate
-from release_asset_policy import verify_uploaded_asset, verify_signed_draft
+from release_asset_policy import verify_uploaded_asset, verify_signed_draft, verify_signed_provenance
 
 
 class ReleaseReadinessTest(unittest.TestCase):
@@ -65,6 +65,29 @@ class ReleaseVersionTest(unittest.TestCase):
 
 
 class ReleaseAssetPolicyTest(unittest.TestCase):
+    def test_provenance_matches_independent_signing_runtime_and_payload_receipts(self):
+        sha = "a" * 40
+        tag = "nova-gallery-signed-rc-257-a2"
+        evidence = ["signing_cert_sha256=" + "b"*64, "full_matrix_run_id=123",
+                    "full_matrix_run_attempt=1", "sdk37_checkpoint_run_id=456",
+                    "sdk37_checkpoint_run_attempt=2", "offline_asset_count=10",
+                    "offline_asset_manifest_sha256=" + "c"*64,
+                    "previous_signed_candidate=none"]
+        lines = ["source_sha=" + sha, "version_code=257", "run_attempt=2",
+                 "run_id=789", "variant=release", "min_sdk=24", "target_sdk=37"] + evidence
+        verify_signed_provenance(lines, tag, sha, "789", evidence)
+        for index, field in enumerate(evidence):
+            changed = lines.copy()
+            changed[-len(evidence)+index] = field.split("=")[0] + "=wrong"
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify_signed_provenance(changed, tag, sha, "789", evidence)
+            with self.assertRaises(ValueError):
+                verify_signed_provenance(lines + [field], tag, sha, "789", evidence)
+        with self.assertRaises(ValueError):
+            verify_signed_provenance(lines, tag, sha, "789", evidence[:-1])
+        with self.assertRaises(ValueError):
+            verify_signed_provenance(lines, tag, sha, "789", evidence + evidence[:1])
+
     def test_upload_must_be_complete_before_publication(self):
         digest = "a" * 64
         receipt = dict(name="app-debug.apk", state="uploaded", size=123,

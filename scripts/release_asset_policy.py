@@ -29,7 +29,7 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def verify_signed_provenance(lines, tag, source_sha, run_id=None):
+def verify_signed_provenance(lines, tag, source_sha, run_id=None, evidence=None):
     match = re.fullmatch(r"nova-gallery-signed-rc-([1-9][0-9]{0,8})-a([1-9][0-9]*)", tag)
     if not match or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
         raise ValueError("Invalid signed candidate identity")
@@ -48,9 +48,27 @@ def verify_signed_provenance(lines, tag, source_sha, run_id=None):
     signer = [line for line in lines if line.startswith("signing_cert_sha256=")]
     if len(signer) != 1 or not re.fullmatch(r"signing_cert_sha256=[0-9a-f]{64}", signer[0]):
         raise ValueError("Signed release provenance signer missing or invalid")
+    if evidence is not None:
+        # Compare the downloaded provenance with independently produced
+        # signer, runtime and archive receipts, not just their syntax.
+        fields = {
+            "signing_cert_sha256": r"[0-9a-f]{64}",
+            "full_matrix_run_id": r"[1-9][0-9]*",
+            "full_matrix_run_attempt": r"[1-9][0-9]*",
+            "sdk37_checkpoint_run_id": r"[1-9][0-9]*",
+            "sdk37_checkpoint_run_attempt": r"[1-9][0-9]*",
+            "offline_asset_count": r"[1-9][0-9]*",
+            "offline_asset_manifest_sha256": r"[0-9a-f]{64}",
+            "previous_signed_candidate": r"(?:none|nova-gallery-signed-rc-[1-9][0-9]{0,8}-a[1-9][0-9]*)",
+        }
+        for key, pattern in fields.items():
+            expected = [line for line in evidence if line.startswith(key + "=")]
+            actual = [line for line in lines if line.startswith(key + "=")]
+            if len(expected) != 1 or not re.fullmatch(key + "=" + pattern, expected[0]) or actual != expected:
+                raise ValueError("Signed release provenance evidence mismatch: " + key)
 
 
-def verify_signed_draft(pages, tag, source_sha, files, repository=None, run_id=None):
+def verify_signed_draft(pages, tag, source_sha, files, repository=None, run_id=None, evidence=None):
     candidates = [release for page in pages for release in page
                   if release.get("tag_name") == tag]
     if len(candidates) != 1:
@@ -92,13 +110,18 @@ def verify_signed_draft(pages, tag, source_sha, files, repository=None, run_id=N
     if local["nova-release-checksums.sha256"].read_text(encoding="ascii") != expected_checksums:
         raise ValueError("Signed release checksum file does not describe the exact assets")
     provenance = local["nova-release-provenance.txt"].read_text(encoding="utf-8").splitlines()
-    verify_signed_provenance(provenance, tag, source_sha, run_id)
+    verify_signed_provenance(provenance, tag, source_sha, run_id, evidence)
     return release["id"]
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 7:
         raise SystemExit("Expected tag, exact source SHA, APK, AAB, checksums and provenance")
+    temp = Path(os.environ["RUNNER_TEMP"])
+    evidence = []
+    for name in ("nova-release-signer.txt", "nova-release-readiness.txt",
+                 "nova-release-offline-payload.txt", "nova-release-continuity.txt"):
+        evidence.extend((temp / name).read_text(encoding="utf-8").splitlines())
     print(verify_signed_draft(json.load(sys.stdin), sys.argv[1], sys.argv[2],
                               [Path(name) for name in sys.argv[3:]], os.environ["GITHUB_REPOSITORY"],
-                              os.environ["GITHUB_RUN_ID"]))
+                              os.environ["GITHUB_RUN_ID"], evidence))

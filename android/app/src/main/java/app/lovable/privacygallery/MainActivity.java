@@ -264,7 +264,7 @@ public class MainActivity extends BridgeActivity {
 
     /** Called by the SystemInsets plugin after the React gallery shell mounts. */
     public void onGalleryUiReady(JSObject metrics) {
-        onGalleryUiReady(metrics, () -> {}, () -> {});
+        onGalleryUiReady(metrics, () -> {}, ignored -> {});
     }
 
     private static double layoutNumber(JSObject metrics, String name) {
@@ -288,13 +288,14 @@ public class MainActivity extends BridgeActivity {
                 !Boolean.FALSE.equals(metrics.opt("imeOpen")));
     }
 
-    void onGalleryUiReady(JSObject metrics, Runnable processed, Runnable unavailable) {
+    void onGalleryUiReady(JSObject metrics, Runnable processed,
+                          java.util.function.Consumer<String> unavailable) {
         final long receivedGeneration = layoutWindowGeneration;
         if (!mainHandler.post(() -> {
             if (isFinishing() || isDestroyed() ||
                     !BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(receivedGeneration, layoutWindowGeneration,
                             activityResumed, hasWindowFocus())) {
-                unavailable.run();
+                unavailable.accept("LAYOUT_WINDOW_INACTIVE");
                 return;
             }
             String claimedIssue = metrics == null
@@ -306,7 +307,7 @@ public class MainActivity extends BridgeActivity {
                     : layoutNumber(metrics, "nativeWindowGeneration");
             if (metrics != null && (metrics.has("nativeWindowGeneration") || "OK".equals(claimedIssue))
                     && !BootRecoveryPolicy.isMeasuredWindowCurrent(measuredWindow, layoutWindowGeneration)) {
-                unavailable.run();
+                unavailable.accept("LAYOUT_WINDOW_STALE");
                 return;
             }
             boolean valid = validGalleryMetrics(metrics);
@@ -329,7 +330,7 @@ public class MainActivity extends BridgeActivity {
                 paintWindowGeneration++;
                 // Negative evidence is useful and may be acknowledged;
                 // an invalid claimed OK must never become JS readiness.
-                if ("OK".equals(claimedIssue)) unavailable.run();
+                if ("OK".equals(claimedIssue)) unavailable.accept("LAYOUT_GEOMETRY_INVALID");
                 else processed.run();
                 return;
             }
@@ -347,7 +348,7 @@ public class MainActivity extends BridgeActivity {
                 bootRecoveryView = null;
             }
             processed.run();
-        })) unavailable.run();
+        })) unavailable.accept("LAYOUT_WINDOW_INACTIVE");
     }
 
     /**
