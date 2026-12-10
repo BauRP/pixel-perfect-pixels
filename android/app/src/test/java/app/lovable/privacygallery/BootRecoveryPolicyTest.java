@@ -27,6 +27,12 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 4, false, true));
         assertFalse(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 5, true, true));
     }
+    @Test public void queuedLayoutAfterFocusRegainRequestsFreshInsetsNotInactiveRetry() {
+        assertNull(BootRecoveryPolicy.layoutReceiptRejection(8, 8, true, true));
+        assertEquals("LAYOUT_WINDOW_STALE", BootRecoveryPolicy.layoutReceiptRejection(7, 8, true, true));
+        assertEquals("LAYOUT_WINDOW_INACTIVE", BootRecoveryPolicy.layoutReceiptRejection(7, 8, true, false));
+        assertEquals("LAYOUT_WINDOW_INACTIVE", BootRecoveryPolicy.layoutReceiptRejection(8, 8, false, true));
+    }
     @Test public void rejectsLayoutMeasuredBeforeNativeWindowReplacement() {
         assertTrue(BootRecoveryPolicy.isMeasuredWindowCurrent(8, 8));
         assertFalse(BootRecoveryPolicy.isMeasuredWindowCurrent(7, 8));

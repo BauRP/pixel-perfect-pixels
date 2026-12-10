@@ -50,6 +50,14 @@ public final class BootRecoveryPolicy {
         return focused && isCurrentLayoutReceipt(receivedGeneration, currentGeneration, resumed);
     }
 
+    /** Distinguish real foreground loss from a stale queued receipt after regain. */
+    public static String layoutReceiptRejection(long received, long current,
+                                                boolean resumed, boolean focused) {
+        if (!resumed || !focused) return "LAYOUT_WINDOW_INACTIVE";
+        return isCurrentLayoutReceipt(received, current, resumed)
+                ? null : "LAYOUT_WINDOW_STALE";
+    }
+
     /** Actual measured insets must belong to the same native window as the receipt. */
     public static boolean isMeasuredWindowCurrent(double measured, long current) {
         return current > 0 && measured == current;

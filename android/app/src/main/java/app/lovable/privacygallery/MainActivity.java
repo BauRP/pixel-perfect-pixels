@@ -325,10 +325,16 @@ public class MainActivity extends BridgeActivity {
                           java.util.function.Consumer<String> unavailable) {
         final long receivedGeneration = layoutWindowGeneration;
         if (!mainHandler.post(() -> {
-            if (isFinishing() || isDestroyed() ||
-                    !BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(receivedGeneration, layoutWindowGeneration,
-                            activityResumed, hasWindowFocus())) {
+            if (isFinishing() || isDestroyed()) {
                 unavailable.accept("LAYOUT_WINDOW_INACTIVE");
+                return;
+            }
+            // A queued report from before a completed focus transition
+            // needs a new inset measurement, not repeated old geometry.
+            String receiptRejection = BootRecoveryPolicy.layoutReceiptRejection(
+                    receivedGeneration, layoutWindowGeneration, activityResumed, hasWindowFocus());
+            if (receiptRejection != null) {
+                unavailable.accept(receiptRejection);
                 return;
             }
             // Once actual blank pixels required terminal recovery, only

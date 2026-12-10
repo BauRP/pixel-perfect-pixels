@@ -2,7 +2,7 @@ import unittest
 import hashlib
 import tempfile
 from pathlib import Path
-from release_readiness import MATRIX, CHECKPOINT, select_run, verify_jobs
+from release_readiness import MATRIX, CHECKPOINT, select_run, select_full_matrix_run, verify_jobs
 from verify_release_version import verify_version, latest_signed_candidate
 from release_asset_policy import verify_uploaded_asset, verify_signed_draft, verify_signed_provenance
 
@@ -23,6 +23,21 @@ class ReleaseReadinessTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 select_run([self.run, {**self.run, "run_number": 13, "status": status, "conclusion": conclusion}],
                            self.sha, self.branch, {"workflow_dispatch"})
+
+    def test_explicit_full_checkpoint_push_never_admits_ordinary_push(self):
+        ordinary = {**self.run, "event": "push", "run_number": 14,
+                    "head_commit": {"message": "Normal development"}}
+        explicit = {**ordinary, "run_number": 13,
+                    "head_commit": {"message": "Prepare release [nova-release-checkpoint]"}}
+        self.assertEqual(select_full_matrix_run([self.run, ordinary, explicit], self.sha, self.branch), explicit)
+        self.assertEqual(select_full_matrix_run([self.run, ordinary], self.sha, self.branch), self.run)
+        for candidate in (ordinary, {**explicit, "head_sha": "b"*40},
+                          {**explicit, "head_commit": None}, {**explicit, "head_branch": "other"}):
+            with self.subTest(candidate=candidate), self.assertRaises(ValueError):
+                select_full_matrix_run([candidate], self.sha, self.branch)
+        with self.assertRaises(ValueError):
+            select_full_matrix_run([self.run, {**explicit, "status": "in_progress", "conclusion": None}],
+                                   self.sha, self.branch)
 
     def test_full_matrix_not_partial_or_skipped(self):
         def job(name):
