@@ -61,6 +61,21 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canAcceptLayoutDuringRecovery(false, true));
         assertFalse(BootRecoveryPolicy.canAcceptLayoutDuringRecovery(true, true));
     }
+    @Test public void existingReloadGetsFreshPaintBudgetWithoutRevivingVerifiedStartup() {
+        long initial = 1000L;
+        long reload = 41000L;
+        long renewed = BootRecoveryPolicy.nextPaintAttemptStart(initial, reload, false);
+        assertEquals(reload, renewed);
+        long receipt = 47000L;
+        assertFalse(BootRecoveryPolicy.canSchedulePaint(true, false, false, receipt - initial));
+        assertTrue(BootRecoveryPolicy.canSchedulePaint(true, false, false, receipt - renewed));
+        assertTrue(BootRecoveryPolicy.isCurrentPaintSample(9, 9, 360, 800,
+                360, 800, true, receipt - renewed));
+        assertFalse(BootRecoveryPolicy.isCurrentPaintSample(8, 9, 360, 800,
+                360, 800, true, receipt - renewed));
+        assertEquals(initial, BootRecoveryPolicy.nextPaintAttemptStart(initial, reload, true));
+        assertEquals(initial, BootRecoveryPolicy.nextPaintAttemptStart(initial, 999L, false));
+    }
     @Test public void earliestPaintCheckCannotBePostponedByRepeatedGeometry() {
         assertTrue(BootRecoveryPolicy.canSchedulePaint(true, false, false, 1000));
         assertFalse(BootRecoveryPolicy.canSchedulePaint(true, false, true, 2000));

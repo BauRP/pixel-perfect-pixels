@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK405 and SDK37-338 PASS on 8413e95. Matrix363 API27 job in progress (logs unavailable), Google29/30/31/33 and AOSP29/30 FAIL. New package CI unconfirmed.
+> APK406 build job PASS on 8fd1802; SDK37-339/matrix364 not final. Matrix363 API27 in progress, Google29/30/31/33 and AOSP29/30 FAIL. New recovery package CI unconfirmed.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,88%; предыдущий: 99,88%; прирост 0 п.п.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — восстановление первого кадра после фактического startup reload
+
+- Родитель 8fd1802d78f3d83cf06f79afbb259f5cca0b1811; точный SHA — коммит с этой записью. Исправлен конкретный дефект native recovery: прежний final bootStartedAt ограничивал PixelCopy 40/45 сек от Activity creation даже после существующего bounded startup reload, поэтому поздняя новая валидная geometry могла отменить fallback, уже не допуская проверку нового кадра. Новый paintAttemptStartedAt обновляется только при фактической замене startup document, не при resize/focus/geometry churn; ранее проверенная Activity не получает новый recovery budget. Старые callbacks остаются под generation guard, one-time reload flags и transient retry allowance не сбрасываются. При confirmedBlankRecovery скрывается только terminal failed WebView из compositor, чтобы не перекрывать нативный Retry; timeout-only overlay оставляет прежний late-layout recovery путь. JVM regression. Никаких дополнительных reloads, GPU mode, design, permissions, data или signing changes. 99,9% без искусственного прироста до устранения первопричины.
+- [APK406](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48646204812) build job PASS (signed RC skipped), [SDK37-339](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48646204815) и [matrix364](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48646204841) не финальны при сверке. [Matrix363](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48638321572) API27 ещё выполнялся, Google29/30/31/33 и AOSP29/30 FAIL. Android17 98,8% без прироста; signed RC заблокирован. Новый code package использует обычный push, не запускает ещё один полный checkpoint до результатов предыдущего; обязательный exact-source full checkpoint перед signed RC сохраняется. AGENTS2.md неизменён. Устройства владельца отдельно.
 
 ## 2026-12-11 — устранение повторного inset read на первом commit
 

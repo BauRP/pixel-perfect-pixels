@@ -86,12 +86,19 @@ public class MainActivity extends BridgeActivity {
         latestUiLayout = null;
         lastLayoutIssue = "";
         cancelPaintVerification();
+        // A bounded automatic reload is a new startup document. Its first
+        // frame must not inherit an exhausted sampling deadline from the
+        // failed document. Do not renew on focus, resize or layout events.
+        paintAttemptStartedAt = BootRecoveryPolicy.nextPaintAttemptStart(
+                paintAttemptStartedAt, SystemClock.elapsedRealtime(), initialPaintVerified);
+        // Keep transient copy retry allowance Activity-wide; a reload
+        // never grants additional automatic recovery attempts.
     }
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
     private boolean activityResumed;
     private Boolean lastReportedWindowFocus;
-    private final long bootStartedAt = SystemClock.elapsedRealtime();
+    private long paintAttemptStartedAt = SystemClock.elapsedRealtime();
     private boolean paintVerificationScheduled;
     private final Runnable verifyPaint = () -> {
         paintVerificationScheduled = false;
@@ -113,7 +120,7 @@ public class MainActivity extends BridgeActivity {
         // Activity. NEVER reload a user-opened black photo or video because
         // its pixels resemble a blank startup window.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing() || isDestroyed()
-                || initialPaintVerified || SystemClock.elapsedRealtime() - bootStartedAt > 45_000L
+                || initialPaintVerified || SystemClock.elapsedRealtime() - paintAttemptStartedAt > 45_000L
                 || !BootRecoveryPolicy.canSamplePaint(galleryUiReady, currentLayoutValid)
                 || bootRecoveryView != null || !activityResumed || !hasWindowFocus() || paintCopyPending) return;
         View decor = getWindow().getDecorView();
@@ -142,10 +149,10 @@ public class MainActivity extends BridgeActivity {
                     View current = getWindow().getDecorView();
                     if (!BootRecoveryPolicy.isCurrentPaintSample(generation, paintWindowGeneration,
                             sourceWidth, sourceHeight, current.getWidth(), current.getHeight(),
-                            activityResumed && hasWindowFocus(), SystemClock.elapsedRealtime() - bootStartedAt)) {
+                            activityResumed && hasWindowFocus(), SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
                         // A current foreground window may still use the existing
                         // bounded startup verification, not the retired sample.
-                        if (activityResumed && hasWindowFocus() && SystemClock.elapsedRealtime() - bootStartedAt < 40_000L)
+                        if (activityResumed && hasWindowFocus() && SystemClock.elapsedRealtime() - paintAttemptStartedAt < 40_000L)
                             schedulePaintVerification();
                         return;
                     }
@@ -156,7 +163,7 @@ public class MainActivity extends BridgeActivity {
                         boolean transientFailure = result == PixelCopy.ERROR_SOURCE_NO_DATA
                                 || result == PixelCopy.ERROR_TIMEOUT;
                         if (BootRecoveryPolicy.canRetryPaintCopy(transientFailure,
-                                transientPaintRetryUsed, SystemClock.elapsedRealtime() - bootStartedAt)) {
+                                transientPaintRetryUsed, SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
                             transientPaintRetryUsed = true;
                             schedulePaintVerification();
                         }
@@ -205,7 +212,7 @@ public class MainActivity extends BridgeActivity {
     private void schedulePaintVerification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 BootRecoveryPolicy.canSchedulePaint(currentLayoutValid, initialPaintVerified,
-                        paintVerificationScheduled, SystemClock.elapsedRealtime() - bootStartedAt)) {
+                        paintVerificationScheduled, SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
             // Keep the earliest pending check. Repeated valid/invalid layout
             // transitions in the same window must not postpone it indefinitely.
             paintVerificationScheduled = mainHandler.postDelayed(verifyPaint, 2500L);
@@ -286,6 +293,11 @@ public class MainActivity extends BridgeActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bootRecoveryView = overlay;
         if (stalledWeb != null) {
+            // Confirmed blank recovery is terminal for this Activity.
+            // Remove the failed WebView from composition as well as input
+            // and accessibility; a stuck surface must not obscure Retry.
+            // A timeout-only overlay still allows late gallery recovery.
+            if (confirmedBlankRecovery) stalledWeb.setVisibility(View.INVISIBLE);
             recoveryWebView = stalledWeb;
             recoveryWebAccessibility = stalledWeb.getImportantForAccessibility();
             stalledWeb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);

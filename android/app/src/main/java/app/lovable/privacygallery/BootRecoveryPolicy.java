@@ -24,6 +24,13 @@ public final class BootRecoveryPolicy {
         return !confirmedBlank && !manualRetryInProgress;
     }
 
+    /** Renew the existing first-paint observation budget only for a real
+     * startup document replacement. A verified interactive Activity must
+     * never regain eligibility for automatic blank-frame recovery. */
+    public static long nextPaintAttemptStart(long previous, long now, boolean verified) {
+        return !verified && now >= previous ? now : previous;
+    }
+
     /** A pending earliest paint check must not be pushed back by layout churn. */
     public static boolean canSchedulePaint(boolean valid, boolean verified,
                                            boolean scheduled, long ageMs) {
