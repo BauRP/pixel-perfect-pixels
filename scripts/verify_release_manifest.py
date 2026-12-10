@@ -1,4 +1,4 @@
-"""Verify the actual packaged release APK manifest, not only source Gradle."""
+"""Verify actual packaged APK and base AAB manifests, not only source Gradle."""
 import argparse
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -13,8 +13,11 @@ def verify_manifest(xml: str, expected_version: str, target_sdk: int = 37) -> No
     if target_sdk not in (36, 37):
         raise ValueError("Unsupported release SDK contract")
     root = ET.fromstring(xml)
-    app = root.find("application")
-    sdk = root.find("uses-sdk")
+    apps = root.findall("application")
+    sdks = root.findall("uses-sdk")
+    if root.tag != "manifest" or len(apps) != 1 or len(sdks) != 1:
+        raise ValueError("Missing or ambiguous packaged manifest structure")
+    app, sdk = apps[0], sdks[0]
     if root.get("package") != APP_ID or root.get(ANDROID + "versionCode") != expected_version:
         raise ValueError("Packaged application identity or version mismatch")
     if sdk is None or sdk.get(ANDROID + "minSdkVersion") != "24" or sdk.get(ANDROID + "targetSdkVersion") != str(target_sdk):
@@ -78,11 +81,33 @@ def verify_manifest(xml: str, expected_version: str, target_sdk: int = 37) -> No
         raise ValueError("Packaged media sharing paths missing")
 
 
+def verify_manifest_pair(apk_xml: str, bundle_xml: str, expected_version: str, target_sdk: int = 37) -> None:
+    # Both containers must independently meet the actual release contract.
+    # Resource IDs can differ between binary APK XML and protobuf AAB XML.
+    verify_manifest(apk_xml, expected_version, target_sdk)
+    verify_manifest(bundle_xml, expected_version, target_sdk)
+    def permission_contract(xml):
+        root = ET.fromstring(xml)
+        nodes = root.findall("uses-permission") + root.findall("uses-permission-sdk-23")
+        return sorted((node.tag, node.get(ANDROID + "name", ""),
+                       node.get(ANDROID + "maxSdkVersion", ""),
+                       node.get(ANDROID + "usesPermissionFlags", "")) for node in nodes)
+    if permission_contract(apk_xml) != permission_contract(bundle_xml):
+        raise ValueError("APK/AAB packaged permission contracts differ")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
     parser.add_argument("version")
     parser.add_argument("--target-sdk", type=int, choices=(36, 37), default=37)
+    parser.add_argument("--bundle-manifest", type=Path)
     args = parser.parse_args()
-    verify_manifest(args.manifest.read_text(encoding="utf-8"), args.version, args.target_sdk)
-    print("Verified packaged release APK manifest")
+    apk_xml = args.manifest.read_text(encoding="utf-8")
+    if args.bundle_manifest is not None:
+        verify_manifest_pair(apk_xml, args.bundle_manifest.read_text(encoding="utf-8"),
+                             args.version, args.target_sdk)
+        print("Verified packaged release APK and AAB manifests")
+    else:
+        verify_manifest(apk_xml, args.version, args.target_sdk)
+        print("Verified packaged release APK manifest")

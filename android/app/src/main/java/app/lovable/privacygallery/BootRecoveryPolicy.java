@@ -19,6 +19,12 @@ public final class BootRecoveryPolicy {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }
 
+    /** A pending earliest paint check must not be pushed back by layout churn. */
+    public static boolean canSchedulePaint(boolean valid, boolean verified,
+                                           boolean scheduled, long ageMs) {
+        return valid && !verified && !scheduled && ageMs >= 0 && ageMs < 40_000L;
+    }
+
     /** A previous healthy layout must not authorize a fresh paint recovery
      * when the current UI is explicitly reporting invalid geometry. */
     public static boolean canSamplePaint(boolean mounted, boolean currentLayoutValid) {

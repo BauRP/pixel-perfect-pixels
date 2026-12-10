@@ -62,7 +62,7 @@ jobs:
             echo 'Gradle distribution unavailable after 3 attempts' >&2
             exit 1
           fi
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease --stacktrace --no-daemon
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease :dumpReleaseBundleManifest --stacktrace --no-daemon
       - name: Verify target-37 production-shaped unsigned APK and AAB
         run: |
           set -euo pipefail
@@ -77,7 +77,7 @@ jobs:
           fi
           test -n "$analyzer"
           "$analyzer" manifest print "$apk" > android37-release-manifest.xml
-          python3 scripts/verify_release_manifest.py android37-release-manifest.xml 1 --target-sdk 37
+          python3 scripts/verify_release_manifest.py android37-release-manifest.xml 1 --target-sdk 37 --bundle-manifest android/build/reports/nova/release-bundle-manifest.xml
           python3 -m unittest discover -s scripts -p 'test_verify_release_payload.py'
           python3 scripts/verify_release_payload.py "$apk" "$aab" > android37-offline-payload.txt
           sha256sum "$apk" "$aab" > android37-unsigned-release-checksums.txt

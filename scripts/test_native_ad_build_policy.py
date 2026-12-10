@@ -67,7 +67,7 @@ class NativeAdBuildPolicyTest(unittest.TestCase):
 
 class PackagedReleaseManifestTest(unittest.TestCase):
     def test_valid_release_and_rejection_of_wrong_metadata(self):
-        from verify_release_manifest import verify_manifest
+        from verify_release_manifest import verify_manifest, verify_manifest_pair
         xml = """<manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="app.lovable.privacygallery" android:versionCode="257">
           <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>
@@ -94,6 +94,14 @@ class PackagedReleaseManifestTest(unittest.TestCase):
         verify_manifest(xml, "257", 36)
         target37 = xml.replace('android:targetSdkVersion="36"', 'android:targetSdkVersion="37"')
         verify_manifest(target37, "257")
+        verify_manifest_pair(target37, target37, "257")
+        # The Play bundle is independently validated, not inferred from APK.
+        for bundle in (xml, target37.replace('android:versionCode="257"', 'android:versionCode="258"'),
+                       target37.replace('android:debuggable="false"', 'android:debuggable="true"'),
+                       target37.replace('</manifest>', '<uses-permission android:name="android.permission.INTERNET"/></manifest>'),
+                       target37.replace('</manifest>', '<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37"/></manifest>')):
+            with self.subTest(bundle=bundle), self.assertRaises(ValueError):
+                verify_manifest_pair(target37, bundle, "257")
         with self.assertRaises(ValueError):
             verify_manifest(xml, "257")
         with self.assertRaises(ValueError):

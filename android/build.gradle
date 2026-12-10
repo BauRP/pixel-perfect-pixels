@@ -28,3 +28,23 @@ apply from: "variables.gradle"
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
+
+// Inspect the exact Play bundle using the bundletool already resolved by AGP.
+// No separately downloaded executable or unpinned dependency is introduced.
+def releaseBundle = layout.projectDirectory.file("app/build/outputs/bundle/release/app-release.aab")
+def bundleManifest = layout.buildDirectory.file("reports/nova/release-bundle-manifest.xml")
+tasks.register("dumpReleaseBundleManifest", JavaExec) {
+    dependsOn(":app:bundleRelease")
+    classpath = buildscript.configurations.classpath
+    mainClass = "com.android.tools.build.bundletool.BundleToolMain"
+    args "dump", "manifest", "--bundle=${releaseBundle.asFile.absolutePath}", "--module=base"
+    inputs.file(releaseBundle)
+    outputs.file(bundleManifest)
+    def manifestOutput = new ByteArrayOutputStream()
+    standardOutput = manifestOutput
+    doLast {
+        def output = bundleManifest.get().asFile
+        output.parentFile.mkdirs()
+        output.setText(manifestOutput.toString("UTF-8"), "UTF-8")
+    }
+}

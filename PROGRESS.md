@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK399 PASS on e08c3c1; matrix356 API24 recovered PASS, legacy rows still failing; SDK37-332/matrix357 not final at review. New package CI unconfirmed.
+> APK400 PASS on a8da4ad; SDK37-333 running, matrix358 pending at review. New package CI unconfirmed.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -19,10 +19,16 @@
 - 8\. 🟢 **Удаление и восстановление** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. Стабильность запуска 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜ **99,9%** · 0
-- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **97,0%** · 🟢 +0,4 п.п.
+- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **97,6%** · 🟢 +0,6 п.п.
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,72%; предыдущий: 99,68%; прирост +0,04 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,77%; предыдущий: 99,72%; прирост +0,05 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — независимый манифест Play AAB и непереносимый срок первого кадра
+
+- Родитель a8da4ad6da4bb7c898e69879962f147d59e5f76f; точный SHA — коммит с этой записью. Android17 +0,6 п.п. (инженерная оценка): новый Gradle JavaExec dumpReleaseBundleManifest использует bundletool из уже разрешённого AGP classpath, без скачивания отдельного инструмента. Извлекается base manifest фактического AAB. SDK37 checkpoint и signed RC независимо проверяют identity/version, SDK, privacy, ads metadata, launcher, FileProvider, media permissions обоих пакетов, плюс равенство контрактов permissions. Добавлены негативные Python-сценарии неверного AAB, расхождения permissions, дублированной SDK. Интеграция bundletool/CI пока не подтверждена. Подписи и предыдущие byte/runtime gates сохранены.
+- Стабильность запуска: при повторных переходах валидности геометрии в том же окне не переносится уже назначенный первый PixelCopy; отмена настоящего lifecycle/boot retirement освобождает scheduled marker, сам callback также освобождает его. Бюджет 40/45 секунд, критерии реальных pixels, ограниченные recovery и защита пользовательских данных неизменны. JVM-сценарий; 99,9%, не заявлять устранение black screen.
+- [APK400](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48623439636) PASS; [SDK37-333](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48623439645) in progress; [matrix358](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48623439650) pending при сверке. Matrix356 API29: 6/105 failures, 6 blank, 13 native acceptances, 1 raw JS reply, 1 logical ack, 2 DOM probe timeouts. API24 ранее восстановлен. Новый CI не подтверждён; signed RC не запускался. Следующий приоритет — фактический legacy renderer/callback stall, результат AAB manifest, полная матрица и подписанный релиз. Устройства владельца отдельно; AGENTS2.md неизменён. Данные, дизайн, разрешения, реклама, SDK и signing не менялись.
 
 ## 2026-12-11 — восстановление после отклонения окна и точная идентичность релизных доказательств
 

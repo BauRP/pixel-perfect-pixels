@@ -40,6 +40,14 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canSamplePaint(true, false));
         assertFalse(BootRecoveryPolicy.canSamplePaint(false, true));
     }
+    @Test public void earliestPaintCheckCannotBePostponedByRepeatedGeometry() {
+        assertTrue(BootRecoveryPolicy.canSchedulePaint(true, false, false, 1000));
+        assertFalse(BootRecoveryPolicy.canSchedulePaint(true, false, true, 2000));
+        assertFalse(BootRecoveryPolicy.canSchedulePaint(false, false, false, 2000));
+        assertFalse(BootRecoveryPolicy.canSchedulePaint(true, true, false, 2000));
+        assertFalse(BootRecoveryPolicy.canSchedulePaint(true, false, false, 40000));
+        assertTrue(BootRecoveryPolicy.canSchedulePaint(true, false, false, 39999));
+    }
     @Test public void retriesOnlyOneTransientCopyWithinExistingStartupBudget() {
         assertTrue(BootRecoveryPolicy.canRetryPaintCopy(true, false, 39999));
         assertFalse(BootRecoveryPolicy.canRetryPaintCopy(true, true, 1000));

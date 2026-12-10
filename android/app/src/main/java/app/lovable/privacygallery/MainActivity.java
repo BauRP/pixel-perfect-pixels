@@ -81,13 +81,22 @@ public class MainActivity extends BridgeActivity {
         currentLayoutValid = false;
         latestUiLayout = null;
         lastLayoutIssue = "";
-        mainHandler.removeCallbacks(verifyPaint);
+        cancelPaintVerification();
     }
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
     private boolean activityResumed;
     private final long bootStartedAt = SystemClock.elapsedRealtime();
-    private final Runnable verifyPaint = this::verifyWindowPaint;
+    private boolean paintVerificationScheduled;
+    private final Runnable verifyPaint = () -> {
+        paintVerificationScheduled = false;
+        verifyWindowPaint();
+    };
+
+    private void cancelPaintVerification() {
+        mainHandler.removeCallbacks(verifyPaint);
+        paintVerificationScheduled = false;
+    }
 
     /**
      * PixelCopy samples are transient, never persisted and never transmit
@@ -183,10 +192,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void schedulePaintVerification() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && currentLayoutValid &&
-                !initialPaintVerified && SystemClock.elapsedRealtime() - bootStartedAt < 40_000L) {
-            mainHandler.removeCallbacks(verifyPaint);
-            mainHandler.postDelayed(verifyPaint, 2500L);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                BootRecoveryPolicy.canSchedulePaint(currentLayoutValid, initialPaintVerified,
+                        paintVerificationScheduled, SystemClock.elapsedRealtime() - bootStartedAt)) {
+            // Keep the earliest pending check. Repeated valid/invalid layout
+            // transitions in the same window must not postpone it indefinitely.
+            paintVerificationScheduled = mainHandler.postDelayed(verifyPaint, 2500L);
         }
     }
 
@@ -239,7 +250,7 @@ public class MainActivity extends BridgeActivity {
             v.setEnabled(false);
             mainHandler.removeCallbacks(localBootRecovery);
             mainHandler.removeCallbacks(nativeBootFallback);
-            mainHandler.removeCallbacks(verifyPaint);
+            cancelPaintVerification();
             recreate();
         });
         body.addView(title);
@@ -614,7 +625,7 @@ public class MainActivity extends BridgeActivity {
         retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
-        mainHandler.removeCallbacks(verifyPaint);
+        cancelPaintVerification();
         super.onPause();
     }
 
@@ -624,7 +635,7 @@ public class MainActivity extends BridgeActivity {
         retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
-        mainHandler.removeCallbacks(verifyPaint);
+        cancelPaintVerification();
         refreshSystemAreas();
         if (galleryUiReady && !initialPaintVerified) schedulePaintVerification();
     }
@@ -636,7 +647,7 @@ public class MainActivity extends BridgeActivity {
         retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
-        mainHandler.removeCallbacks(verifyPaint);
+        cancelPaintVerification();
         // Some OEM split-screen transitions do not dispatch the usual
         // orientation callback. Never keep stale side/caption-bar insets.
         refreshSystemAreas();
@@ -650,7 +661,7 @@ public class MainActivity extends BridgeActivity {
         // The old accepted geometry cannot authorize a fresh paint sample.
         currentLayoutValid = false;
         latestUiLayout = null;
-        mainHandler.removeCallbacks(verifyPaint);
+        cancelPaintVerification();
         if (hasFocus && activityResumed && !isFinishing() && !isDestroyed()) {
             // Gesture/3-button mode can change while we are backgrounded.
             refreshSystemAreas();
@@ -674,6 +685,7 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         activityResumed = false;
         retireWindowGeneration();
+        cancelPaintVerification();
         mainHandler.removeCallbacksAndMessages(null);
         latestUiLayout = null;
         lastLayoutIssue = "";

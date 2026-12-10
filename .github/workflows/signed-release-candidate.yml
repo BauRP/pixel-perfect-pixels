@@ -80,7 +80,7 @@ jobs:
           export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/nova-release.jks"
           trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
           chmod +x ./gradlew
-          ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:bundleRelease :dumpReleaseBundleManifest --no-daemon --stacktrace
           test -s app/build/outputs/apk/release/app-release.apk
           test -s app/build/outputs/bundle/release/app-release.aab
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
@@ -95,7 +95,7 @@ jobs:
           fi
           test -n "$analyzer"
           "$analyzer" manifest print app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/nova-release-manifest.xml"
-          python3 ../scripts/verify_release_manifest.py "$RUNNER_TEMP/nova-release-manifest.xml" "$NOVA_RELEASE_VERSION_CODE" --target-sdk 37
+          python3 ../scripts/verify_release_manifest.py "$RUNNER_TEMP/nova-release-manifest.xml" "$NOVA_RELEASE_VERSION_CODE" --target-sdk 37 --bundle-manifest build/reports/nova/release-bundle-manifest.xml
           python3 ../scripts/verify_release_payload.py app/build/outputs/apk/release/app-release.apk app/build/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/nova-release-offline-payload.txt"
       - name: Verify signing identity against the previous published candidate
         env:
