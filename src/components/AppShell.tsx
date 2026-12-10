@@ -377,7 +377,19 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       insetsWereReady = ready;
       schedule();
     };
-    if (nativeFrame) document.addEventListener("visibilitychange", onVisibility);
+    const onBlur = () => {
+      if (!nativeFrame) return;
+      // A blur may happen while insets are already pending, so no new
+      // inset-state event would otherwise retire an outstanding receipt.
+      clearGalleryLayoutReadiness(document.documentElement);
+      publishLayout.invalidate();
+      initialAckRechecked = false;
+      schedule();
+    };
+    if (nativeFrame) {
+      document.addEventListener("visibilitychange", onVisibility);
+      window.addEventListener("blur", onBlur);
+    }
     document.addEventListener("nova-native-insets", onNativeInsets);
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", schedule);
@@ -407,7 +419,10 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       cancelAnimationFrame(secondFrame);
       routeObserver.disconnect();
       navObserver?.disconnect();
-      if (nativeFrame) document.removeEventListener("visibilitychange", onVisibility);
+      if (nativeFrame) {
+        document.removeEventListener("visibilitychange", onVisibility);
+        window.removeEventListener("blur", onBlur);
+      }
       document.removeEventListener("nova-native-insets", onNativeInsets);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", schedule);

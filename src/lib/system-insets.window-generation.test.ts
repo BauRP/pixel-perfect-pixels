@@ -101,20 +101,26 @@ it("does not publish inset reads captured before orientation or window size chan
       await vi.advanceTimersByTimeAsync(1);
       window.dispatchEvent(new Event("blur"));
       expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
-      const readsWhileBlurred = mock.read.mock.calls.length;
+      // A WebView can miss focus completely. A fresh explicit measurement
+      // must still recover; the old response/push cannot certify it.
+      let afterBlur!: (value: typeof good & {revision: number}) => void;
+      mock.read.mockImplementationOnce(() => new Promise(resolve => { afterBlur = resolve; }));
+      mock.read.mockResolvedValue({...good,bottom:22,revision:16});
       push({...good,bottom:97,revision:15});
       beforeFocus({...good,bottom:98,revision:15});
-      refreshSystemInsetsForViewport();
-      window.dispatchEvent(new Event("resize"));
-      await vi.advanceTimersByTimeAsync(200);
-      expect(mock.read).toHaveBeenCalledTimes(readsWhileBlurred);
+      await vi.advanceTimersByTimeAsync(1);
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("20px");
       expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
-      mock.read.mockResolvedValue({...good,bottom:22,revision:16});
+      await vi.advanceTimersByTimeAsync(200);
+      afterBlur({...good,bottom:22,revision:16});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("22px");
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+      // An eventual real focus event retires even that measurement.
+      mock.read.mockResolvedValue({...good,bottom:22,revision:17});
       window.dispatchEvent(new Event("focus"));
       expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
       await vi.advanceTimersByTimeAsync(200);
-      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("22px");
       expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
       let beforePageRestore!: (value: typeof good & {revision: number}) => void;
       mock.read.mockImplementationOnce(() => new Promise(resolve => { beforePageRestore = resolve; }));
@@ -124,8 +130,8 @@ it("does not publish inset reads captured before orientation or window size chan
       Object.defineProperty(restored, "persisted", {value: true});
       window.dispatchEvent(restored);
       expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
-      mock.read.mockResolvedValue({...good,bottom:24,revision:18});
-      beforePageRestore({...good,bottom:99,revision:17});
+      mock.read.mockResolvedValue({...good,bottom:24,revision:19});
+      beforePageRestore({...good,bottom:99,revision:18});
       await vi.advanceTimersByTimeAsync(1);
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("22px");
       await vi.advanceTimersByTimeAsync(200);

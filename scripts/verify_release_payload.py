@@ -17,23 +17,43 @@ class StartupAssets(HTMLParser):
         self.scripts = []
         self.inline_boot = 0
         self.root_count = 0
+        self.inline_body = ""
+        self.in_inline_boot = False
+
+    def handle_data(self, data):
+        if self.in_inline_boot:
+            self.inline_body += data
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_inline_boot = False
 
     def handle_starttag(self, tag, attrs):
+        if tag in ("script", "link") and len(dict(attrs)) != len(attrs):
+            raise ValueError("Ambiguous startup resource attributes")
         attrs = dict(attrs)
         if tag == "base" and "href" in attrs:
             raise ValueError("Offline startup must not override its base URL")
         if attrs.get("id") == "root":
+            if tag != "div":
+                raise ValueError("Offline root must be a mountable div")
             self.root_count += 1
         if tag == "script":
+            kind = (attrs.get("type") or "").lower()
+            if "async" in attrs or "nomodule" in attrs or kind not in ("", "module", "text/javascript", "application/javascript"):
+                raise ValueError("Offline startup script is not executable in its required order")
             if "src" in attrs:
-                module = (attrs.get("type") or "").lower() == "module"
+                module = kind == "module"
+                if not module and "defer" in attrs:
+                    raise ValueError("Offline polyfill must execute before the module")
                 self.modules += int(module)
                 self.scripts.append((attrs["src"], module))
                 self.refs.append((attrs["src"], "js" if module else None))
             else:
-                if attrs.get("data-nova-boot-error") != "1":
+                if attrs.get("data-nova-boot-error") != "1" or kind == "module" or "defer" in attrs:
                     raise ValueError("Unexpected inline startup script")
                 self.inline_boot += 1
+                self.in_inline_boot = True
                 self.scripts.append((None, False))
         elif tag == "link" and set((attrs.get("rel") or "").lower().split()) & {"stylesheet", "modulepreload"}:
             self.refs.append((attrs.get("href"), None))
@@ -43,7 +63,8 @@ def verify_startup_assets(html, digests):
     parser = StartupAssets()
     parser.feed(html.decode("utf-8"))
     parser.close()
-    if parser.modules != 1 or parser.inline_boot != 1 or parser.root_count != 1:
+    if (parser.modules != 1 or parser.inline_boot != 1 or parser.root_count != 1
+            or parser.in_inline_boot or not parser.inline_body.strip()):
         raise ValueError("Missing or ambiguous offline startup contract")
     if (len(parser.scripts) != 3 or parser.scripts[0] != (None, False)
             or parser.scripts[1] != ("./assets/nova-core-polyfills.js", False)

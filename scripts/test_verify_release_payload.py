@@ -119,6 +119,23 @@ class ReleasePayloadTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_payload(self.apk, self.aab)
 
+    def test_startup_requires_executable_scripts_and_actual_mount_container(self):
+        for html in (
+            self.html.replace(b'<div id="root"></div>', b'<img id="root">'),
+            self.html.replace(b'/* recovery */', b' '),
+            self.html.replace(b'data-nova-boot-error="1"', b'data-nova-boot-error="1" type="module"'),
+            self.html.replace(b'src="./assets/nova-core-polyfills.js"', b'defer src="./assets/nova-core-polyfills.js"'),
+            self.html.replace(b'src="./assets/nova-core-polyfills.js"', b'type="application/json" src="./assets/nova-core-polyfills.js"'),
+            self.html.replace(b'type="module"', b'async type="module"'),
+            self.html.replace(b'type="module"', b'nomodule type="module"'),
+            self.html.replace(b'type="module"', b'type="module" type="text/javascript"'),
+        ):
+            with self.subTest(html=html):
+                changed = {**self.assets, "public/index.html": html}
+                self.pair(changed, changed)
+                with self.assertRaises(ValueError):
+                    verify_payload(self.apk, self.aab)
+
     def test_identical_archives_with_incomplete_native_plugin_registry_are_rejected(self):
         valid = json.loads(self.assets["capacitor.plugins.json"])
         for registry in ({}, [], valid[:-1], valid + valid[:1],
