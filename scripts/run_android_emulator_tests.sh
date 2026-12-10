@@ -37,7 +37,19 @@ on_exit() {
 trap on_exit EXIT
 adb wait-for-device
 adb devices -l
-adb shell getprop ro.build.version.sdk
+actual_api="$(adb shell getprop ro.build.version.sdk | tr -d '\r\n')"
+actual_abi="$(adb shell getprop ro.product.cpu.abi | tr -d '\r\n')"
+printf 'api=%s\nabi=%s\n' "$actual_api" "$actual_abi" > emulator-diagnostics/runtime-identity.txt
+cat emulator-diagnostics/runtime-identity.txt
+# No fallback may certify a different Android release or CPU architecture.
+if [[ -n "${NOVA_EXPECTED_API:-}" && "$actual_api" != "$NOVA_EXPECTED_API" ]]; then
+  echo "FAIL: emulator API differs from the requested matrix row"
+  exit 1
+fi
+if [[ -n "${NOVA_EXPECTED_ABI:-}" && "$actual_abi" != "$NOVA_EXPECTED_ABI" ]]; then
+  echo "FAIL: emulator ABI differs from the requested system image"
+  exit 1
+fi
 # Do not let the emulator sleep and suspend WebView JS callbacks mid-test.
 adb shell svc power stayon true || true
 adb shell settings put system screen_off_timeout 1800000 || true

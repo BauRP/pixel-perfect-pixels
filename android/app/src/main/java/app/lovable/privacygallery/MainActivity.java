@@ -90,6 +90,7 @@ public class MainActivity extends BridgeActivity {
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
     private boolean activityResumed;
+    private Boolean lastReportedWindowFocus;
     private final long bootStartedAt = SystemClock.elapsedRealtime();
     private boolean paintVerificationScheduled;
     private final Runnable verifyPaint = () -> {
@@ -698,6 +699,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        // Android may repeat the same focus notification. It does not
+        // establish a new native window; do not discard its live receipt.
+        // onPause/onResume/configuration still independently retire it.
+        if (lastReportedWindowFocus != null && lastReportedWindowFocus == hasFocus) return;
+        lastReportedWindowFocus = hasFocus;
         retireWindowGeneration();
         // Focus can change without a pause or resize (e.g. system dialogs).
         // The old accepted geometry cannot authorize a fresh paint sample.

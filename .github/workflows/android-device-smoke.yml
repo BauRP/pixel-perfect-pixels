@@ -185,6 +185,17 @@ jobs:
           set -euo pipefail
           python3 scripts/android_apk_pair.py verify emulator-apks 37
           (cd emulator-apks && sha256sum -c sha256.txt)
+      - name: Select an available exact API 27 system image
+        id: api27-image
+        if: matrix.api == 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p emulator-diagnostics
+          sdkmanager --list --channel=0 > emulator-diagnostics/api27-sdk-catalog.txt
+          python3 scripts/select_android27_image.py emulator-diagnostics/api27-sdk-catalog.txt > "$RUNNER_TEMP/nova-api27-image.txt"
+          cat "$RUNNER_TEMP/nova-api27-image.txt" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/nova-api27-image.txt" > emulator-diagnostics/selected-system-image.txt
       - name: Verify and retry emulator SDK images (API 29/33/34)
         if: contains(fromJSON('[29,33,34]'), matrix.api)
         shell: bash
@@ -218,8 +229,10 @@ jobs:
         with:
           # SDK 37 is published under android-37.0, not android-37.
           api-level: ${{ matrix.api == 37 && '37.0' || matrix.api }}
-          target: google_apis
-          arch: x86_64
+          # API27 Google x86_64 is absent from the SDK catalog on CI.
+          # Keep the real API level and prefer Google images when available.
+          target: ${{ matrix.api == 27 && steps.api27-image.outputs.target || 'google_apis' }}
+          arch: ${{ matrix.api == 27 && steps.api27-image.outputs.arch || 'x86_64' }}
           profile: pixel_2
           disable-animations: true
           # A/B isolate old-emulator Chromium/GPU stalls. SwiftShader+ANGLE
@@ -230,7 +243,7 @@ jobs:
           emulator-options: -no-window -gpu ${{ contains(fromJSON('[29,30,33]'), matrix.api) && 'swangle' || 'swiftshader_indirect' }} ${{ contains(fromJSON('[29,30,33]'), matrix.api) && '-feature -Vulkan' || '' }} -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -partition-size 4096
           # The runner executes each script line in a fresh shell.
           # Use ONE script to retain the working directory and fail atomically.
-          script: bash scripts/run_android_emulator_tests.sh
+          script: NOVA_EXPECTED_API=${{ matrix.api }} NOVA_EXPECTED_ABI=${{ matrix.api == 27 && steps.api27-image.outputs.arch || 'x86_64' }} bash scripts/run_android_emulator_tests.sh
       - name: Preserve emulator screenshots and boot diagnostics
         if: always()
         uses: actions/upload-artifact@v4

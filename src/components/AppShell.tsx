@@ -346,6 +346,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       navObserver = new ResizeObserver(schedule);
       navObserver.observe(nav);
     }
+    let layoutBlurred = false;
     const onVisibility = () => {
       if (!nativeFrame) return;
       if (document.visibilityState === "hidden") {
@@ -361,6 +362,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         watchdog = undefined;
       } else if (document.visibilityState === "visible") {
         // A new foreground generation has one fresh bounded budget.
+        layoutBlurred = false;
         watchdogChecks = 0;
         insetRetryCount = 0;
         initialAckRechecked = false;
@@ -380,12 +382,17 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       schedule();
     };
     const onBlur = () => {
-      if (!nativeFrame) return;
+      if (!nativeFrame || layoutBlurred) return;
+      layoutBlurred = true;
       // A blur may happen while insets are already pending, so no new
       // inset-state event would otherwise retire an outstanding receipt.
       clearGalleryLayoutReadiness(document.documentElement);
       publishLayout.invalidate();
       initialAckRechecked = false;
+      schedule();
+    };
+    const onFocus = () => {
+      layoutBlurred = false;
       schedule();
     };
     if (nativeFrame) {
@@ -395,7 +402,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     document.addEventListener("nova-native-insets", onNativeInsets);
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", schedule);
-    window.addEventListener("focus", schedule);
+    window.addEventListener("focus", onFocus);
     if (import.meta.env.VITE_CAPACITOR_BUILD === "1") {
       // Matrix 316: the native root and its child route committed on API29,
       // but deferred layout reporting did not reliably reach Android.
@@ -428,7 +435,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       document.removeEventListener("nova-native-insets", onNativeInsets);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", schedule);
-      window.removeEventListener("focus", schedule);
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
   return (

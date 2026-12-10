@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK403 and SDK37-336 PASS on f9ab66c. Matrix361 full coverage, legacy API29/30/31/33 and AOSP29/30 FAIL; API27 FAIL reason not yet available. New package CI unconfirmed.
+> APK404 and SDK37-337 PASS on 4ca7ff9 (actual release DEX parity). Matrix362 API27 missing SDK image, Google29/AOSP30 FAIL; other rows not final. New package CI unconfirmed.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -19,10 +19,16 @@
 - 8\. 🟢 **Удаление и восстановление** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. Стабильность запуска 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜ **99,9%** · 0
-- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,5%** · 🟢 +0,3 п.п.
+- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,8%** · 🟢 +0,3 п.п.
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,85%; предыдущий: 99,83%; прирост +0,03 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,88%; предыдущий: 99,85%; прирост +0,03 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — реальный API27 SDK image admission и дедупликация повторного focus
+
+- Родитель 4ca7ff92085bb79549a8f81db9036dcbe6428d31; точный SHA — коммит с этой записью. [APK404](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48635470240) и [SDK37-337](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48635470238) PASS, фактическая DEX parity подтверждена (без повторного начисления). Matrix361 API27 job149447008794 и matrix362 API27 job149471675418: SDK manager не находит system-images;android-27;google_apis;x86_64, приложение не установлено. Исправлена admission: только API27 выбирает реально перечисленный в sdkmanager точный API27 x86/x86_64 Google/AOSP/Play Store image, предпочитая Google APIs; при отсутствии всех поддерживаемых images явный FAIL. Никакой подмены API и пропуска тестов. Каталог и выбранный image сохраняются, runtime подтверждает API/ABI до запуска прежних instrumentation/screenshots. Адресные Python fixtures. Остальные matrix rows неизменны. Android17 +0,3 п.п. за устранение программного ограничения выбора образа; доступность реального образа ещё не подтверждена.
+- Стабильность запуска 99,9%: повторные одинаковые native focus уведомления больше не отзывают свежую window generation и не отменяют ожидающий paint, повторный JS blur не отзывает уже обновлённую layout flight до focus/visibility restoration. Настоящие pause/resume/configuration/focus transitions и проверки geometry остаются. Это устранение лишнего retirement, не доказанное исправление renderer stall.
+- [Matrix362](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48635470264) producer/AOSP33/Google28/34/36 PASS, Google29/AOSP30 FAIL, API27 infrastructure FAIL. Google29 job149471675229 6/105 failures, 6 blank, 13 native acceptances, 1 raw/logical acknowledgement, 2 DOM timeouts. Новая полная matrix запрошена, CI не подтверждён. Signed RC заблокирован. AGENTS2.md неизменён. Локальные устройства владельца отдельно; SDK, данные, дизайн, permissions, ads, signing не менялись.
 
 ## 2026-12-11 — паритет нативного исполняемого кода APK/AAB и охват выявленных renderer stalls
 
