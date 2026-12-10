@@ -55,9 +55,10 @@ export function recordNativeBootPhase(root: HTMLElement, phase: string): void {
 }
 
 /** Readiness belongs to one actual persistent gallery frame. */
-export function clearGalleryLayoutReadiness(root: HTMLElement): void {
-  if (root.dataset.novaBootPhase === "gallery-layout-ready")
-    delete root.dataset.novaBootPhase;
+export function clearGalleryLayoutReadiness(root: HTMLElement): boolean {
+  if (root.dataset.novaBootPhase !== "gallery-layout-ready") return false;
+  delete root.dataset.novaBootPhase;
+  return true;
 }
 
 /** Reconcile a measured frame with its actual native acknowledgement.

@@ -210,7 +210,14 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       const ready = layoutIssue === "OK" && acknowledged;
       // A previously accepted frame is not proof of its changed geometry.
       // In native mode, retire readiness until the current measurement is accepted.
-      if (nativeFrame && !ready) reconcileGalleryLayoutReadiness(root, false);
+      if (nativeFrame && !ready && clearGalleryLayoutReadiness(root)) {
+        // A real loss of previously acknowledged geometry (including a
+        // valid-to-valid size change) gets one fresh measurement budget.
+        // Repeated pending observations never renew it.
+        watchdogChecks = 0;
+        insetRetryCount = 0;
+        initialAckRechecked = false;
+      }
       if (ready) {
         const firstReady = reconcileGalleryLayoutReadiness(root, true);
         if (firstReady) {

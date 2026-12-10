@@ -164,3 +164,17 @@ it("filters startup monitor photo updates but observes every readiness surface",
     }
   } finally { observer.disconnect(); }
 });
+
+it("renews layout measurement only when an actual ready marker is retired", async () => {
+  const {clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness} = await import("./native-startup-state");
+  const root = document.createElement("div");
+  expect(clearGalleryLayoutReadiness(root)).toBe(false);
+  reconcileGalleryLayoutReadiness(root, true);
+  expect(clearGalleryLayoutReadiness(root)).toBe(true);
+  for (let i = 0; i < 10; i++) expect(clearGalleryLayoutReadiness(root)).toBe(false);
+  root.dataset.novaBootPhase = "react-render-error";
+  expect(clearGalleryLayoutReadiness(root)).toBe(false);
+  expect(root.dataset.novaBootPhase).toBe("react-render-error");
+  reconcileGalleryLayoutReadiness(root, true);
+  expect(clearGalleryLayoutReadiness(root)).toBe(true);
+});

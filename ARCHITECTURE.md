@@ -1,5 +1,7 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-10: actual acknowledged layout loss renews the bounded JS measurement budget once, including changed valid geometry; repeated pending observations cannot renew it. Native layout acceptance requires current generation, resumed Activity and foreground focus. Focus transitions clear native geometry and cancel pending paint verification; only a fresh accepted layout can re-arm the existing bounded probe. No new GPU/reload experiment and no black-screen resolution claim.
+
 > 2026-12-09: layout receipt retries no longer reacquire already measured insets; a real ready-to-pending transition renews bounded measurement budgets once. JS/native geometry validation rejects impossible outer and inner navigation bounds and inverted tab extents consistently. No new compositor or reload experiment.
 
 > 2026-12-08: native boot monitor filters child mutations by the seven startup surface markers, keeping its independent root acknowledgement observer. Insets window retirement shares one cancellation/reset path for actual resize, orientation, hide, regained focus and persisted page restoration. Cached measured padding remains, but old native reads cannot certify the restored document.

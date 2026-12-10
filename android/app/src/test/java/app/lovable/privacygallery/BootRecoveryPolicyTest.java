@@ -21,6 +21,12 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 5, true));
         assertFalse(BootRecoveryPolicy.isCurrentLayoutReceipt(4, 4, false));
     }
+    @Test public void layoutReceiptRequiresActualForegroundFocus() {
+        assertTrue(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 4, true, true));
+        assertFalse(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 4, true, false));
+        assertFalse(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 4, false, true));
+        assertFalse(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 5, true, true));
+    }
     @Test public void currentNegativeLayoutRetiresPaintRecoveryDespiteEarlierMount() {
         assertTrue(BootRecoveryPolicy.canSamplePaint(true, true));
         assertFalse(BootRecoveryPolicy.canSamplePaint(true, false));

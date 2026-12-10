@@ -32,6 +32,12 @@ public final class BootRecoveryPolicy {
         return resumed && receivedGeneration == currentGeneration;
     }
 
+    /** Resumed alone does not mean the gallery owns the foreground window. */
+    public static boolean isCurrentFocusedLayoutReceipt(long receivedGeneration,
+            long currentGeneration, boolean resumed, boolean focused) {
+        return focused && isCurrentLayoutReceipt(receivedGeneration, currentGeneration, resumed);
+    }
+
     /** Independently apply the same geometry contract as assessGalleryLayout.
      * The transport's "OK" string alone is not evidence of valid dimensions. */
     public static boolean validGalleryGeometry(double[] v, double links,

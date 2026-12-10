@@ -289,7 +289,8 @@ public class MainActivity extends BridgeActivity {
         final long receivedGeneration = layoutWindowGeneration;
         if (!mainHandler.post(() -> {
             if (isFinishing() || isDestroyed() ||
-                    !BootRecoveryPolicy.isCurrentLayoutReceipt(receivedGeneration, layoutWindowGeneration, activityResumed)) {
+                    !BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(receivedGeneration, layoutWindowGeneration,
+                            activityResumed, hasWindowFocus())) {
                 unavailable.run();
                 return;
             }
@@ -631,6 +632,11 @@ public class MainActivity extends BridgeActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         retireWindowGeneration();
+        // Focus can change without a pause or resize (e.g. system dialogs).
+        // The old accepted geometry cannot authorize a fresh paint sample.
+        currentLayoutValid = false;
+        latestUiLayout = null;
+        mainHandler.removeCallbacks(verifyPaint);
         if (hasFocus && activityResumed && !isFinishing() && !isDestroyed()) {
             // Gesture/3-button mode can change while we are backgrounded.
             refreshSystemAreas();
@@ -645,13 +651,8 @@ public class MainActivity extends BridgeActivity {
                     mainHandler.postDelayed(localBootRecovery, 1500L);
                 }
             }
-            // A first paint probe may have been skipped while the initial
-            // Android permission dialog owned focus. Re-arm only within
-            // the existing startup window, never during an ordinary session.
-            if (galleryUiReady && !initialPaintVerified &&
-                    SystemClock.elapsedRealtime() - bootStartedAt < 40_000L) {
-                schedulePaintVerification();
-            }
+            // A new current-window layout receipt re-arms the bounded
+            // paint check. Never sample using geometry from before focus loss.
         }
     }
 
