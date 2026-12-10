@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK402 and SDK37-335 PASS on 7a4d7e0 (actual AAB manifest and isolated API37 runtime); matrix360 pending. Explicit full checkpoint queued by this commit marker; new CI unconfirmed.
+> APK403 PASS on f9ab66c; explicit full matrix361 started all API24–37 + AOSP, producer/AOSP33 PASS, AOSP29/30 FAIL, other jobs not final at review. SDK37-336 compile PASS/runtime running. No new code in this evidence-only update.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -19,10 +19,16 @@
 - 8\. 🟢 **Удаление и восстановление** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. Стабильность запуска 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜ **99,9%** · 0
-- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,2%** · 🟢 +0,6 п.п.
+- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,2%** · 0
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,83%; предыдущий: 99,77%; прирост +0,05 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,83%; предыдущий: 99,83%; прирост 0 п.п.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — фактический результат полного checkpoint, блокер старого renderer
+
+- Кодовая точка f9ab66c4a3158219bdef34589c134b15f613b61a; [APK403](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48628412564) PASS. Новый способ запуска полного checkpoint подтверждён: [matrix361](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48628413386) имеет все 14 API24–37 + 3 AOSP + producer (18 jobs), producer и AOSP33 PASS; AOSP29/30 FAIL, остальные на момент сверки не финальны. [SDK37-336](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48628412906) compile PASS, isolated runtime выполнялся. Никакого повторного начисления за предыдущую реализацию.
+- AOSP29 job149447008388: 6/105 failures, 6 blank screenshots, 13 native layout acceptances, 13 measured JS insets, 1 raw layout reply / 1 logical ack, 3 DOM callback timeouts, 6 software paint retries, 3 native fallback, 8 native_bridge_undefined. AOSP30 job149447008433: 6/105 failures, 6 blank, 13 native layout acceptances, 14 measured JS insets, 1 raw layout reply / 1 logical ack, 2 DOM callback timeouts, 1 native fallback, 2 native_bridge_undefined. Обе системы: system compositor painted before/after resize, foreground errors 0, app/renderer crashes 0. Принятая native geometry не доказывает отрисовку; отсутствие ответа не доказывает конкретную причину зависания. Текущие результаты не подтверждают исправление старого WebView; прежние transport/software варианты не устранили сбой.
+- В этом цикле только фиксация новых доказательств, код не изменён: не создавать ещё один build/recovery experiment без новой обоснованной гипотезы и не повторять неудачные эксперименты. Полная matrix361 уже содержит FAIL независимо от оставшихся jobs, signed RC заблокирован. Следующий программный пакет только с доказательной причиной или безопасным независимым незавершённым критерием; полный checkpoint на его точном SHA. Documentation-only commit не запускает CI; прежний результат относится к f9ab66c, не к новому SHA журнала. Доступного локального Android runtime нет, устройства владельца не являются программной задолженностью. 99,9%/98,2% без прироста; AGENTS2/ARCHITECTURE неизменны.
 
 ## 2026-12-11 — полный release checkpoint без ручного dispatch и восстановление устаревшей очереди
 
