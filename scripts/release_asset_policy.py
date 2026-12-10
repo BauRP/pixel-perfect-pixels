@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import os
+import re
 from urllib.parse import quote
 def verify_uploaded_asset(receipt, name, size, sha256, *, require_digest=False):
     if (receipt.get("name") != name or receipt.get("state") != "uploaded"
@@ -28,7 +29,28 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def verify_signed_draft(pages, tag, source_sha, files, repository=None):
+def verify_signed_provenance(lines, tag, source_sha, run_id=None):
+    match = re.fullmatch(r"nova-gallery-signed-rc-([1-9][0-9]{0,8})-a([1-9][0-9]*)", tag)
+    if not match or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
+        raise ValueError("Invalid signed candidate identity")
+    required = {
+        "source_sha": source_sha, "version_code": match.group(1),
+        "run_attempt": match.group(2), "variant": "release",
+        "min_sdk": "24", "target_sdk": "37",
+    }
+    for key, expected in required.items():
+        if [line for line in lines if line.startswith(key + "=")] != [key + "=" + expected]:
+            raise ValueError("Signed release provenance mismatch: " + key)
+    run = [line for line in lines if line.startswith("run_id=")]
+    if len(run) != 1 or not re.fullmatch(r"run_id=[1-9][0-9]*", run[0]) or (
+            run_id is not None and run[0] != "run_id=" + run_id):
+        raise ValueError("Signed release provenance run mismatch")
+    signer = [line for line in lines if line.startswith("signing_cert_sha256=")]
+    if len(signer) != 1 or not re.fullmatch(r"signing_cert_sha256=[0-9a-f]{64}", signer[0]):
+        raise ValueError("Signed release provenance signer missing or invalid")
+
+
+def verify_signed_draft(pages, tag, source_sha, files, repository=None, run_id=None):
     candidates = [release for page in pages for release in page
                   if release.get("tag_name") == tag]
     if len(candidates) != 1:
@@ -70,8 +92,7 @@ def verify_signed_draft(pages, tag, source_sha, files, repository=None):
     if local["nova-release-checksums.sha256"].read_text(encoding="ascii") != expected_checksums:
         raise ValueError("Signed release checksum file does not describe the exact assets")
     provenance = local["nova-release-provenance.txt"].read_text(encoding="utf-8").splitlines()
-    if [line for line in provenance if line.startswith("source_sha=")] != ["source_sha=" + source_sha]:
-        raise ValueError("Signed release provenance source mismatch")
+    verify_signed_provenance(provenance, tag, source_sha, run_id)
     return release["id"]
 
 
@@ -79,4 +100,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 7:
         raise SystemExit("Expected tag, exact source SHA, APK, AAB, checksums and provenance")
     print(verify_signed_draft(json.load(sys.stdin), sys.argv[1], sys.argv[2],
-                              [Path(name) for name in sys.argv[3:]], os.environ["GITHUB_REPOSITORY"]))
+                              [Path(name) for name in sys.argv[3:]], os.environ["GITHUB_REPOSITORY"],
+                              os.environ["GITHUB_RUN_ID"]))

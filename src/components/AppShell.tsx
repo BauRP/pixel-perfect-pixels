@@ -5,7 +5,7 @@ import { applyDocumentDirection, ensureLangResolved, useLang } from "@/lib/i18n"
 import { Capacitor } from "@capacitor/core";
 import { useVault } from "@/lib/vault-store";
 import { cssColorToHex } from "@/lib/css-color";
-import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport } from "@/lib/system-insets";
+import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport, isSystemWindowAvailable } from "@/lib/system-insets";
 import { shouldRefreshLayoutInsets, assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
 import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation, hasRemovedRouteMarker } from "@/lib/native-startup-state";
@@ -144,7 +144,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     let insetsWereReady = document.documentElement.dataset.novaInsetsReady === "true";
     const publishLayout = createLayoutSignalPublisher(signalGalleryUiReady, 10_000,
       () => Date.now(), (acknowledgedSignal) => {
-        if (disposed || document.visibilityState === "hidden") return;
+        if (disposed || (nativeFrame && !isSystemWindowAvailable())) return;
         // Matrix321: native accepted all 13 API29 layouts, but only one
         // JS route-ready marker followed. On the first real OK callback,
         // measure CURRENT DOM once without waiting for another rAF/timer.
@@ -164,7 +164,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     const MAX_WATCHDOG_CHECKS = 30;
     const MAX_INSET_RETRIES = 8;
     const report = () => {
-      if (disposed || (nativeFrame && document.visibilityState === "hidden")) return;
+      if (disposed || (nativeFrame && !isSystemWindowAvailable())) return;
       const shell = document.querySelector("[data-app-shell]");
       const nav = document.querySelector("[data-bottom-nav]");
       const content = document.querySelector("[data-app-content]");
@@ -249,6 +249,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         insetRetryCount++;
         pendingRetry = setTimeout(() => {
           pendingRetry = undefined;
+          if (nativeFrame && !isSystemWindowAvailable()) return;
           // The Capacitor platform may not have been injected at the first
           // React commit. Retry initialization as well as snapshot reads.
           // A measured safe area does not need another native snapshot
@@ -268,7 +269,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       }
     };
     const schedule = () => {
-      if (disposed || (nativeFrame && document.visibilityState === "hidden")) return;
+      if (disposed || (nativeFrame && !isSystemWindowAvailable())) return;
       // A ResizeObserver/inset storm previously cancelled and recreated
       // the same two rAF callbacks and timeout repeatedly before first
       // paint on the affected old WebView. One pending batch is enough.
@@ -279,7 +280,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       // window events and the bounded inset retry still measure current DOM.
       if (watchdog === undefined && watchdogChecks < MAX_WATCHDOG_CHECKS) {
         watchdog = setInterval(() => {
-          if (document.visibilityState === "hidden") return;
+          if (document.visibilityState === "hidden" || (nativeFrame && !isSystemWindowAvailable())) return;
           report();
           watchdogChecks++;
           if (watchdogChecks >= MAX_WATCHDOG_CHECKS && watchdog !== undefined) {

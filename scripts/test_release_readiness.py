@@ -88,41 +88,50 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
                     body = "".join(f"{hashlib.sha256(p.name.encode()).hexdigest()}  {p.name}\n"
                                    for p in paths[:2]).encode("ascii")
                 elif path.name == "nova-release-provenance.txt":
-                    body = ("source_sha=" + "a"*40 + "\n").encode("ascii")
+                    body = ("source_sha=" + "a"*40 + "\nrun_id=1234\nrun_attempt=2\nvariant=release\nmin_sdk=24\ntarget_sdk=37\nversion_code=257\nsigning_cert_sha256=" + "b"*64 + "\n").encode("ascii")
                 else:
                     body = path.name.encode()
                 path.write_bytes(body)
                 assets.append(dict(name=path.name, state="uploaded", size=len(body),
                                    digest="sha256:" + hashlib.sha256(body).hexdigest(),
-                                   browser_download_url="https://github.com/example/project/releases/download/test/" + path.name))
-            release = dict(id=123, tag_name="test", target_commitish="a"*40,
+                                   browser_download_url="https://github.com/example/project/releases/download/nova-gallery-signed-rc-257-a2/" + path.name))
+            release = dict(id=123, tag_name="nova-gallery-signed-rc-257-a2", target_commitish="a"*40,
                            draft=True, prerelease=True, assets=assets)
-            self.assertEqual(verify_signed_draft([[], [release]], "test", "a"*40, paths, "example/project"), 123)
-            for wrong_url in ("https://github.com/other/project/releases/download/test/app-release.apk",
+            self.assertEqual(verify_signed_draft([[], [release]], "nova-gallery-signed-rc-257-a2", "a"*40, paths, "example/project"), 123)
+            with self.assertRaises(ValueError):
+                verify_signed_draft([[release]], "nova-gallery-signed-rc-257-a2", "a"*40, paths, "example/project", "9999")
+            for wrong_url in ("https://github.com/other/project/releases/download/nova-gallery-signed-rc-257-a2/app-release.apk",
                               "https://github.com/example/project/releases/download/old/app-release.apk"):
                 wrong_assets = [{**assets[0], "browser_download_url": wrong_url}] + assets[1:]
                 with self.assertRaises(ValueError):
-                    verify_signed_draft([[{**release, "assets": wrong_assets}]], "test", "a"*40, paths, "example/project")
+                    verify_signed_draft([[{**release, "assets": wrong_assets}]], "nova-gallery-signed-rc-257-a2", "a"*40, paths, "example/project")
             for change in ({"draft": False}, {"prerelease": False}, {"target_commitish": "b"*40},
                            {"assets": assets[:-1]}, {"assets": assets[:-1] + assets[:1]},
                            {"assets": [{**assets[0], "digest": "sha256:"+"b"*64}] + assets[1:]}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
-                    verify_signed_draft([[{**release, **change}]], "test", "a"*40, paths)
+                    verify_signed_draft([[{**release, **change}]], "nova-gallery-signed-rc-257-a2", "a"*40, paths)
             for missing_digest in (None, ""):
                 incomplete = [{**assets[0], "digest": missing_digest}] + assets[1:]
                 with self.assertRaises(ValueError):
-                    verify_signed_draft([[{**release, "assets": incomplete}]], "test", "a"*40, paths, "example/project")
+                    verify_signed_draft([[{**release, "assets": incomplete}]], "nova-gallery-signed-rc-257-a2", "a"*40, paths, "example/project")
             # Matching upload metadata cannot authorize an incorrect
             # checksum document or provenance from another source.
+            provenance = paths[3].read_bytes()
             for path, content in ((paths[2], b"wrong checksum\n"),
-                                  (paths[3], b"source_sha=wrong\n")):
+                                  (paths[3], b"source_sha=wrong\n"),
+                                  (paths[3], provenance.replace(b"version_code=257", b"version_code=258")),
+                                  (paths[3], provenance.replace(b"run_attempt=2", b"run_attempt=3")),
+                                  (paths[3], provenance.replace(b"variant=release", b"variant=debug")),
+                                  (paths[3], provenance.replace(b"target_sdk=37", b"target_sdk=36")),
+                                  (paths[3], provenance + b"version_code=257\n"),
+                                  (paths[3], provenance.replace(b"signing_cert_sha256=", b"missing_signer="))):
                 original = path.read_bytes()
                 path.write_bytes(content)
                 altered = [{**asset, "size": len(content),
                             "digest": "sha256:" + hashlib.sha256(content).hexdigest()}
                            if asset["name"] == path.name else asset for asset in assets]
                 with self.assertRaises(ValueError):
-                    verify_signed_draft([[{**release, "assets": altered}]], "test", "a"*40, paths)
+                    verify_signed_draft([[{**release, "assets": altered}]], "nova-gallery-signed-rc-257-a2", "a"*40, paths)
                 path.write_bytes(original)
 
 

@@ -19,7 +19,11 @@ const nativeInsets = registerPlugin<SystemInsetsPlugin>("SystemInsets");
 let initialized = false;
 let pushedVersion = 0;
 let windowVersion = 0;
-const visible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+// Do not trust a visible document that has explicitly lost window focus.
+let windowBlurred = false;
+export const isSystemWindowAvailable = () =>
+  !windowBlurred && (typeof document === "undefined" || document.visibilityState !== "hidden");
+const visible = isSystemWindowAvailable;
 let lastAppliedNativeInsets: Insets | null = null;
 let nativeRefresh: (() => void) | null = null;
 let nativeResubscribe: (() => void) | null = null;
@@ -282,13 +286,15 @@ export function initSystemInsets(): void {
   if (visible()) subscribeInsets();
   // Native focus ownership can change without viewport dimensions or
   // document visibility changing (e.g. a system permission dialog).
-  let lostWindowFocus = false;
-  window.addEventListener("blur", () => { lostWindowFocus = true; });
+  window.addEventListener("blur", () => {
+    if (windowBlurred) return;
+    windowBlurred = true;
+    // Retire at loss of focus, not only after focus returns: an old read
+    // may otherwise arrive while a visible system dialog owns the window.
+    retireWindow();
+  });
   window.addEventListener("focus", () => {
-    if (lostWindowFocus && visible()) {
-      lostWindowFocus = false;
-      retireWindow();
-    }
+    windowBlurred = false;
     refreshForLifecycle();
   });
   window.addEventListener("pageshow", (event: PageTransitionEvent) => {
@@ -307,8 +313,12 @@ export function initSystemInsets(): void {
   window.visualViewport?.addEventListener("scroll", () => refreshForWindow());
   window.addEventListener("resize", () => refreshForWindow());
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refreshForLifecycle();
-    else if (document.visibilityState === "hidden") {
+    if (document.visibilityState === "visible") {
+      // Some WebViews emit visibility restoration without a separate
+      // focus event. A new explicit native read still has to succeed.
+      windowBlurred = false;
+      refreshForLifecycle();
+    } else if (document.visibilityState === "hidden") {
       retireWindow();
     }
   });
