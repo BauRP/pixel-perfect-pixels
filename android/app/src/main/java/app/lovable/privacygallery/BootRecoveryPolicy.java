@@ -38,6 +38,11 @@ public final class BootRecoveryPolicy {
         return focused && isCurrentLayoutReceipt(receivedGeneration, currentGeneration, resumed);
     }
 
+    /** Actual measured insets must belong to the same native window as the receipt. */
+    public static boolean isMeasuredWindowCurrent(double measured, long current) {
+        return current > 0 && measured == current;
+    }
+
     /** Independently apply the same geometry contract as assessGalleryLayout.
      * The transport's "OK" string alone is not evidence of valid dimensions. */
     public static boolean validGalleryGeometry(double[] v, double links,

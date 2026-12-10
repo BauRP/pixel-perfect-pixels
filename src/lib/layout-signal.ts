@@ -30,6 +30,7 @@ export function createLayoutSignalPublisher(
   let lastObservedValid: boolean | undefined;
   let lastObservedSignature: string | null = null;
   let outstanding = 0;
+  let outstandingNegative = 0;
   let flight: { timer?: ReturnType<typeof setTimeout> } | null = null;
   const forget = () => {
     lastSignature = null;
@@ -38,6 +39,10 @@ export function createLayoutSignalPublisher(
   };
   const send = (signal: NativeLayoutSignal): boolean => {
     if (disposed || flight !== null || outstanding >= 2) return false;
+    const negative = signal.layoutIssue !== "OK" || !signal.nativeInsetsReady;
+    // A lost pending/error report must not consume both physical slots
+    // before the first valid frame can reach Android.
+    if (negative && outstandingNegative >= 1) return false;
     const signature = JSON.stringify(signal);
     const now = clock();
     if (signature === lastSignature && now - lastSentAt < repeatAfterMs) return false;
@@ -50,6 +55,7 @@ export function createLayoutSignalPublisher(
       const lease: { timer?: ReturnType<typeof setTimeout> } = {};
       flight = lease;
       outstanding++;
+      if (negative) outstandingNegative++;
       lease.timer = setTimeout(() => {
         if (flight !== lease) return;
         flight = null;
@@ -59,6 +65,7 @@ export function createLayoutSignalPublisher(
       }, acknowledgementDeadlineMs);
       const settle = (acknowledged: boolean) => {
         outstanding--;
+        if (negative) outstandingNegative--;
         if (lease.timer !== undefined) clearTimeout(lease.timer);
         // A late reply from a retired flight must never unlock or
         // acknowledge the newer geometry, including after unmount.

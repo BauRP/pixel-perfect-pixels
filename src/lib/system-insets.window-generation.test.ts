@@ -137,6 +137,29 @@ it("does not publish inset reads captured before orientation or window size chan
       await vi.advanceTimersByTimeAsync(200);
       expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("24px");
       expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+
+      // Native focus can change with no JS focus/resize event and equal bars.
+      // The new window stamp must retire the old acknowledgement first.
+      const same = {...good,bottom:24,revision:20,windowGeneration:7};
+      mock.read.mockResolvedValue(same);
+      refreshSystemInsetsForViewport();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(document.documentElement.dataset.novaInsetsWindow).toBe("7");
+      let nextWindow!: (value: typeof same) => void;
+      mock.read.mockImplementationOnce(() => new Promise(resolve => { nextWindow = resolve; }));
+      push({...same,revision:21,windowGeneration:8} as typeof same);
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+      expect(document.documentElement.dataset.novaInsetsWindow).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      push({...same,bottom:99,revision:22,windowGeneration:7} as typeof same);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("24px");
+      nextWindow({...same,revision:23,windowGeneration:8});
+      await vi.advanceTimersByTimeAsync(1);
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+      expect(document.documentElement.dataset.novaInsetsWindow).toBe("8");
+      push({...same,bottom:99,revision:24,windowGeneration:7} as typeof same);
+      expect(document.documentElement.dataset.novaInsetsWindow).toBe("8");
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("24px");
     } finally {
       if(originalWidth) Object.defineProperty(window,"innerWidth",originalWidth);
       else Reflect.deleteProperty(window,"innerWidth");

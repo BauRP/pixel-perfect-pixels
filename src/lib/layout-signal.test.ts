@@ -348,3 +348,28 @@ it("never certifies a synchronous submission as a native receipt", async () => {
   expect(publish.isAcknowledged(evidence)).toBe(true);
   publish.dispose();
 });
+
+it("reserves a physical slot for the first valid layout when a negative receipt is lost", async () => {
+  vi.useFakeTimers();
+  try {
+    let oldReply!: () => void;
+    const send = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>(resolve => { oldReply = resolve; }))
+      .mockResolvedValue(undefined);
+    const publish = createLayoutSignalPublisher(send);
+    const invalid = {...evidence, nativeInsetsReady: false, layoutIssue: "NATIVE_INSETS_PENDING"};
+    publish.observe(invalid);
+    expect(publish(invalid)).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(publish({...invalid, layoutIssue:"BOTTOM_NAV_MISSING"})).toBe(false);
+    publish.observe(evidence);
+    expect(publish(evidence)).toBe(true);
+    await Promise.resolve();
+    expect(publish.isAcknowledged(evidence)).toBe(true);
+    oldReply();
+    await Promise.resolve();
+    expect(publish.isAcknowledged(evidence)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    publish.dispose();
+  } finally { vi.useRealTimers(); }
+});

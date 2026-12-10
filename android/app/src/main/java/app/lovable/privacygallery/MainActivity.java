@@ -61,14 +61,17 @@ public class MainActivity extends BridgeActivity {
     // Lifecycle ownership and paint validity are independent. Negative
     // intermediate geometry retires a PixelCopy sample, not the next
     // queued valid layout in the same actual window.
-    private volatile long layoutWindowGeneration;
+    // Process-wide identity also survives replacement of the Activity.
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_LAYOUT_WINDOW =
+            new java.util.concurrent.atomic.AtomicLong();
+    private volatile long layoutWindowGeneration = NEXT_LAYOUT_WINDOW.incrementAndGet();
 
     long getLayoutWindowGeneration() {
         return layoutWindowGeneration;
     }
 
     private void retireWindowGeneration() {
-        layoutWindowGeneration++;
+        layoutWindowGeneration = NEXT_LAYOUT_WINDOW.incrementAndGet();
         paintWindowGeneration++;
     }
     /** Existing bounded reloads must not retain proof from the old document. */
@@ -296,6 +299,16 @@ public class MainActivity extends BridgeActivity {
             }
             String claimedIssue = metrics == null
                     ? "MISSING_METRICS" : metrics.optString("layoutIssue", "NO_LAYOUT_VERDICT");
+            // A report can be delivered after Android has changed its window
+            // even if it was queued in JS before that transition. Require
+            // the native generation of the actual measured insets for OK.
+            double measuredWindow = metrics == null ? Double.NaN
+                    : layoutNumber(metrics, "nativeWindowGeneration");
+            if (metrics != null && (metrics.has("nativeWindowGeneration") || "OK".equals(claimedIssue))
+                    && !BootRecoveryPolicy.isMeasuredWindowCurrent(measuredWindow, layoutWindowGeneration)) {
+                unavailable.run();
+                return;
+            }
             boolean valid = validGalleryMetrics(metrics);
             String issue = "OK".equals(claimedIssue) && !valid
                     ? "NATIVE_GEOMETRY_REJECTED" : claimedIssue;

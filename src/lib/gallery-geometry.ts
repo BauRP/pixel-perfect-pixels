@@ -6,6 +6,7 @@ export type GalleryLayoutEvidence = {
   maxLinkBottom: number; minLinkLeft: number; maxLinkRight: number;
   contentTop: number; safeTop: number;
   nativeInsetsReady: boolean; imeOpen: boolean;
+  nativeWindowGeneration?: number;
   layoutIssue?: string;
 };
 /**

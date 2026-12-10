@@ -111,6 +111,7 @@ public class SystemInsetsPlugin extends Plugin {
             // The signature above intentionally excludes this sequence,
             // so identical physical OS events still coalesce.
             next.put("revision", NEXT_REVISION.incrementAndGet());
+            next.put("windowGeneration", generation);
             notifyListeners("insetsChanged", next, false);
             lastPublishedInsets = signature;
             lastPublishedWindow = generation;
@@ -261,6 +262,7 @@ public class SystemInsetsPlugin extends Plugin {
                     android.util.Log.i("NovaGalleryBoot", "Insets bridge measured reply");
                 }
                 measured.put("revision", NEXT_REVISION.incrementAndGet());
+                measured.put("windowGeneration", nativeWindow);
                 call.resolve(measured);
                 return;
             }

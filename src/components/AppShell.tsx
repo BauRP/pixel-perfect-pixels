@@ -194,6 +194,8 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         contentTop: content?.getBoundingClientRect().top ?? -1,
         safeTop: parseFloat(getComputedStyle(root).getPropertyValue("--native-safe-top")) || 0,
         nativeInsetsReady: root.dataset.novaInsetsReady === "true",
+        nativeWindowGeneration: root.dataset.novaInsetsWindow === undefined
+          ? undefined : Number(root.dataset.novaInsetsWindow),
         imeOpen: root.dataset.imeOpen === "true",
       };
       const layoutIssue = !shell ? "SHELL_MISSING"

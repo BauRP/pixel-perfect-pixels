@@ -3,7 +3,7 @@ import { createBoundedSnapshotReader, createSingleFlightRefresh } from "./single
 import { createRecoverableNativeListener } from "./recoverable-native-listener";
 import { normalizeSystemInsets, fitInsetsToViewport, isMeasuredViewport, isTrustedNativeInsetsSnapshot, type RawSystemInsets } from "./insets-math";
 
-type Insets = RawSystemInsets & { measured?: boolean; revision?: number };
+type Insets = RawSystemInsets & { measured?: boolean; revision?: number; windowGeneration?: number };
 import type { GalleryLayoutEvidence } from "./gallery-geometry";
 export type { GalleryLayoutEvidence } from "./gallery-geometry";
 
@@ -50,12 +50,19 @@ export function initSystemInsets(): void {
   initialized = true;
   let last = "";
   let lastNativeRevision = 0;
+  let lastNativeWindow: number | undefined;
+  const validWindow = (value: number | undefined): boolean =>
+    value === undefined ? lastNativeWindow === undefined :
+      Number.isSafeInteger(value) && value > 0 &&
+      (lastNativeWindow === undefined || value >= lastNativeWindow);
+  const newerWindow = (i: Insets): boolean =>
+    i.windowGeneration !== undefined && i.windowGeneration !== lastNativeWindow;
   // A native read and event are captured on Android's main thread, but
   // their callbacks may arrive in the reverse order. Reject old receipts
   // before they can overwrite the current window's geometry.
-  const isNewReceipt = (i: Insets) => i.revision === undefined
-    ? lastNativeRevision === 0
-    : Number.isSafeInteger(i.revision) && i.revision > lastNativeRevision;
+  const isNewReceipt = (i: Insets) => validWindow(i.windowGeneration) &&
+    (i.revision === undefined ? lastNativeRevision === 0
+      : Number.isSafeInteger(i.revision) && i.revision > lastNativeRevision);
   // Cached CSS padding may be displayed while returning to the app, but
   // it is not evidence that the new foreground window has been measured.
   let needsForegroundSnapshot = !visible();
@@ -63,6 +70,7 @@ export function initSystemInsets(): void {
     const root = document.documentElement;
     if (root.dataset.novaInsetsReady === "pending") return;
     root.dataset.novaInsetsReady = "pending";
+    delete root.dataset.novaInsetsWindow;
     // Retire the gallery acknowledgement immediately, before the next
     // deferred geometry report or fresh native measurement.
     document.dispatchEvent(new Event("nova-native-insets"));
@@ -95,7 +103,13 @@ export function initSystemInsets(): void {
       return;
     }
     if (authoritative) {
-      if (!isNewReceipt(i)) return;
+      if (!isNewReceipt(i)) { if (needsForegroundSnapshot) retryPending(); return; }
+      if (newerWindow(i)) {
+        lastNativeWindow = i.windowGeneration;
+        // Even identical CSS values belong to a new actual Android window.
+        // Retire the earlier layout receipt before admitting this snapshot.
+        markInsetsPending();
+      }
       if (i.revision !== undefined) lastNativeRevision = i.revision;
       lastAppliedNativeInsets = i;
       needsForegroundSnapshot = false;
@@ -119,7 +133,10 @@ export function initSystemInsets(): void {
     // A discarded early native snapshot may flip readiness to pending even
     // if the physical bar dimensions are identical. Do NOT stop there:
     // otherwise React never sees 'true' again and CI reports NO_REACT_SHELL.
-    if (key === last && root.dataset.novaInsetsReady === ready) return;
+    const windowStamp = ready === "true" && i.windowGeneration !== undefined
+      ? String(i.windowGeneration) : undefined;
+    if (key === last && root.dataset.novaInsetsReady === ready &&
+        root.dataset.novaInsetsWindow === windowStamp) return;
     last = key;
     ["top", "bottom", "left", "right"].forEach((name, n) =>
       root.style.setProperty(`--native-safe-${name}`, `${values[n]}px`));
@@ -133,6 +150,8 @@ export function initSystemInsets(): void {
     // A zero-sized WebView can occur before its first real frame. Preserve
     // the native inset values but report that viewport validation is pending.
     root.dataset.novaInsetsReady = ready;
+    if (windowStamp === undefined) delete root.dataset.novaInsetsWindow;
+    else root.dataset.novaInsetsWindow = windowStamp;
     document.dispatchEvent(new Event("nova-native-insets"));
   };
   // The Android 10 WebView trace previously showed a burst of parallel
@@ -205,6 +224,18 @@ export function initSystemInsets(): void {
       if (window.innerWidth !== windowWidth || window.innerHeight !== windowHeight) {
         refreshForWindow();
         return;
+      }
+      // Native focus/configuration can change without a JS lifecycle event.
+      // A newer native window must revoke old readiness even at equal size.
+      // Only a fresh explicit read admits that new generation.
+      if (isTrustedNativeInsetsSnapshot(event)) {
+        if (!isNewReceipt(event)) return;
+        if (newerWindow(event)) {
+          lastNativeWindow = event.windowGeneration;
+          retireWindow();
+          refresh();
+          return;
+        }
       }
       // A push queued before backgrounding can arrive after resume. Only
       // a new explicit snapshot may open the current foreground generation.
@@ -289,6 +320,7 @@ export function initSystemInsets(): void {
   // document visibility changing (e.g. a system permission dialog).
   let lostWindowFocus = false;
   window.addEventListener("blur", () => {
+    if (lostWindowFocus) return;
     lostWindowFocus = true;
     // Retire the old read and layout immediately. A bounded visible read
     // is safe; the native layout bridge independently rejects unfocused

@@ -27,6 +27,14 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 4, false, true));
         assertFalse(BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(4, 5, true, true));
     }
+    @Test public void rejectsLayoutMeasuredBeforeNativeWindowReplacement() {
+        assertTrue(BootRecoveryPolicy.isMeasuredWindowCurrent(8, 8));
+        assertFalse(BootRecoveryPolicy.isMeasuredWindowCurrent(7, 8));
+        assertFalse(BootRecoveryPolicy.isMeasuredWindowCurrent(9, 8));
+        assertFalse(BootRecoveryPolicy.isMeasuredWindowCurrent(Double.NaN, 8));
+        assertFalse(BootRecoveryPolicy.isMeasuredWindowCurrent(0, 0));
+        assertFalse(BootRecoveryPolicy.isMeasuredWindowCurrent(8.5, 8));
+    }
     @Test public void currentNegativeLayoutRetiresPaintRecoveryDespiteEarlierMount() {
         assertTrue(BootRecoveryPolicy.canSamplePaint(true, true));
         assertFalse(BootRecoveryPolicy.canSamplePaint(true, false));
