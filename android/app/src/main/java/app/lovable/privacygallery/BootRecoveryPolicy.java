@@ -19,6 +19,12 @@ public final class BootRecoveryPolicy {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }
 
+    /** Geometry cannot dismiss recovery after confirmed blank pixels or explicit Retry. */
+    public static boolean canAcceptLayoutDuringRecovery(boolean confirmedBlank,
+                                                        boolean manualRetryInProgress) {
+        return !confirmedBlank && !manualRetryInProgress;
+    }
+
     /** A pending earliest paint check must not be pushed back by layout churn. */
     public static boolean canSchedulePaint(boolean valid, boolean verified,
                                            boolean scheduled, long ageMs) {

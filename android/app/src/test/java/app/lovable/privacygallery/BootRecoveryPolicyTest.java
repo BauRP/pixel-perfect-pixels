@@ -40,6 +40,12 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canSamplePaint(true, false));
         assertFalse(BootRecoveryPolicy.canSamplePaint(false, true));
     }
+    @Test public void confirmedBlankRecoveryCannotBeDismissedByLateGeometry() {
+        assertTrue(BootRecoveryPolicy.canAcceptLayoutDuringRecovery(false, false));
+        assertFalse(BootRecoveryPolicy.canAcceptLayoutDuringRecovery(true, false));
+        assertFalse(BootRecoveryPolicy.canAcceptLayoutDuringRecovery(false, true));
+        assertFalse(BootRecoveryPolicy.canAcceptLayoutDuringRecovery(true, true));
+    }
     @Test public void earliestPaintCheckCannotBePostponedByRepeatedGeometry() {
         assertTrue(BootRecoveryPolicy.canSchedulePaint(true, false, false, 1000));
         assertFalse(BootRecoveryPolicy.canSchedulePaint(true, false, true, 2000));

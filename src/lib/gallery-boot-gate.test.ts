@@ -3,6 +3,7 @@ import { afterMeasuredGalleryLayout, afterAndroidMediaLayout } from "./gallery-b
 
 afterEach(() => {
   delete document.documentElement.dataset.novaBootPhase;
+  delete document.documentElement.dataset.novaInsetsWindow;
   vi.restoreAllMocks();
 });
 
@@ -79,6 +80,37 @@ it("does not start optional work using a retired frame's queued acknowledgement"
   await Promise.resolve();
   expect(start).not.toHaveBeenCalled();
   document.documentElement.dataset.novaBootPhase = "gallery-layout-ready";
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  stop();
+});
+
+it("defers an already queued startup operation while the document is hidden", async () => {
+  let visibility: DocumentVisibilityState = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+  const root = document.documentElement;
+  root.dataset.novaBootPhase = "gallery-layout-ready";
+  root.dataset.novaInsetsWindow = "7";
+  const start = vi.fn();
+  const stop = afterMeasuredGalleryLayout(start);
+  visibility = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await Promise.resolve();
+  expect(start).not.toHaveBeenCalled();
+  visibility = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  stop();
+});
+
+it("requeues optional startup against a different acknowledged native window", async () => {
+  const root = document.documentElement;
+  root.dataset.novaBootPhase = "gallery-layout-ready";
+  root.dataset.novaInsetsWindow = "7";
+  const start = vi.fn();
+  const stop = afterMeasuredGalleryLayout(start);
+  root.dataset.novaInsetsWindow = "8";
+  await Promise.resolve();
+  expect(start).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
   stop();
 });

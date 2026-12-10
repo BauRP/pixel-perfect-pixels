@@ -53,6 +53,10 @@ public class MainActivity extends BridgeActivity {
     private final Runnable localBootRecovery = this::recoverStalledLocalBoot;
     private final Runnable nativeBootFallback = this::showNativeBootFallback;
     private FrameLayout bootRecoveryView;
+    private boolean confirmedBlankRecovery;
+    private boolean manualRetryInProgress;
+    private WebView recoveryWebView;
+    private int recoveryWebAccessibility;
     private boolean softwarePaintRetryAttempted = false;
     private boolean initialPaintVerified = false;
     // PixelCopy is asynchronous. A screenshot from before a rotation,
@@ -176,8 +180,14 @@ public class MainActivity extends BridgeActivity {
                         Log.w("NovaGalleryBoot", "One software-compositor retry");
                     } else {
                         // The DOM can say ready while the compositor is still
-                        // uniformly blank. Make the native retry available.
+                        // uniformly blank. A later geometry receipt is not
+                        // proof of new pixels and must not hide native Retry.
+                        confirmedBlankRecovery = true;
                         galleryUiReady = false;
+                        currentLayoutValid = false;
+                        latestUiLayout = null;
+                        paintWindowGeneration++;
+                        cancelPaintVerification();
                         showNativeBootFallback();
                     }
                 } finally {
@@ -223,6 +233,10 @@ public class MainActivity extends BridgeActivity {
         probeMissingGallery(stalledWeb, "native-fallback");
         FrameLayout overlay = new FrameLayout(this);
         overlay.setTag("nova-native-boot-recovery");
+        // The full-screen recovery owns input, even outside its button.
+        // Do not let a tap or accessibility action reach a hidden gallery.
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
         overlay.setBackgroundColor(Color.rgb(15, 17, 23));
         LinearLayout body = new LinearLayout(this);
         body.setGravity(Gravity.CENTER);
@@ -244,7 +258,8 @@ public class MainActivity extends BridgeActivity {
         retry.setAllCaps(false);
         retry.setMinHeight(dp(48));
         retry.setOnClickListener(v -> {
-            if (isFinishing() || isDestroyed()) return;
+            if (isFinishing() || isDestroyed() || manualRetryInProgress) return;
+            manualRetryInProgress = true;
             // The automatic reload failed. Rebuild the Activity/bridge
             // only on an explicit retry; never delete data or loop automatically.
             v.setEnabled(false);
@@ -269,6 +284,13 @@ public class MainActivity extends BridgeActivity {
         container.addView(overlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bootRecoveryView = overlay;
+        if (stalledWeb != null) {
+            recoveryWebView = stalledWeb;
+            recoveryWebAccessibility = stalledWeb.getImportantForAccessibility();
+            stalledWeb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            stalledWeb.clearFocus();
+        }
+        retry.requestFocus();
         ViewCompat.requestApplyInsets(overlay);
         Log.e("NovaGalleryBoot", "Local WebView never rendered; showing native recovery UI");
     }
@@ -307,6 +329,14 @@ public class MainActivity extends BridgeActivity {
                     !BootRecoveryPolicy.isCurrentFocusedLayoutReceipt(receivedGeneration, layoutWindowGeneration,
                             activityResumed, hasWindowFocus())) {
                 unavailable.accept("LAYOUT_WINDOW_INACTIVE");
+                return;
+            }
+            // Once actual blank pixels required terminal recovery, only
+            // the explicit native Retry recreates the Activity. Geometry
+            // alone cannot dismiss the surface or authorize optional work.
+            if (!BootRecoveryPolicy.canAcceptLayoutDuringRecovery(
+                    confirmedBlankRecovery, manualRetryInProgress)) {
+                unavailable.accept("LAYOUT_RECOVERY_ACTIVE");
                 return;
             }
             String claimedIssue = metrics == null
@@ -357,6 +387,12 @@ public class MainActivity extends BridgeActivity {
                 ViewGroup parent = (ViewGroup) bootRecoveryView.getParent();
                 if (parent != null) parent.removeView(bootRecoveryView);
                 bootRecoveryView = null;
+                // A timeout-only overlay may be removed on a late valid
+                // receipt; restore the original accessibility policy.
+                if (recoveryWebView != null) {
+                    recoveryWebView.setImportantForAccessibility(recoveryWebAccessibility);
+                    recoveryWebView = null;
+                }
             }
             processed.run();
         })) unavailable.accept("LAYOUT_WINDOW_INACTIVE");
