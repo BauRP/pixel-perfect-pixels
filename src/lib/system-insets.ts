@@ -29,6 +29,7 @@ let lastAppliedNativeInsets: Insets | null = null;
 let nativeRefresh: (() => void) | null = null;
 let nativeResubscribe: (() => void) | null = null;
 let nativeViewportRefresh: (() => void) | null = null;
+let nativeEnsureLayoutInsets: (() => void) | null = null;
 let nativeRetireRejectedLayout: ((generation: number | undefined) => void) | null = null;
 
 /** The app window may resize without the OS sending a new inset event.
@@ -39,6 +40,18 @@ export function refreshSystemInsetsForViewport(): void {
   if (!Capacitor.isNativePlatform() || !visible()) return;
   if (nativeViewportRefresh) nativeViewportRefresh();
   else nativeRefresh?.();
+}
+
+/** Reuse a current measured startup snapshot instead of adding another
+ * native request at the React frame commit. Real viewport changes and
+ * pending generations still require a fresh measurement. */
+export function ensureSystemInsetsForLayout(): void {
+  if (!Capacitor.isNativePlatform() || !visible()) return;
+  if (!initialized) {
+    initSystemInsets();
+    return;
+  }
+  nativeEnsureLayoutInsets?.();
 }
 
 /**
@@ -314,6 +327,15 @@ export function initSystemInsets(): void {
     }, 100);
   };
   nativeViewportRefresh = () => refreshForWindow(true);
+  nativeEnsureLayoutInsets = () => {
+    const current = lastAppliedNativeInsets && !needsForegroundSnapshot &&
+      window.innerWidth === windowWidth && window.innerHeight === windowHeight &&
+      document.documentElement.dataset.novaInsetsReady === "true" &&
+      document.documentElement.dataset.novaInsetsWindow ===
+        (lastAppliedNativeInsets.windowGeneration === undefined
+          ? undefined : String(lastAppliedNativeInsets.windowGeneration));
+    if (!current) refreshForWindow(true);
+  };
   nativeRetireRejectedLayout = generation => {
     if (!visible()) return;
     const root = document.documentElement;

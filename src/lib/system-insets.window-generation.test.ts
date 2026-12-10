@@ -11,7 +11,7 @@ it("does not publish inset reads captured before orientation or window size chan
     let push!:(value:typeof good & {revision?:number})=>void;
     mock.register.mockImplementation(async(_name,callback)=>{push=callback;return {remove:async()=>{}};});
     mock.read.mockResolvedValue(good);
-    const {initSystemInsets,refreshSystemInsetsForViewport,signalGalleryUiReady}=await import("./system-insets");
+    const {initSystemInsets,ensureSystemInsetsForLayout,refreshSystemInsetsForViewport,signalGalleryUiReady}=await import("./system-insets");
     initSystemInsets();
     await vi.advanceTimersByTimeAsync(200);
     expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("32px");
@@ -186,6 +186,20 @@ it("does not publish inset reads captured before orientation or window size chan
       await vi.advanceTimersByTimeAsync(1);
       expect(mock.read).toHaveBeenCalledTimes(beforeLateRejection);
       expect(document.documentElement.dataset.novaInsetsWindow).toBe("9");
+      const beforeFrameCommit = mock.read.mock.calls.length;
+      ensureSystemInsetsForLayout();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(mock.read).toHaveBeenCalledTimes(beforeFrameCommit);
+      // Even before resize notification, a real viewport change must
+      // retire the cached geometry and request a new native snapshot.
+      Object.defineProperty(window,"innerWidth",{configurable:true,value:window.innerWidth-10});
+      mock.read.mockResolvedValue({...same,bottom:31,revision:27,windowGeneration:10});
+      ensureSystemInsetsForLayout();
+      expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(mock.read).toHaveBeenCalledTimes(beforeFrameCommit+1);
+      expect(document.documentElement.dataset.novaInsetsWindow).toBe("10");
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("31px");
     } finally {
       if(originalWidth) Object.defineProperty(window,"innerWidth",originalWidth);
       else Reflect.deleteProperty(window,"innerWidth");

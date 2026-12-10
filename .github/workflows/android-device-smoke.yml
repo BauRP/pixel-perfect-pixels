@@ -141,7 +141,7 @@ jobs:
           # The old deprecated swiftshader_indirect fails to paint API29/33
           # despite the Android Settings baseline painting correctly.
           emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -partition-size 4096
-          script: bash scripts/run_android_emulator_tests.sh
+          script: NOVA_EXPECTED_API=${{ matrix.api }} NOVA_EXPECTED_ABI=x86_64 bash scripts/run_android_emulator_tests.sh
       - name: Preserve independent AOSP evidence
         if: always()
         uses: actions/upload-artifact@v4

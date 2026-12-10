@@ -39,7 +39,8 @@ adb wait-for-device
 adb devices -l
 actual_api="$(adb shell getprop ro.build.version.sdk | tr -d '\r\n')"
 actual_abi="$(adb shell getprop ro.product.cpu.abi | tr -d '\r\n')"
-printf 'api=%s\nabi=%s\n' "$actual_api" "$actual_abi" > emulator-diagnostics/runtime-identity.txt
+actual_provider="$(adb shell getprop ro.build.fingerprint | tr -d '\r\n')"
+printf 'api=%s\nabi=%s\nfingerprint=%s\n' "$actual_api" "$actual_abi" "$actual_provider" > emulator-diagnostics/runtime-identity.txt
 cat emulator-diagnostics/runtime-identity.txt
 # No fallback may certify a different Android release or CPU architecture.
 if [[ -n "${NOVA_EXPECTED_API:-}" && "$actual_api" != "$NOVA_EXPECTED_API" ]]; then

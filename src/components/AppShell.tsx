@@ -5,7 +5,7 @@ import { applyDocumentDirection, ensureLangResolved, useLang } from "@/lib/i18n"
 import { Capacitor } from "@capacitor/core";
 import { useVault } from "@/lib/vault-store";
 import { cssColorToHex } from "@/lib/css-color";
-import { initSystemInsets, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport, isSystemWindowAvailable } from "@/lib/system-insets";
+import { initSystemInsets, ensureSystemInsetsForLayout, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport, isSystemWindowAvailable } from "@/lib/system-insets";
 import { shouldRefreshLayoutInsets, assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
 import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation, hasRemovedRouteMarker } from "@/lib/native-startup-state";
@@ -129,8 +129,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     // Privacy or error recovery can unmount the persistent native shell.
     // A new shell must never inherit an earlier frame's acknowledgement.
     if (nativeFrame) clearGalleryLayoutReadiness(document.documentElement);
-    initSystemInsets();
-    refreshSystemInsetsForViewport();
+    ensureSystemInsetsForLayout();
     // Real DOM geometry travels through the existing native plugin.
     // Old Chromium evaluateJavascript callbacks can stall even if UI mounted.
     let firstFrame = 0;

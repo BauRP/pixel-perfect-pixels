@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK404 and SDK37-337 PASS on 4ca7ff9 (actual release DEX parity). Matrix362 API27 missing SDK image, Google29/AOSP30 FAIL; other rows not final. New package CI unconfirmed.
+> APK405 and SDK37-338 PASS on 8413e95. Matrix363 API27 job in progress (logs unavailable), Google29/30/31/33 and AOSP29/30 FAIL. New package CI unconfirmed.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -19,10 +19,16 @@
 - 8\. 🟢 **Удаление и восстановление** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. Стабильность запуска 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜ **99,9%** · 0
-- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,8%** · 🟢 +0,3 п.п.
+- 11\. Android 17 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **98,8%** · 0
 
-**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,88%; предыдущий: 99,85%; прирост +0,03 п.п. по неокруглённому среднему.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,88%; предыдущий: 99,88%; прирост 0 п.п.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — устранение повторного inset read на первом commit
+
+- Родитель 8413e9500fa445d6307ced794d9902293030b49c; точный SHA — коммит с этой записью. APK405 и SDK37-338 PASS. AppShell теперь использует уже измеренный snapshot при совпадающих actual viewport/window stamp и ready, не запускает лишний getInsets на первом commit после ранней инициализации. Если инициализации ещё не было, запускает только её, а не второй немедленный read. Pending, changed viewport и stale window rejection сохраняют прежнее bounded recovery. TS regression для уже измеренного кадра и resize до события. Это устранение лишней bridge нагрузки, не доказанная первопричина black screen. 99,9% без прироста.
+- Исправлено имя файла test_android_27_image.py для действующего unittest discover test_android_*.py. AOSP rows тоже проверяют точный runtime API/ABI перед установкой, сохраняется системный fingerprint CI emulator (не устройства пользователя). Android17 98,8% без повторного начисления. API27 job149481705822 выполнялся, log недоступен при сверке (404), фактический запуск приложения не подтверждён.
+- [APK405](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48638321600) PASS; [SDK37-338](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48638321606) PASS. [Matrix363](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48638321572): producer, AOSP33, Google28/32/34/35/36/37 PASS; Google29/30/31/33 и AOSP29/30 FAIL. Google31 job149481705883: 6/105 failures, 6 blank, 12 native acceptances, 1 raw/logical ack, 3 DOM timeouts, 0 renderer errors. Новый полный checkpoint запрошен, CI не подтверждён. Signed RC заблокирован. AGENTS2.md неизменён, устройства владельца отдельно; данные, дизайн, SDK, permissions, ads, signing неизменны.
 
 ## 2026-12-11 — реальный API27 SDK image admission и дедупликация повторного focus
 
