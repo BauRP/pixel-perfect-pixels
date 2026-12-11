@@ -331,11 +331,31 @@ public class AndroidCompatibilitySmokeTest {
             SystemClock.sleep(300);
         }
         assertTrue("Ad error blocked actual Settings navigation", settingsOpened);
-        Bitmap shot = androidx.test.platform.app.InstrumentationRegistry
-                .getInstrumentation().getUiAutomation().takeScreenshot();
-        assertNotNull("No painted Settings after native ad failure", shot);
-        try { assertTrue(RenderedSurfaceProbe.hasUiContrast(shot)); }
-        finally { shot.recycle(); }
+        // The former immediate screenshot preceded the first scheduled
+        // native paint sample on AOSP74. Require actual focused Settings
+        // pixels after the same bounded paint recovery as the Arabic test.
+        long paintDeadline = SystemClock.elapsedRealtime() + 8000L;
+        String settingsRoute = "!!document.querySelector('[data-language-select-trigger]')"
+                + "&&(location.pathname.indexOf('/settings')>=0||location.hash.indexOf('/settings')>=0)";
+        do {
+            java.util.concurrent.atomic.AtomicBoolean focused = new java.util.concurrent.atomic.AtomicBoolean();
+            scenario.getScenario().onActivity(activity -> focused.set(activity.hasWindowFocus()));
+            if (focused.get() && webJsTrue(settingsRoute)) {
+                Bitmap shot = androidx.test.platform.app.InstrumentationRegistry
+                        .getInstrumentation().getUiAutomation().takeScreenshot();
+                if (shot != null) {
+                    boolean painted;
+                    try { painted = RenderedSurfaceProbe.hasUiContrast(shot); }
+                    finally { shot.recycle(); }
+                    if (painted && webJsTrue(settingsRoute)) {
+                        scenario.getScenario().onActivity(activity -> focused.set(activity.hasWindowFocus()));
+                        if (focused.get()) return;
+                    }
+                }
+            }
+            SystemClock.sleep(350);
+        } while (SystemClock.elapsedRealtime() < paintDeadline);
+        fail("No readable focused Settings pixels after native ad failure");
     }
 
     private boolean webJsTrue(String expression) throws Exception {

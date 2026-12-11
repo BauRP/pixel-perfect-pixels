@@ -87,6 +87,26 @@ public final class BootRecoveryPolicy {
                 && canSchedulePaint(valid, verified, attempted, ageMs);
     }
 
+    /** Matrix397/398: only the Android 10 AOSP emulator's Chromium 74
+     * raster path is still failing. Do not change any real phone, Google
+     * provider, Android 11, or a private/media route. */
+    public static boolean affectedAospSettingsRaster(int sdk, boolean emulator,
+            String provider, String version) {
+        return sdk == 29 && emulator && "com.android.webview".equals(provider)
+                && version != null && version.startsWith("74.");
+    }
+
+    public static boolean canRecoverAospSettingsRaster(int sdk, boolean emulator,
+            String provider, String version, boolean attempted, boolean valid,
+            boolean verified, boolean foreground, String sampledUrl, String currentUrl,
+            long ageMs) {
+        return affectedAospSettingsRaster(sdk, emulator, provider, version)
+                && ("https://localhost/#/settings".equals(currentUrl)
+                    || "http://localhost/#/settings".equals(currentUrl))
+                && currentUrl.equals(sampledUrl) && foreground
+                && canSchedulePaint(valid, verified, attempted, ageMs);
+    }
+
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }

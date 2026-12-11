@@ -101,7 +101,9 @@ public class AndroidArabicLayoutTest {
      * Arabic settings route, and fail if no actual readable frame arrives
      * within a short deadline. No renderer manipulation from the test. */
     private void awaitArabicPixels(String expression) throws Exception {
-        long deadline = SystemClock.elapsedRealtime() + 5000L;
+        // Two current native samples (2.5 s apart) and an in-place redraw
+        // may be needed before the real compositor publishes readable pixels.
+        long deadline = SystemClock.elapsedRealtime() + 8000L;
         do {
             SystemClock.sleep(350);
             if (!ownsFocusedWindow() || !evaluate(expression)) continue;

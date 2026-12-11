@@ -112,6 +112,12 @@ public class MainActivity extends BridgeActivity {
     private boolean paintPrerequisiteRetryUsed;
     private boolean missingTabsConfirmationUsed;
     private boolean legacyUnpaintedRedrawUsed;
+    private boolean aospSettingsConfirmationUsed;
+    private long aospSettingsNegativeGeneration = -1L;
+    private String aospSettingsNegativeLayout;
+    private String aospSettingsNegativeUrl;
+    private String startupWebViewProvider;
+    private String startupWebViewVersion;
     private boolean activityResumed;
     private Boolean lastReportedWindowFocus;
     private long paintAttemptStartedAt = SystemClock.elapsedRealtime();
@@ -171,6 +177,43 @@ public class MainActivity extends BridgeActivity {
         schedulePaintVerification();
     }
 
+    /** Two matching real blank Settings frames on the reproduced AOSP74
+     * provider may switch the same WebView to software in place. Unlike
+     * startup reload this never loses Settings, locale or pending edits.
+     * Share the existing software retry budget and never repeat the switch. */
+    private void recoverAospSettingsRaster(WebView web, String sampledUrl,
+            long generation, String layoutSignature) {
+        if (web.getLayerType() == View.LAYER_TYPE_SOFTWARE || !web.isAttachedToWindow()
+                || !BootRecoveryPolicy.canRecoverAospSettingsRaster(
+                    Build.VERSION.SDK_INT, isEmulatorRuntime(), startupWebViewProvider,
+                    startupWebViewVersion, softwarePaintRetryAttempted,
+                    galleryUiReady && currentLayoutValid, initialPaintVerified,
+                    activityResumed && hasWindowFocus(), sampledUrl, web.getUrl(),
+                    SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
+        if (!BootRecoveryPolicy.sameNegativePaintEvidence(aospSettingsNegativeGeneration,
+                generation, aospSettingsNegativeLayout, layoutSignature)
+                || !sampledUrl.equals(aospSettingsNegativeUrl)) {
+            aospSettingsNegativeGeneration = generation;
+            aospSettingsNegativeLayout = layoutSignature;
+            aospSettingsNegativeUrl = sampledUrl;
+            if (!aospSettingsConfirmationUsed) {
+                aospSettingsConfirmationUsed = true;
+                schedulePaintVerification();
+            }
+            return;
+        }
+        softwarePaintRetryAttempted = true;
+        try {
+            web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            web.requestLayout();
+            web.postInvalidate();
+            Log.w("NovaGalleryBoot", "AOSP74 blank Settings: one in-place software raster recovery");
+        } catch (RuntimeException unavailable) {
+            Log.w("NovaGalleryBoot", "AOSP74 Settings raster recovery unavailable");
+        }
+        schedulePaintVerification();
+    }
+
     private void verifyWindowPaint() {
         // A validly painted launch ends diagnostics permanently for this
         // Activity. NEVER reload a user-opened black photo or video because
@@ -210,6 +253,7 @@ public class MainActivity extends BridgeActivity {
         }
         final JSObject sampledLayout = latestUiLayout;
         final WebView sampledWeb = getBridge() == null ? null : getBridge().getWebView();
+        final String sampledUrl = sampledWeb == null ? null : sampledWeb.getUrl();
         final Rect navigationPixels;
         if (sampledLayout != null && sampledWeb != null) {
             int[] webLocation = new int[2], decorLocation = new int[2];
@@ -292,6 +336,9 @@ public class MainActivity extends BridgeActivity {
                         // A nonuniform frame retires earlier uniform evidence.
                         uniformSampleGeneration = -1L;
                         uniformSampleLayout = null;
+                        aospSettingsNegativeGeneration = -1L;
+                        aospSettingsNegativeLayout = null;
+                        aospSettingsNegativeUrl = null;
                         // Actual API29 cold screenshot showed only startup
                         // text, despite generic contrast and valid DOM geometry.
                         if (!RenderedSurfaceProbe.hasNavigationContrast(sample, navigationPixels)) {
@@ -326,6 +373,7 @@ public class MainActivity extends BridgeActivity {
                         return;
                     }
                     redrawLegacyUnpaintedWindow(sampledWeb);
+                    recoverAospSettingsRaster(sampledWeb, sampledUrl, generation, sampleLayoutSignature);
                     // A user may already have opened Safe, settings or a
                     // dark photo before the asynchronous PixelCopy returns.
                     // Apply the same untouched-local-startup restriction as
@@ -996,6 +1044,18 @@ public class MainActivity extends BridgeActivity {
             softwarePaintRetryAttempted = true;
         }
         super.onCreate(savedInstanceState);
+
+        if (Build.VERSION.SDK_INT == 29 && isEmulatorRuntime()) {
+            try {
+                android.content.pm.PackageInfo provider = WebView.getCurrentWebViewPackage();
+                if (provider != null) {
+                    startupWebViewProvider = provider.packageName;
+                    startupWebViewVersion = provider.versionName;
+                }
+            } catch (RuntimeException unavailable) {
+                Log.w("NovaGalleryBoot", "Optional WebView provider identification unavailable");
+            }
+        }
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             // Renderer health observation is diagnostic only. An older

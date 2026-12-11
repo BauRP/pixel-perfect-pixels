@@ -13,6 +13,25 @@ public class BootRecoveryPolicyTest {
             assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
         }
     }
+    @Test public void aosp74SettingsRecoveryIsLimitedToExactProviderCurrentRouteAndBudget() {
+        String settings = "https://localhost/#/settings";
+        String provider = "com.android.webview", version = "74.0.3729.185";
+        assertTrue(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,false,true,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(30,true,provider,version,false,true,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,false,provider,version,false,true,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,"com.google.android.webview",version,false,true,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,"120.0",false,true,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,null,false,true,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,true,true,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,false,false,false,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,false,true,true,true,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,false,true,false,false,settings,settings,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,false,true,false,true,settings,settings,40000));
+        for (String other : new String[]{null,"https://localhost/#/","https://localhost/#/safe","https://localhost/#/gallery/1"})
+            assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,false,true,false,true,settings,other,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverAospSettingsRaster(29,true,provider,version,false,true,false,true,"https://localhost/#/",settings,5000));
+    }
+
     @Test public void legacyRedrawIsOneShotCurrentForegroundAndNotARecoveryRestart() {
         String root = "https://localhost/#/";
         String settings = "https://localhost/#/settings";
