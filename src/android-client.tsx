@@ -253,6 +253,7 @@ try {
     // surface until the module is available. The first React tree is the
     // actual router, not an intermediate tree synchronously replaced later.
     // Parser and native recovery remain active during the asynchronous load.
+    document.documentElement.dataset.novaStartupPath = "direct";
     console.info("[NovaBoot] direct-native-router-mount");
     void routerLoad.result.then(({ NativeRouterProvider }) => {
       boot("router-created");

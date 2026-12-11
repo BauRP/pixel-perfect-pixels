@@ -50,3 +50,21 @@ export function afterNativeFirstPaint(callback: () => void, deadlineMs = 450,
     cancelFrames();
   };
 }
+
+/** Yield the synchronous initial React commit without waiting for a frame
+ * or pretending that the gallery was painted. Only the legacy caller opts
+ * in. The callback must measure the current window when it runs. */
+export function afterInitialLayoutCommit(defer: boolean, callback: () => void): () => void {
+  if (!defer) {
+    callback();
+    return () => {};
+  }
+  let cancelled = false;
+  const task = setTimeout(() => {
+    if (!cancelled) callback();
+  }, 0);
+  return () => {
+    cancelled = true;
+    clearTimeout(task);
+  };
+}
