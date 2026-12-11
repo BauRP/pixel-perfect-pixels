@@ -94,6 +94,17 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["boot_phases"]["first_frame"], 0)
         self.assertNotEqual(result["diagnosis"], "PASS_WITH_CONFIRMED_PAINT")
 
+    def test_failed_cold_launch_cannot_be_overruled_by_later_success(self):
+        log = "\n".join(["[NovaBoot] first-paint-stage-released",
+                         "[NovaBoot] local-router-import-start",
+                         "Unanswered startup JS probe: one fresh Activity recovery",
+                         "First gallery compositor frame confirmed"])
+        summary = classify(log, "Java tests: 0 | native shell smoke: 0 | cold launch: 1 | script: 1", "", "painted")
+        self.assertEqual(summary["diagnosis"], "COLD_GALLERY_LAUNCH_FAILED")
+        self.assertEqual(summary["boot_phases"]["first_paint_stage_released"], 1)
+        self.assertEqual(summary["boot_phases"]["local_router_import_start"], 1)
+        self.assertEqual(summary["fresh_startup_recreations"], 1)
+
     def test_router_failure_precedes_generic_route_timeout(self):
         summary = classify(
             "[NovaBoot] react-root-committed\n[NovaBoot] router-load-rejected",

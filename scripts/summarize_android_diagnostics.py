@@ -20,6 +20,8 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
     launcher_crashes = sum("launcher" in p.lower() for p in fatal_processes)
     phase_names = {
         "entry_loaded": "[NovaBoot] entry-loaded",
+        "first_paint_stage_released": "[NovaBoot] first-paint-stage-released",
+        "local_router_import_start": "[NovaBoot] local-router-import-start",
         "router_created": "[NovaBoot] router-created",
         "router_load_resolved": "[NovaBoot] router-load-resolved",
         "router_load_rejected": "[NovaBoot] router-load-rejected",
@@ -59,6 +61,8 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         diagnosis = "SYSTEM_COMPOSITOR_UNRELIABLE"
     elif post_resize.strip() == "unpainted" and "script: 1" in result:
         diagnosis = "SYSTEM_COMPOSITOR_UNRELIABLE_AFTER_RESIZE"
+    elif "cold launch: 1" in result:
+        diagnosis = "COLD_GALLERY_LAUNCH_FAILED"
     elif phases["router_load_rejected"]:
         diagnosis = "ROUTER_LOAD_REJECTED"
     elif app_crashes:
@@ -89,6 +93,7 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         "launcher_crashes": launcher_crashes,
         "other_system_crashes": max(0, len(fatal_processes) - app_crashes - launcher_crashes),
         "native_fallback_count": log.count("Local WebView never rendered; showing native recovery UI"),
+        "fresh_startup_recreations": log.count("Unanswered startup JS probe: one fresh Activity recovery"),
         "dom_probe_callback_timeouts": len(re.findall(
             r"NovaGalleryBoot[^\n]*DOM probe stage=[^\n]*result=CALLBACK_TIMEOUT", log)),
         "startup_software_retries": log.count("Startup software compositor fallback"),

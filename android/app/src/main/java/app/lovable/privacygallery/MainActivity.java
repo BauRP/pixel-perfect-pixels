@@ -41,6 +41,11 @@ public class MainActivity extends BridgeActivity {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean attemptedLocalBootRecovery = false;
+    private boolean startupProbePending;
+    private boolean automaticStartupRecreationUsed;
+    private boolean startupRecreationInProgress;
+    private boolean everAcceptedGalleryLayout;
+    private static final String STARTUP_RECREATED = "nova.startup.recreated";
     private boolean bootRecoveryAwaitingFocus = false;
     private boolean bootFallbackAwaitingFocus = false;
     private volatile boolean galleryUiReady = false;
@@ -312,7 +317,9 @@ public class MainActivity extends BridgeActivity {
         retry.setOnClickListener(v -> {
             if (isFinishing() || isDestroyed() || manualRetryInProgress) return;
             manualRetryInProgress = true;
-            // The automatic reload failed. Rebuild the Activity/bridge
+            // An explicit user retry can begin a new bounded startup attempt.
+            automaticStartupRecreationUsed = false;
+            // The automatic recovery failed. Rebuild the Activity/bridge
             // only on an explicit retry; never delete data or loop automatically.
             v.setEnabled(false);
             mainHandler.removeCallbacks(localBootRecovery);
@@ -398,7 +405,7 @@ public class MainActivity extends BridgeActivity {
             // the explicit native Retry recreates the Activity. Geometry
             // alone cannot dismiss the surface or authorize optional work.
             if (!BootRecoveryPolicy.canAcceptLayoutDuringRecovery(
-                    confirmedBlankRecovery, manualRetryInProgress)) {
+                    confirmedBlankRecovery, manualRetryInProgress || startupRecreationInProgress)) {
                 unavailable.accept("LAYOUT_RECOVERY_ACTIVE");
                 return;
             }
@@ -440,6 +447,7 @@ public class MainActivity extends BridgeActivity {
             }
             boolean firstMount = !galleryUiReady;
             galleryUiReady = true;
+            everAcceptedGalleryLayout = true;
             if (firstMount) Log.i("NovaGalleryBoot", "React gallery UI mounted");
             mainHandler.removeCallbacks(localBootRecovery);
             mainHandler.removeCallbacks(nativeBootFallback);
@@ -517,7 +525,8 @@ public class MainActivity extends BridgeActivity {
     // page once per Activity, never restart an already loaded gallery, and
     // never create a reload loop for a slow network URL.
     private void recoverStalledLocalBoot() {
-        if (isFinishing() || isDestroyed() || attemptedLocalBootRecovery || galleryUiReady) return;
+        if (isFinishing() || isDestroyed() || attemptedLocalBootRecovery || galleryUiReady
+                || startupProbePending || startupRecreationInProgress || manualRetryInProgress) return;
         // Permission dialogs, the lock screen and task backgrounding must not
         // trigger a reload of a suspended renderer.
         if (!activityResumed || !hasWindowFocus()) {
@@ -544,9 +553,86 @@ public class MainActivity extends BridgeActivity {
             mainHandler.postDelayed(nativeBootFallback, 2000L);
             return;
         }
-        // Android 10/13 CI screenshots proved a blank window even after
-        // WebView progress reached 100%. Progress alone is not proof React
-        // rendered; only the explicit UI-ready handshake can cancel recovery.
+        // A reload of the same WebView cannot be relied on when its JS
+        // engine no longer answers. At the existing watchdog deadline, probe
+        // liveness with a constant expression (no user data or URL logging).
+        // Only a never-interactive initial gallery may replace its Activity.
+        if (BootRecoveryPolicy.canReplaceUnresponsiveStartup(
+                automaticStartupRecreationUsed, everAcceptedGalleryLayout,
+                initialPaintVerified, true, url)) {
+            final long generation = layoutWindowGeneration;
+            startupProbePending = true;
+            final java.util.concurrent.atomic.AtomicBoolean finished =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            final Runnable timeout = () -> {
+                if (finished.compareAndSet(false, true))
+                    finishStartupProbe(web, generation, true);
+            };
+            mainHandler.postDelayed(timeout, 3500L);
+            try {
+                web.evaluateJavascript("1", value -> {
+                    if (finished.compareAndSet(false, true)) {
+                        mainHandler.removeCallbacks(timeout);
+                        finishStartupProbe(web, generation, !"1".equals(value));
+                    }
+                });
+            } catch (RuntimeException unavailable) {
+                // An exception is not proof that the renderer is unresponsive.
+                if (finished.compareAndSet(false, true)) {
+                    mainHandler.removeCallbacks(timeout);
+                    finishStartupProbe(web, generation, false);
+                }
+            }
+            return;
+        }
+        reloadStalledLocalDocument(web);
+    }
+
+    private void finishStartupProbe(WebView web, long generation, boolean unanswered) {
+        startupProbePending = false;
+        if (isFinishing() || isDestroyed() || galleryUiReady || attemptedLocalBootRecovery
+                || manualRetryInProgress || startupRecreationInProgress) return;
+        if (!activityResumed || !hasWindowFocus()) {
+            bootRecoveryAwaitingFocus = true;
+            return;
+        }
+        if (generation != layoutWindowGeneration) {
+            mainHandler.removeCallbacks(localBootRecovery);
+            mainHandler.postDelayed(localBootRecovery, 1500L);
+            return;
+        }
+        if (getBridge() == null || getBridge().getWebView() != web) {
+            attemptedLocalBootRecovery = true;
+            mainHandler.postDelayed(nativeBootFallback, 2000L);
+            return;
+        }
+        String url = web.getUrl();
+        if (unanswered && BootRecoveryPolicy.canReplaceUnresponsiveStartup(
+                automaticStartupRecreationUsed, everAcceptedGalleryLayout,
+                initialPaintVerified, true, url)) {
+            // Replace the Activity/bridge instead of replaying the same
+            // stalled document. Preserve the one-shot receipt across the
+            // saved state; the replacement never automatically reloads again.
+            automaticStartupRecreationUsed = true;
+            startupRecreationInProgress = true;
+            attemptedLocalBootRecovery = true;
+            Log.w("NovaGalleryBoot", "Unanswered startup JS probe: one fresh Activity recovery");
+            try { recreate(); }
+            catch (RuntimeException unavailable) {
+                startupRecreationInProgress = false;
+                mainHandler.postDelayed(nativeBootFallback, 2000L);
+            }
+            return;
+        }
+        if (url == null || !(url.startsWith("https://localhost/") || url.startsWith("http://localhost/"))) {
+            attemptedLocalBootRecovery = true;
+            mainHandler.postDelayed(nativeBootFallback, 2000L);
+            return;
+        }
+        reloadStalledLocalDocument(web);
+    }
+
+    private void reloadStalledLocalDocument(WebView web) {
         int progress = web.getProgress();
         attemptedLocalBootRecovery = true;
         // The URL can include a private Safe folder identifier in its hash.
@@ -626,6 +712,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SecureVaultPlugin.class);
         registerPlugin(NativeAdsPlugin.class);
         registerPlugin(SystemInsetsPlugin.class);
+        if (savedInstanceState != null && savedInstanceState.getBoolean(STARTUP_RECREATED, false)) {
+            automaticStartupRecreationUsed = true;
+            attemptedLocalBootRecovery = true;
+            softwarePaintRetryAttempted = true;
+        }
         super.onCreate(savedInstanceState);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
@@ -640,10 +731,17 @@ public class MainActivity extends BridgeActivity {
         applyTransparentStatusBar();
         // A stuck blank WebView needs one bounded recovery even at 100% load
         // progress. React's native UI-ready handshake cancels this watchdog.
-        mainHandler.postDelayed(localBootRecovery, 25_000L);
+        if (automaticStartupRecreationUsed) mainHandler.postDelayed(nativeBootFallback, 20_000L);
+        else mainHandler.postDelayed(localBootRecovery, 25_000L);
 
         // Media permission is requested by the web layer (SecureVault.requestMediaPermission)
         // right before the first scan, so scanning can never race the dialog.
+    }
+
+    @Override
+    public void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean(STARTUP_RECREATED, automaticStartupRecreationUsed);
     }
 
     // ── Прозрачный статус-бар ──────────────────────────────────────────────

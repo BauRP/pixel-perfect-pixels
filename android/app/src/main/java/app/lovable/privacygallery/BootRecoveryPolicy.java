@@ -14,6 +14,17 @@ public final class BootRecoveryPolicy {
         return emulator && (sdk == 29 || sdk == 30 || sdk == 31 || sdk == 33);
     }
 
+    /** A fresh Activity is permitted only for an initial local gallery
+     * whose JS liveness probe timed out. No private/deep-link routes,
+     * previous valid geometry, verified pixels, background or repeat. */
+    public static boolean canReplaceUnresponsiveStartup(boolean alreadyRecreated,
+            boolean everAcceptedLayout, boolean paintVerified, boolean foreground, String url) {
+        if (alreadyRecreated || everAcceptedLayout || paintVerified || !foreground || url == null)
+            return false;
+        return "https://localhost/".equals(url) || "https://localhost/#/".equals(url)
+                || "http://localhost/".equals(url) || "http://localhost/#/".equals(url);
+    }
+
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }

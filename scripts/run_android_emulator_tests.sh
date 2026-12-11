@@ -10,6 +10,7 @@ test -s "$TEST_APK" || { echo "Missing shared instrumentation APK"; exit 1; }
 sha256sum "$APP_APK" "$TEST_APK" > emulator-diagnostics/apk-sha256.txt
 status_tests=0
 status_shell=0
+status_cold=0
 on_exit() {
   status=$?
   # These are disposable GitHub CI emulators, never personal phones.
@@ -27,7 +28,7 @@ on_exit() {
   timeout 15s adb shell wm density > emulator-diagnostics/final-display-density.txt 2>&1 || true
   # Preserve the boot errors which are otherwise buried in large logcat.
   grep -E 'NovaGalleryBoot|AndroidCompatTest|Capacitor/Console.*(\[NovaBoot\]|\[NovaLayout\]|Error|Uncaught)|E/chromium|FATAL EXCEPTION|Input dispatching timed out' emulator-diagnostics/logcat.txt     > emulator-diagnostics/boot-errors.txt 2>/dev/null || true
-  echo "Java tests: $status_tests | native shell smoke: $status_shell | script: $status" > emulator-diagnostics/result.txt
+  echo "Java tests: $status_tests | native shell smoke: $status_shell | cold launch: $status_cold | script: $status" > emulator-diagnostics/result.txt
   python3 scripts/summarize_android_diagnostics.py emulator-diagnostics || true
   # Surface only privacy-safe DOM probe markers in the CI job output. These
   # boolean/window-size details otherwise remain buried in ZIP artifacts.
@@ -108,6 +109,40 @@ grant_smoke_media_permissions() {
   echo "CI layout-test media grants applied on API ${sdk}"
 }
 grant_smoke_media_permissions
+# Reproduce the owner's real first opening before instrumentation has
+# created/destroyed WebViews, changed application state or exercised ads.
+# Preserve the exact cold launch evidence even if the later suite succeeds.
+cold_launch() {
+  local package=app.lovable.privacygallery pid focus
+  adb shell am force-stop "$package" || return 1
+  # Clear only this disposable emulator's log buffer before the first app
+  # launch, so a previous PID cannot lend its readiness to this run.
+  adb logcat -c || return 1
+  timeout 20s adb shell am start -W -n "$package/.MainActivity" > emulator-diagnostics/cold-launch.txt 2>&1 || return 1
+  for attempt in $(seq 1 20); do
+    pid="$(adb shell pidof "$package" | tr -d '\r' | awk '{print $1}')" || pid=""
+    focus="$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)"
+    if [[ -n "$pid" && "$focus" == *"$package"* ]]; then
+      adb logcat -d -v threadtime > emulator-diagnostics/cold-launch-logcat.txt || return 1
+      if awk -v pid="$pid" '$3 == pid && /\[NovaBoot\] layout-js-ready/ {ready=1} END {exit !ready}' emulator-diagnostics/cold-launch-logcat.txt; then
+        if adb exec-out screencap -p > emulator-diagnostics/cold-launch.png &&
+           java scripts/ValidateScreenshot.java emulator-diagnostics/cold-launch.png &&
+           [[ "$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)" == *"$package"* ]] &&
+           [[ "$(adb shell pidof "$package" | tr -d '\r' | awk '{print $1}')" == "$pid" ]]; then
+          echo "Cold launch: measured gallery and actual foreground pixels confirmed"
+          return 0
+        fi
+      fi
+    fi
+    sleep 2
+  done
+  adb logcat -d -v threadtime > emulator-diagnostics/cold-launch-logcat.txt || true
+  adb exec-out screencap -p > emulator-diagnostics/cold-launch.png || true
+  echo "FAIL: cold launch did not open the measured visible gallery"
+  return 1
+}
+cold_launch || status_cold=1
+adb shell am force-stop app.lovable.privacygallery || true
 # Use the byte-identical instrumentation APK built once upstream. Avoid six
 # simultaneous Gradle/Maven dependency downloads (429 Too Many Requests).
 # Android's instrumentation exit code alone is sometimes 0 on test failures;
@@ -149,4 +184,4 @@ adb shell pm path app.lovable.privacygallery | grep '^package:' >/dev/null
 grant_smoke_media_permissions
 bash scripts/emulator_navigation_smoke.sh || status_shell=$?
 printf 'Instrumentation result=%s | UI launch/resize result=%s\n' "$status_tests" "$status_shell"
-if (( status_tests != 0 || status_shell != 0 )); then exit 1; fi
+if (( status_tests != 0 || status_shell != 0 || status_cold != 0 )); then exit 1; fi

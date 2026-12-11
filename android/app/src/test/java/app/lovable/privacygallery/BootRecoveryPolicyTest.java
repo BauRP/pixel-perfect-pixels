@@ -13,6 +13,19 @@ public class BootRecoveryPolicyTest {
             assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
         }
     }
+    @Test public void freshStartupReplacementNeverTouchesAWorkingOrPrivateRoute() {
+        String root = "https://localhost/#/";
+        assertTrue(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,true,root));
+        assertTrue(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,true,"https://localhost/"));
+        assertFalse(BootRecoveryPolicy.canReplaceUnresponsiveStartup(true,false,false,true,root));
+        assertFalse(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,true,false,true,root));
+        assertFalse(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,true,true,root));
+        assertFalse(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,false,root));
+        for (String url : new String[]{null, "https://localhost/#/safe", "https://localhost/#/privacy",
+                "https://localhost/#/gallery/1", "https://localhost/?x=1", "https://other.example/"})
+            assertFalse(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,true,url));
+    }
+
     @Test public void rejectsPaintFromRetiredWindowOrFocus() {
         assertTrue(BootRecoveryPolicy.isCurrentPaintSample(4, 4, 360, 800, 360, 800, true, 8000));
         assertFalse(BootRecoveryPolicy.isCurrentPaintSample(4, 5, 360, 800, 360, 800, true, 8000));
