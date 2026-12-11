@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { createRecoverableNativeListener } from "./recoverable-native-listener";
+import { afterMeasuredGalleryLayout } from "./gallery-boot-gate";
 
 type Handler = () => boolean | void;
 
@@ -90,4 +91,10 @@ export function useBackHandler(active: boolean, fn: Handler) {
     stack.push(entry);
     return () => { stack = stack.filter((e) => e.id !== entry.id); };
   }, [active]);
+}
+/** Defer only passive initial home-route registration. */
+export function initBackHandlerForRoute(initialNativeGallery: boolean): () => void {
+  if (initialNativeGallery) return afterMeasuredGalleryLayout(initBackHandler);
+  initBackHandler();
+  return () => {};
 }

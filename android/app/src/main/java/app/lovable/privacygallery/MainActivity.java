@@ -179,6 +179,24 @@ public class MainActivity extends BridgeActivity {
             retryPaintPrerequisites();
             return;
         }
+        final JSObject sampledLayout = latestUiLayout;
+        final WebView sampledWeb = getBridge() == null ? null : getBridge().getWebView();
+        final Rect navigationPixels;
+        if (sampledLayout != null && sampledWeb != null) {
+            int[] webLocation = new int[2], decorLocation = new int[2];
+            sampledWeb.getLocationInWindow(webLocation);
+            decor.getLocationInWindow(decorLocation);
+            int webLeft = webLocation[0] - decorLocation[0], webTop = webLocation[1] - decorLocation[1];
+            Rect webBounds = new Rect(webLeft, webTop, webLeft + sampledWeb.getWidth(),
+                    webTop + sampledWeb.getHeight());
+            navigationPixels = RenderedSurfaceProbe.navigationSampleBounds(width, height,
+                    sourceWidth, sourceHeight, webBounds,
+                    layoutNumber(sampledLayout, "viewportWidth"), layoutNumber(sampledLayout, "viewportHeight"),
+                    layoutNumber(sampledLayout, "minLinkLeft"), layoutNumber(sampledLayout, "maxLinkRight"),
+                    layoutNumber(sampledLayout, "navBottom") - layoutNumber(sampledLayout, "navHeight"),
+                    layoutNumber(sampledLayout, "navInnerBottom"),
+                    sampledInsets.left, sampledInsets.top, sampledInsets.right, sampledInsets.bottom);
+        } else navigationPixels = null;
         Bitmap sample;
         try {
             sample = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
@@ -219,6 +237,15 @@ public class MainActivity extends BridgeActivity {
                         return;
                     }
                     if (RenderedSurfaceProbe.hasUiContrast(sample, galleryPixels)) {
+                        // Actual API29 cold screenshot showed only startup
+                        // text, despite generic contrast and valid DOM geometry.
+                        if (sampledLayout == null || latestUiLayout == null
+                                || !sampledLayout.toString().equals(latestUiLayout.toString())
+                                || !RenderedSurfaceProbe.hasNavigationContrast(sample, navigationPixels)) {
+                            Log.w("NovaGalleryBoot", "Startup contrast without confirmed gallery tabs");
+                            retryPaintPrerequisites();
+                            return;
+                        }
                         initialPaintVerified = true;
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
                         return;

@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.os.SystemClock;
 import android.content.pm.ActivityInfo;
 import android.view.View;
@@ -204,6 +205,33 @@ public class AndroidCompatibilitySmokeTest {
         } finally {
             bitmap.recycle();
         }
+    }
+
+    @Test
+    public void startingTextAloneCannotConfirmGalleryTabs() {
+        Bitmap bitmap = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888);
+        try {
+            Rect bounds = RenderedSurfaceProbe.navigationSampleBounds(360, 640, 1080, 1920,
+                    new Rect(0, 0, 1080, 1920), 412, 732,
+                    12, 400, 631, 680, 0, 63, 0, 126);
+            assertNotNull(bounds);
+            Canvas canvas = new Canvas(bitmap);
+            Paint paint = new Paint();
+            bitmap.eraseColor(Color.rgb(16, 17, 22));
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(20, 50, 195, 64, paint);
+            assertTrue(RenderedSurfaceProbe.hasUiContrast(bitmap));
+            assertFalse(RenderedSurfaceProbe.hasNavigationContrast(bitmap, bounds));
+            for (int x : new int[]{60, 180, 300})
+                canvas.drawRect(x - 9, bounds.top + 3, x + 9, bounds.bottom - 3, paint);
+            assertTrue(RenderedSurfaceProbe.hasNavigationContrast(bitmap, bounds));
+            bitmap.eraseColor(Color.WHITE);
+            paint.setColor(Color.rgb(80, 85, 90));
+            for (int x : new int[]{60, 180, 300})
+                canvas.drawRect(x - 9, bounds.top + 3, x + 9, bounds.bottom - 3, paint);
+            assertTrue(RenderedSurfaceProbe.hasNavigationContrast(bitmap, bounds));
+            assertFalse(RenderedSurfaceProbe.hasNavigationContrast(bitmap, null));
+        } finally { bitmap.recycle(); }
     }
 
     @Test

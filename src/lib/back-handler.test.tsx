@@ -73,3 +73,27 @@ it("recovers a missing back-listener acknowledgement and ignores the retired cal
     expect(bridge.addListener).toHaveBeenCalledTimes(2);
   }finally{hook.unmount();vi.useRealTimers();}
 });
+
+
+it("defers the passive initial gallery Back listener until real layout acknowledgement", async () => {
+  vi.resetModules();
+  bridge.addListener.mockReset().mockResolvedValue({ remove: async () => {} });
+  const root = document.documentElement;
+  const { initBackHandlerForRoute } = await import("./back-handler");
+  delete root.dataset.novaBootPhase;
+  initBackHandlerForRoute(true)();
+  root.dataset.novaBootPhase = "gallery-layout-ready";
+  await Promise.resolve();
+  expect(bridge.addListener).not.toHaveBeenCalled();
+  root.dataset.novaBootPhase = "root-route-committed";
+  const stop = initBackHandlerForRoute(true);
+  try {
+    await Promise.resolve();
+    expect(bridge.addListener).not.toHaveBeenCalled();
+    root.dataset.novaBootPhase = "gallery-layout-ready";
+    await vi.waitFor(() => expect(bridge.addListener).toHaveBeenCalledTimes(1));
+  } finally {
+    stop();
+    delete root.dataset.novaBootPhase;
+  }
+});

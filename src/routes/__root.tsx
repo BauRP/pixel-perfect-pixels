@@ -14,7 +14,7 @@ import { nativeRouteUsesPersistentFrame } from "../lib/native-route-frame";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { initBackHandler } from "../lib/back-handler";
+import { initBackHandlerForRoute } from "../lib/back-handler";
 import { initSystemInsets } from "../lib/system-insets";
 import { useT } from "../lib/i18n";
 
@@ -222,8 +222,11 @@ function RootComponent() {
   // Single global hardware back-button listener (Android/Capacitor).
   useEffect(() => {
     initSystemInsets();
-    initBackHandler();
   }, []);
+  // Do not compete with the first native gallery layout acknowledgement.
+  // Other routes and explicitly active overlay hooks retain immediate Back.
+  const initialNativeGallery = import.meta.env.VITE_CAPACITOR_BUILD === "1" && pathname === "/";
+  useEffect(() => initBackHandlerForRoute(initialNativeGallery), [initialNativeGallery]);
 
   return (
     <QueryClientProvider client={queryClient}>

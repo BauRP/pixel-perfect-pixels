@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. APK414 build PASS; runtime not confirmed. APK415 PASS on 6288afe; owner again reports starting screen, exact installed APK/API unknown. APK416 PASS on 9a93ad5; current runtime pending. Owner requests full startup investigation; APK417 build PASS; matrix375 queued/build job not yet executed. APK418 building; matrix375 running. New immediate local route request package CI pending.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. APK414 build PASS; runtime not confirmed. APK415 PASS on 6288afe; owner again reports starting screen, exact installed APK/API unknown. APK416 PASS on 9a93ad5; current runtime pending. Owner requests full startup investigation; APK417 build PASS; matrix375 queued/build job not yet executed. APK418 building; matrix375 running. APK419 and SDK37-352 PASS; matrix375 cold-start failure reproduced from original archive. Back startup ordering and false paint confirmation fixes CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — исправление порядка запуска по реальному cold-start артефакту
+
+- APK419 PASS and SDK37-352 PASS on ce3f24f5e57a5735fff9d82b13647c2dc9bf2720; matrix377 pending at review. Matrix375 on 172d334: cold launch FAIL Google29/30/33 and AOSP29/30; Google24/34/36/37 and AOSP33 PASS, API26 unfinished. Downloaded actual Google29 artifact 16483218958 (job149713143828): cold-launch.png 1080x1920 reproduces owner screenshot (starting text and black lower area, no gallery). Cold log PID4137: 03:22:14.490 measured insets, 03:22:15.442 native accepted valid layout, 03:22:15.459 App.addListener(backButton) last bridge request, 03:22:17.982 generic first frame declared despite stale placeholder, no JS layout receipt. Back timing is competing call, not proven sole cause.
+- Move only passive initial root-gallery Back registration after real JS measured-layout acknowledgement; other routes, browser and explicit active overlays retain immediate registration. Add cancelled/live subscription regression. Correct native false-positive: map measured gallery tab geometry through actual WebView/decor window and PixelCopy scale, exclude OS bars, require local tab contrast and unchanged measured layout as additional positive evidence. Missing corroboration is inconclusive, only existing bounded prerequisite retry; no new reload/GPU action. Synthetic dark/light/placeholder instrumentation regression. No other directions, data, PIN, SDK, signing or design changes. New CI pending; startup critical unresolved, historical implementation estimate 99.9%, 10/11, overall 99.99%, +0. AGENTS2 unchanged. Next compare actual cold-start trace.
 
 ## 2026-12-11 — локальная загрузка маршрутов без обязательного ожидания кадра
 
