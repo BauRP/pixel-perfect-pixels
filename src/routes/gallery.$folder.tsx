@@ -43,6 +43,7 @@ import { useViewPrefs, sortRows } from "@/lib/view-prefs";
 import { galleryGridRange, galleryGridScrollTarget, galleryGridViewport, galleryGridTileSize } from "@/lib/gallery-grid-scroll";
 import { ViewerVideo } from "@/components/ViewerVideo";
 import { encodeOwnedCanvasJpegBase64, resizeCanvasBackingStore, releaseCanvasBackingStore } from "@/lib/canvas-encode";
+import { photoFilter, type FilterPreset } from "@/lib/photo-filter";
 
 export const Route = createFileRoute("/gallery/$folder")({
   head: () => ({
@@ -529,16 +530,8 @@ function FolderView() {
  * confirmed delete. Every overlay layer registers its own hardware-back
  * handler so Android's back button peels exactly one layer at a time.
  */
-type FilterPreset = "none" | "vintage" | "bw" | "compress";
 type StrokePoint = { x: number; y: number };
 type Stroke = { pts: StrokePoint[]; color: string; width: number };
-
-const PRESET_CSS: Record<FilterPreset, string> = {
-  none: "",
-  vintage: "sepia(0.55) saturate(1.25) contrast(1.06)",
-  bw: "grayscale(1)",
-  compress: "",
-};
 
 function MediaViewer({
   item, onClose, onDelete, onShare, captureMediaAccess,
@@ -623,8 +616,7 @@ function MediaViewer({
     `scaleY(${flipV ? -1 : 1})`,
   ].join(" ");
 
-  const cssFilter =
-    `${PRESET_CSS[preset]} brightness(${brightness / 100}) contrast(${contrast / 100})`.trim();
+  const cssFilter = photoFilter(preset, brightness, contrast);
 
   const edits = {
     rotation, flipH, flipV, preset, brightness, contrast, strokes,
@@ -1235,10 +1227,11 @@ async function renderEdited(
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas unavailable");
 
-    const filter =
-      `${PRESET_CSS[edits.preset]} brightness(${edits.brightness / 100}) contrast(${edits.contrast / 100})`.trim();
+    const filter = photoFilter(edits.preset, edits.brightness, edits.contrast);
     ctx.save();
-    try { ctx.filter = filter; } catch { /* filter unsupported — draw as-is */ }
+    if (filter) {
+      try { ctx.filter = filter; } catch { /* filter unsupported — draw as-is */ }
+    }
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.rotate((rad * Math.PI) / 180);
     ctx.scale(edits.flipH ? -1 : 1, edits.flipV ? -1 : 1);

@@ -99,9 +99,14 @@ public final class AndroidPhotoViewerTest {
     }
 
     private void until(String step, String expression) throws Exception {
+        // Fixed internal scenario labels only: no private paths or media bytes.
+        android.util.Log.i("NovaViewerTest", "Await: " + step);
         long deadline = SystemClock.elapsedRealtime() + 24_000L;
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (eval(expression)) return;
+            if (eval(expression)) {
+                android.util.Log.i("NovaViewerTest", "Passed: " + step);
+                return;
+            }
             SystemClock.sleep(300);
         }
         // Diagnostics contain only booleans/counts, never personal filenames or
