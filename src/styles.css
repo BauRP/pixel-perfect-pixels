@@ -300,8 +300,16 @@
   }
 }
 @supports not (color: color-mix(in oklab, black 50%, white)) {
-  .glass { background: var(--color-surface); }
-  .glass-strong { background: var(--color-surface); }
+  /* These WebViews already use an opaque fallback. Blurring the pixels
+     behind an opaque header/tab bar cannot change its appearance, but
+     still creates expensive backdrop compositing surfaces in Chromium.
+     Avoid that redundant work on legacy providers. Modern translucent
+     glass and the existing colors/geometry are unchanged. */
+  .glass, .glass-strong {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* Chrome 49-56 also predates CSS Grid. The gallery remains usable as
