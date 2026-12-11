@@ -3,6 +3,15 @@ import { flushSync } from "react-dom";
 
 type NativeRouteModule = { NativeRouterProvider: ComponentType };
 
+/** Restrict the one-commit startup path to the affected older Android
+ * WebView generation. A modern WebView on the same OS keeps its existing
+ * lightweight React transition. This is not a readiness or permission gate. */
+export function usesDirectNativeRouterMount(userAgent: string): boolean {
+  const android = /\bAndroid (10|11|12|13)(?:[.;\s)]|$)/.test(userAgent);
+  const chrome = /\bChrome\/(\d+)\./.exec(userAgent);
+  return android && chrome !== null && Number(chrome[1]) >= 69 && Number(chrome[1]) < 111;
+}
+
 /** Start the local module request explicitly after the initial React commit.
  * The light entry still excludes the router and its route tree. Importing
  * asynchronously does not require a painted frame, timer or inset reply.

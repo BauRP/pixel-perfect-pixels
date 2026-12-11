@@ -5,7 +5,7 @@ import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
-import { createNativeRouterLoad, NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
+import { createNativeRouterLoad, NativeFirstPaintRouter, usesDirectNativeRouterMount } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
 import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay, hasStartupMarkerMutation, claimNativeStartupRoot } from "./lib/native-startup-state";
 
@@ -211,51 +211,66 @@ function NativeRouterBootMonitor() {
     </div>
   );
 }
+// Preserve the independent parser recovery until React actually takes ownership.
+function reportBootstrapFailure() {
+  document.getElementById("root")?.removeAttribute("data-nova-react-owned");
+  boot("react-mount-error");
+  console.error("[NovaBoot] React client bootstrap failed");
+}
+
 boot("entry-loaded");
 try {
   const mount = document.getElementById("root");
   if (!mount) throw new Error("Nova Android: #root is missing");
-  claimNativeStartupRoot(mount);
   const routerLoad = createNativeRouterLoad();
-  // Keep TanStack Router and every heavy route module out of the initial
-  // synchronous React commit. The native boot surface must paint first.
-  // RouterProvider owns initial navigation. Calling router.load() here
-  // concurrently caused "route resolved" reports with no child route on
-  // old Android WebViews. The monitor reports actual DOM commits instead.
-  boot("react-render-scheduled");
-  // AOSP API 29/33 logs reveal that asynchronous router.load() resolves
-  // and a sibling commit marker mounts while RouterProvider never paints
-  // its initial route. Force the *first* native React commit synchronously:
-  // this makes the persistent loading UI and error boundary available even
-  // if legacy Chromium stops scheduling concurrent frames. The website and
-  // all subsequent route updates retain React's normal concurrent mode.
-  flushSync(() => {
-    createRoot(mount).render(
-      <NativeStartupBoundary>
-        <NativeReactCommitMarker />
-        <NativeRouterBootMonitor />
-        <NativeFirstPaintRouter routerLoad={routerLoad.result} onRouterLoaded={() => boot("router-created")} />
-      </NativeStartupBoundary>,
-    );
-  });
-  boot("react-initial-flush-finished");
-  // Matrix 320: Android received/measured all 13 requests, but only one
-  // Promise replied in JS after the full route mounted. Start the existing
-  // single-flight read in the lightweight shell, before importing routes.
-  // No media/ads are started here; the real layout acknowledgement remains.
-  try { initSystemInsets(); }
-  catch { console.warn("[NovaBoot] early-insets-unavailable"); }
-  // Start the actual local module load in this same bootstrap task. A
-  // suspended frame scheduler or missing native inset reply must not
-  // keep the module request itself behind another startup gate.
+  const mountReact = (content: ReactNode) => {
+    claimNativeStartupRoot(mount);
+    boot("react-render-scheduled");
+    // One synchronous initial commit remains necessary on old Chromium.
+    // RouterProvider exclusively owns route navigation in either path.
+    flushSync(() => {
+      createRoot(mount).render(
+        <NativeStartupBoundary>
+          <NativeReactCommitMarker />
+          <NativeRouterBootMonitor />
+          {content}
+        </NativeStartupBoundary>,
+      );
+    });
+    boot("react-initial-flush-finished");
+  };
+  const startInsets = () => {
+    // Preserve the early, single-flight measured insets request; do not
+    // require its reply before starting the local module request.
+    try { initSystemInsets(); }
+    catch { console.warn("[NovaBoot] early-insets-unavailable"); }
+  };
+
+  if (usesDirectNativeRouterMount(navigator.userAgent)) {
+    // Matrix382: the local router and measured native layout reached Android
+    // while the old React placeholder remained on screen and JS stopped
+    // replying. On the affected WebViews, let the parser own the loading
+    // surface until the module is available. The first React tree is the
+    // actual router, not an intermediate tree synchronously replaced later.
+    // Parser and native recovery remain active during the asynchronous load.
+    console.info("[NovaBoot] direct-native-router-mount");
+    void routerLoad.result.then(({ NativeRouterProvider }) => {
+      boot("router-created");
+      mountReact(<NativeRouterProvider />);
+    }).catch(() => {
+      reportBootstrapFailure();
+      // Independent parser recovery handles this sanitized rejection.
+      throw new Error("Nova Android: local router startup failed");
+    });
+    startInsets();
+  } else {
+    // Preserve the known modern and unaffected-OS startup behavior.
+    mountReact(<NativeFirstPaintRouter routerLoad={routerLoad.result}
+      onRouterLoaded={() => boot("router-created")} />);
+    startInsets();
+  }
   routerLoad.start();
 } catch (error) {
-  // Return ownership to the parser fallback only when the initial
-  // React bootstrap itself threw. Its recovery remains outside #root.
-  document.getElementById("root")?.removeAttribute("data-nova-react-owned");
-  boot("react-mount-error");
-  // The exception message can contain a user-supplied URI or private path.
-  // The independent offline fallback handles the error for the user.
-  console.error("[NovaBoot] React client bootstrap failed");
+  reportBootstrapFailure();
   throw error;
 }

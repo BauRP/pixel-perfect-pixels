@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createNativeRouterLoad, NativeFirstPaintRouter } from "./NativeFirstPaintRouter";
+import { createNativeRouterLoad, NativeFirstPaintRouter, usesDirectNativeRouterMount } from "./NativeFirstPaintRouter";
 
 const routeModule = {
   NativeRouterProvider: () => <div data-testid="real-routes">Gallery routes loaded</div>,
@@ -8,6 +8,15 @@ const routeModule = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Android local route bootstrap", () => {
+  it("selects a direct first React tree only on the affected OS and old WebView generation", () => {
+    const ua = (os: string, chrome: number) =>
+      `Mozilla/5.0 (Linux; Android ${os}; Pixel; wv) AppleWebKit/537.36 Chrome/${chrome}.0.0.0 Mobile Safari/537.36`;
+    for (const [os, chrome] of [["10", 74], ["11", 83], ["12", 96], ["13", 109]] as const)
+      expect(usesDirectNativeRouterMount(ua(os, chrome))).toBe(true);
+    for (const [os, chrome] of [["7.0", 69], ["8", 74], ["9", 74], ["14", 109], ["10", 111], ["13", 144], ["10", 68]] as const)
+      expect(usesDirectNativeRouterMount(ua(os, chrome))).toBe(false);
+    expect(usesDirectNativeRouterMount("unknown")).toBe(false);
+  });
   it("opens the real routes without a compositor frame, timer or inset reply", async () => {
     const frame = vi.fn(() => { throw Error("frame unavailable"); });
     vi.stubGlobal("requestAnimationFrame", frame);
