@@ -52,6 +52,24 @@ public class BootRecoveryPolicyTest {
             assertFalse(BootRecoveryPolicy.canActOnUniformStartupSample(false,false,true,true,url,5000));
     }
 
+    @Test public void initialNoLayoutRecoveryCannotReloadAnotherRouteOrInteractedDocument() {
+        String root = "https://localhost/#/";
+        assertTrue(BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(false,false,false,false,true,root));
+        assertFalse(BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(false,false,false,true,true,root));
+        assertFalse(BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(true,false,false,false,true,root));
+        assertFalse(BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(false,true,false,false,true,root));
+        assertFalse(BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(false,false,true,false,true,root));
+        assertFalse(BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(false,false,false,false,false,root));
+        for (String url : new String[]{"https://localhost/#/privacy","https://localhost/#/settings",
+                "http://localhost/#/safe","https://localhost/#/gallery/1"}) {
+            assertTrue(BootRecoveryPolicy.isLocalNonHomeDocument(url));
+            assertFalse(BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(false,false,false,false,true,url));
+        }
+        for (String url : new String[]{null,root,"https://localhost/","http://localhost/#/",
+                "https://other.example/"})
+            assertFalse(BootRecoveryPolicy.isLocalNonHomeDocument(url));
+    }
+
     @Test public void freshStartupReplacementNeverTouchesAWorkingOrPrivateRoute() {
         String root = "https://localhost/#/";
         assertTrue(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,true,root));

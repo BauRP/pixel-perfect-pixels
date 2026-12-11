@@ -21,8 +21,28 @@ public final class BootRecoveryPolicy {
             boolean everAcceptedLayout, boolean paintVerified, boolean foreground, String url) {
         if (alreadyRecreated || everAcceptedLayout || paintVerified || !foreground || url == null)
             return false;
+        return isInitialGalleryUrl(url);
+    }
+
+    public static boolean isInitialGalleryUrl(String url) {
         return "https://localhost/".equals(url) || "https://localhost/#/".equals(url)
                 || "http://localhost/".equals(url) || "http://localhost/#/".equals(url);
+    }
+
+    /** No-layout startup recovery belongs to the local home document only.
+     * A missing native receipt is not proof that another route is broken. */
+    public static boolean isLocalNonHomeDocument(String url) {
+        return url != null && (url.startsWith("https://localhost/") ||
+                url.startsWith("http://localhost/")) && !isInitialGalleryUrl(url);
+    }
+
+    /** Even an unanswered startup probe cannot take away a document that
+     * the owner has interacted with while the probe was outstanding. */
+    public static boolean canAutomaticallyRecoverInitialDocument(boolean alreadyAttempted,
+            boolean everAcceptedLayout, boolean paintVerified, boolean interacted,
+            boolean foreground, String url) {
+        return !interacted && canReplaceUnresponsiveStartup(alreadyAttempted,
+                everAcceptedLayout, paintVerified, foreground, url);
     }
 
     /** Previously accepted DOM geometry is not proof of interactive UI.

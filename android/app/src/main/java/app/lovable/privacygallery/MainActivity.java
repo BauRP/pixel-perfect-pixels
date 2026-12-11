@@ -487,6 +487,12 @@ public class MainActivity extends BridgeActivity {
         FrameLayout container = findViewById(android.R.id.content);
         if (container == null) return;
         WebView stalledWeb = getBridge() == null ? null : getBridge().getWebView();
+        // Privacy and other local routes can be active before the initial
+        // home layout receipt. A late home watchdog must not cover them.
+        if (stalledWeb != null && BootRecoveryPolicy.isLocalNonHomeDocument(stalledWeb.getUrl())) {
+            Log.i("NovaGalleryBoot", "Home startup fallback retired on another local route");
+            return;
+        }
         probeMissingGallery(stalledWeb, "native-fallback");
         FrameLayout overlay = new FrameLayout(this);
         overlay.setTag("nova-native-boot-recovery");
@@ -752,8 +758,8 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         String url = web.getUrl();
-        if (url == null || !(url.startsWith("https://localhost/") ||
-                url.startsWith("http://localhost/"))) {
+        if (BootRecoveryPolicy.isLocalNonHomeDocument(url)) return;
+        if (!BootRecoveryPolicy.isInitialGalleryUrl(url)) {
             // Never reload an external URL or an uninitialized WebView. Still
             // provide user-controlled recovery for a failed local bootstrap.
             attemptedLocalBootRecovery = true;
@@ -764,9 +770,9 @@ public class MainActivity extends BridgeActivity {
         // engine no longer answers. At the existing watchdog deadline, probe
         // liveness with a constant expression (no user data or URL logging).
         // Only a never-interactive initial gallery may replace its Activity.
-        if (BootRecoveryPolicy.canReplaceUnresponsiveStartup(
+        if (BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(
                 automaticStartupRecreationUsed, everAcceptedGalleryLayout,
-                initialPaintVerified, true, url)) {
+                initialPaintVerified, startupUserInteracted, true, url)) {
             final long generation = layoutWindowGeneration;
             startupProbePending = true;
             final java.util.concurrent.atomic.AtomicBoolean finished =
@@ -795,7 +801,10 @@ public class MainActivity extends BridgeActivity {
             }
             return;
         }
-        reloadStalledLocalDocument(web);
+        // The home document may still be visible, but automatic recovery
+        // is no longer authorized. Leave the existing user-controlled Retry.
+        attemptedLocalBootRecovery = true;
+        mainHandler.postDelayed(nativeBootFallback, 2000L);
     }
 
     private void finishStartupProbe(WebView web, long generation, boolean unanswered) {
@@ -817,15 +826,16 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         String url = web.getUrl();
-        if (unanswered && BootRecoveryPolicy.canReplaceUnresponsiveStartup(
+        if (BootRecoveryPolicy.isLocalNonHomeDocument(url)) return;
+        if (!BootRecoveryPolicy.canAutomaticallyRecoverInitialDocument(
                 automaticStartupRecreationUsed, everAcceptedGalleryLayout,
-                initialPaintVerified, true, url)) {
-            replaceStalledStartupActivity();
-            return;
-        }
-        if (url == null || !(url.startsWith("https://localhost/") || url.startsWith("http://localhost/"))) {
+                initialPaintVerified, startupUserInteracted, true, url)) {
             attemptedLocalBootRecovery = true;
             mainHandler.postDelayed(nativeBootFallback, 2000L);
+            return;
+        }
+        if (unanswered) {
+            replaceStalledStartupActivity();
             return;
         }
         reloadStalledLocalDocument(web);
