@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { createBoundedSnapshotReader, createSingleFlightRefresh } from "./single-flight-refresh";
 import { createRecoverableNativeListener } from "./recoverable-native-listener";
+import { applySystemInsetCss } from "./system-inset-css";
 import { normalizeSystemInsets, fitInsetsToViewport, isMeasuredViewport, isTrustedNativeInsetsSnapshot, type RawSystemInsets } from "./insets-math";
 
 type Insets = RawSystemInsets & { measured?: boolean; revision?: number; windowGeneration?: number };
@@ -159,20 +160,21 @@ export function initSystemInsets(): void {
     if (key === last && root.dataset.novaInsetsReady === ready &&
         root.dataset.novaInsetsWindow === windowStamp) return;
     last = key;
-    ["top", "bottom", "left", "right"].forEach((name, n) =>
-      root.style.setProperty(`--native-safe-${name}`, `${values[n]}px`));
-    // Chrome 69 cannot divide CSS custom-property lengths inside calc().
-    // Calculate the safe viewport's center in JS using the real OS insets.
-    root.style.setProperty("--app-modal-center-shift",
-      `${(safe.top - safe.bottom) / 2}px`);
-    root.dataset.imeOpen = String(keyboard);
+    // A new window stamp or viewport dimension is not necessarily a new
+    // CSS value. Avoid re-invalidating the root's inherited styles and
+    // waking the bottom-nav style observer for identical values.
+    applySystemInsetCss(root, safe);
     // Expose a passive boot marker for emulator integration testing; no
     // private data or user photo metadata is involved.
     // A zero-sized WebView can occur before its first real frame. Preserve
     // the native inset values but report that viewport validation is pending.
-    root.dataset.novaInsetsReady = ready;
-    if (windowStamp === undefined) delete root.dataset.novaInsetsWindow;
-    else root.dataset.novaInsetsWindow = windowStamp;
+    if (root.dataset.novaInsetsReady !== ready) root.dataset.novaInsetsReady = ready;
+    if (root.dataset.novaInsetsWindow !== windowStamp) {
+      if (windowStamp === undefined) delete root.dataset.novaInsetsWindow;
+      else root.dataset.novaInsetsWindow = windowStamp;
+    }
+    // A real viewport or generation change still reaches the layout
+    // observer even if all CSS values are identical.
     document.dispatchEvent(new Event("nova-native-insets"));
   };
   // The Android 10 WebView trace previously showed a burst of parallel
