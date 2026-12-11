@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in next package; new CI pending.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. New direct startup scheduler package CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — зависание на стартовом экране по реальному скриншоту владельца
+
+- Владелец установил preview APK на Android-эмулятор: видна надпись Nova Gallery is starting… слева вверху и тёмный фон, без галереи. Внешний вид соответствует lightweight React NativeFirstPaintRouter, но без logcat/version нельзя установить точную стадию или причину. Это реальный открытый P0, успешная APK-сборка не доказывает запуск. APK412 PASS; APK413 и SDK37-346 выполнялись, matrix371 pending при начальной сверке. Матрица368 ранее воспроизвела 6 blank screenshots и lost JS layout replies на API29/30. Не приписывать проблему 404 или изменениям ссылки: тот пакет не менял runtime.
+- Конкретный дефект архитектуры запуска: useNativeFirstPaint armed its deadline in a passive effect, then set ready via flushSync, and another passive effect was required to begin local router import. A stalled scheduler after the visible lightweight commit could leave the next stage unarmed. Replaced with a cancellable callback scheduler armed in the initial native layout commit: timer registered before rAF, normal two-frame opportunity retained, existing 450ms deadline directly releases existing bounded 300ms inset opportunity and local import. No intermediate ready-state render/passive effect gate. Both stages cancel on unmount; absent/throwing rAF keeps deadline; late callbacks cannot duplicate import. Native root marker/boot monitor also armed during initial layout commit, not passive effect. New privacy-safe stage logs identify first-paint release and local import start. Normal router, routes, media/ads readiness gates, PIN, data, UI appearance, insets, native watchdog limits, SDK and web build untouched. Expanded two existing regression suites. New CI pending; code-level defect fixed but no claim that all old renderer stalls are resolved. Local Android environment unavailable; no physical device check counted. Startup 99.9%, overall 99.99%, +0 until actual remaining criterion met. AGENTS2 unchanged.
 
 ## 2026-12-11 — исправление 404 скачивания APK из Actions по сообщению владельца
 

@@ -1,47 +1,45 @@
-import { useEffect, useState } from "react";
-import { flushSync } from "react-dom";
-
 /**
- * On legacy Android Chromium, synchronous mounting of the complete route
- * provider before the first UI frame can starve the WebView renderer.
- * Let the minimal native boot surface paint first, then mount all routes.
- *
- * A fixed deadline is mandatory: WebView may suppress rAF in headless/old
- * compositors. The full gallery still loads even when rAF never fires.
+ * Give the lightweight offline startup surface its original two frame
+ * opportunities, without requiring a separate React state commit to start
+ * the next stage. The timer is armed before touching the frame API, so an
+ * unavailable or suspended compositor cannot prevent the deadline.
+ * This releases local module loading only, not gallery readiness.
  */
-export function useNativeFirstPaint(): boolean {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    let fired = false;
-    let firstFrame = 0;
-    let secondFrame = 0;
-    let frameTimer: ReturnType<typeof setTimeout> | undefined;
-    const startRouter = () => {
-      if (!alive || fired) return;
-      fired = true;
-      clearTimeout(deadline);
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
-      if (frameTimer !== undefined) clearTimeout(frameTimer);
-      // Both paths are timer callbacks, outside React render/effects. Force
-      // this one readiness commit even if an old WebView scheduler stalls.
-      flushSync(() => setReady(true));
-    };
-    firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => {
-        frameTimer = setTimeout(startRouter, 0);
+export function afterNativeFirstPaint(callback: () => void): () => void {
+  let done = false;
+  let firstFrame: number | undefined;
+  let secondFrame: number | undefined;
+  let frameTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelFrames = () => {
+    if (typeof cancelAnimationFrame === "function") {
+      if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
+      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+    }
+    if (frameTimer !== undefined) clearTimeout(frameTimer);
+  };
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(deadline);
+    cancelFrames();
+    callback();
+  };
+  const deadline = setTimeout(finish, 450);
+  if (typeof requestAnimationFrame === "function") {
+    try {
+      firstFrame = requestAnimationFrame(() => {
+        if (done) return;
+        try {
+          secondFrame = requestAnimationFrame(() => {
+            if (!done) frameTimer = setTimeout(finish, 0);
+          });
+        } catch { /* the already armed deadline remains authoritative */ }
       });
-    });
-    // No dependence on graphics callbacks: old WebViews may never emit rAF.
-    const deadline = setTimeout(startRouter, 450);
-    return () => {
-      alive = false;
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
-      if (frameTimer !== undefined) clearTimeout(frameTimer);
-      clearTimeout(deadline);
-    };
-  }, []);
-  return ready;
+    } catch { /* old/broken compositor: keep the independent deadline */ }
+  }
+  return () => {
+    done = true;
+    clearTimeout(deadline);
+    cancelFrames();
+  };
 }

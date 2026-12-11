@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
-import { useNativeFirstPaint } from "../lib/native-first-paint";
+import { afterNativeFirstPaint } from "../lib/native-first-paint";
 import { afterInitialInsetsOpportunity } from "../lib/initial-insets-opportunity";
 
 /**
@@ -13,7 +13,6 @@ import { afterInitialInsetsOpportunity } from "../lib/initial-insets-opportunity
  * experiment, never a replacement for actual geometry or paint evidence.
  */
 export function NativeFirstPaintRouter({ onRouterLoaded }: { onRouterLoaded: () => void }) {
-  const ready = useNativeFirstPaint();
   const [Provider, setProvider] = useState<ComponentType | null>(null);
   const [failed, setFailed] = useState(false);
   // Parent boot-monitor renders change the callback identity. It must not
@@ -21,23 +20,31 @@ export function NativeFirstPaintRouter({ onRouterLoaded }: { onRouterLoaded: () 
   const reportLoaded = useRef(onRouterLoaded);
   reportLoaded.current = onRouterLoaded;
 
-  useEffect(() => {
-    if (!ready) return;
+  // Arm the complete startup chain in the initial DOM commit, not in
+  // two passive effects separated by an intermediate ready-state render.
+  // The renderer may paint the placeholder and then stall scheduling effects.
+  useLayoutEffect(() => {
     let active = true;
-    const cancel = afterInitialInsetsOpportunity(() => {
+    let cancelInsets: (() => void) | undefined;
+    const cancelPaint = afterNativeFirstPaint(() => {
       if (!active) return;
-      void import("../native-router-provider").then(({ NativeRouterProvider }) => {
+      console.info("[NovaBoot] first-paint-stage-released");
+      cancelInsets = afterInitialInsetsOpportunity(() => {
         if (!active) return;
-        reportLoaded.current();
-        // First router mount must not depend on a deferred React scheduler
-        // turn after the offline startup surface had its paint opportunity.
-        flushSync(() => setProvider(() => NativeRouterProvider));
-      }).catch(() => {
-        if (active) flushSync(() => setFailed(true));
+        console.info("[NovaBoot] local-router-import-start");
+        void import("../native-router-provider").then(({ NativeRouterProvider }) => {
+          if (!active) return;
+          reportLoaded.current();
+          // First router mount must not depend on a deferred React scheduler
+          // turn after the offline startup surface had its paint opportunity.
+          flushSync(() => setProvider(() => NativeRouterProvider));
+        }).catch(() => {
+          if (active) flushSync(() => setFailed(true));
+        });
       });
     });
-    return () => { active = false; cancel(); };
-  }, [ready]);
+    return () => { active = false; cancelPaint(); cancelInsets?.(); };
+  }, []);
 
   // The outer error boundary renders an accessible Retry action. Never
   // silently swallow a failed local module/chunk load into a black screen.

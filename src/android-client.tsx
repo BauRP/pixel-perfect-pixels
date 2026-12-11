@@ -4,7 +4,7 @@ import "./polyfills";
 import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
 import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay, hasStartupMarkerMutation } from "./lib/native-startup-state";
@@ -61,7 +61,7 @@ class NativeStartupBoundary extends Component<
 }
 
 function NativeReactCommitMarker() {
-  useEffect(() => boot("react-root-committed"), []);
+  useLayoutEffect(() => boot("react-root-committed"), []);
   return null;
 }
 
@@ -74,7 +74,10 @@ function NativeReactCommitMarker() {
  */
 function NativeRouterBootMonitor() {
   const [status, setStatus] = useState<import("./lib/native-startup-state").BootOverlay>("quiet");
-  useEffect(() => {
+  // Arm the recovery monitor during the initial DOM commit as well.
+  // A stalled passive-effect scheduler must not leave the only recovery
+  // deadlines unregistered while the placeholder is already visible.
+  useLayoutEffect(() => {
     let alive = true;
     let lastReason = "";
     let routeReported = false;
