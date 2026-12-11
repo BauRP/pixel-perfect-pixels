@@ -48,6 +48,14 @@ public final class BootRecoveryPolicy {
         return !attempted && foreground && canSchedulePaint(valid, verified, false, ageMs);
     }
 
+    /** A measured missing-tab sample is not a missing prerequisite. Give it
+     * one separate confirmation per Activity, within the original deadline.
+     * This does not authorize recovery by itself or grant another reload. */
+    public static boolean canConfirmMissingTabs(boolean confirmationUsed, boolean valid,
+            boolean verified, boolean foreground, long ageMs) {
+        return !confirmationUsed && foreground && canSchedulePaint(valid, verified, false, ageMs);
+    }
+
     /** Geometry cannot dismiss recovery after confirmed blank pixels or explicit Retry. */
     public static boolean canAcceptLayoutDuringRecovery(boolean confirmedBlank,
                                                         boolean manualRetryInProgress) {

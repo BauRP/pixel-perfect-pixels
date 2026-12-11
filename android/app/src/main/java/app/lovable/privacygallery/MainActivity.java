@@ -106,6 +106,7 @@ public class MainActivity extends BridgeActivity {
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
     private boolean paintPrerequisiteRetryUsed;
+    private boolean missingTabsConfirmationUsed;
     private boolean activityResumed;
     private Boolean lastReportedWindowFocus;
     private long paintAttemptStartedAt = SystemClock.elapsedRealtime();
@@ -258,7 +259,16 @@ public class MainActivity extends BridgeActivity {
                                 probeUnpaintedAcceptedLayout(sampledWeb, generation);
                             } else {
                                 missingTabsGeneration = generation;
-                                retryPaintPrerequisites();
+                                // A real negative tab sample needs its own bounded
+                                // confirmation, even if insets/bounds already used
+                                // the unrelated prerequisite retry.
+                                if (BootRecoveryPolicy.canConfirmMissingTabs(missingTabsConfirmationUsed,
+                                        currentLayoutValid, initialPaintVerified,
+                                        activityResumed && hasWindowFocus(),
+                                        SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
+                                    missingTabsConfirmationUsed = true;
+                                    schedulePaintVerification();
+                                }
                             }
                             return;
                         }
@@ -274,11 +284,19 @@ public class MainActivity extends BridgeActivity {
                         retireBootDocument();
                         // Switch rendering only after a verified blank frame,
                         // never for normally working gallery/video sessions.
-                        web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-                        web.invalidate();
-                        web.reload();
+                        // Arm native fallback before invoking the broken renderer.
+                        // An exception must not leave both watchdogs cancelled.
                         mainHandler.postDelayed(nativeBootFallback, 18000L);
-                        Log.w("NovaGalleryBoot", "One software-compositor retry");
+                        try {
+                            web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                            web.invalidate();
+                            web.reload();
+                            Log.w("NovaGalleryBoot", "One software-compositor retry");
+                        } catch (RuntimeException unavailable) {
+                            Log.w("NovaGalleryBoot", "Software-compositor retry unavailable");
+                            mainHandler.removeCallbacks(nativeBootFallback);
+                            mainHandler.postDelayed(nativeBootFallback, 2000L);
+                        }
                     } else {
                         // The DOM can say ready while the compositor is still
                         // uniformly blank. A later geometry receipt is not

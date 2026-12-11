@@ -120,6 +120,16 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, false, true, -1));
         assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, false, true, 40000));
     }
+    @Test public void measuredMissingTabsCanBeConfirmedEvenAfterPrerequisiteRetry() {
+        assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(true, true, false, true, 5000));
+        assertTrue(BootRecoveryPolicy.canConfirmMissingTabs(false, true, false, true, 5000));
+        assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(true, true, false, true, 5000));
+        assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(false, false, false, true, 5000));
+        assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(false, true, true, true, 5000));
+        assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(false, true, false, false, 5000));
+        assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(false, true, false, true, -1));
+        assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(false, true, false, true, 40000));
+    }
     @Test public void retriesOnlyOneTransientCopyWithinExistingStartupBudget() {
         assertTrue(BootRecoveryPolicy.canRetryPaintCopy(true, false, 39999));
         assertFalse(BootRecoveryPolicy.canRetryPaintCopy(true, true, 1000));
