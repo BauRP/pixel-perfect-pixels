@@ -389,7 +389,18 @@ export function initSystemInsets(): void {
     refreshForLifecycle();
   });
   window.visualViewport?.addEventListener("resize", () => refreshForWindow());
-  window.visualViewport?.addEventListener("scroll", () => refreshForWindow());
+  window.visualViewport?.addEventListener("scroll", () => {
+    // Panning/scrolling the visual viewport without changing the actual
+    // layout viewport cannot change our OS inset measurement. Do not
+    // compete with the first gallery layout receipt on every scroll.
+    // Real resize, pending/retired geometry, lifecycle and native inset
+    // events still take the original refresh path.
+    if (window.innerWidth !== windowWidth || window.innerHeight !== windowHeight ||
+        !lastAppliedNativeInsets || needsForegroundSnapshot ||
+        document.documentElement.dataset.novaInsetsReady !== "true") {
+      refreshForWindow();
+    }
+  });
   window.addEventListener("resize", () => refreshForWindow());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {

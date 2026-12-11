@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 PASS on 8d46220; matrix368 and SDK37-343 running at last check. New bounded paint-prerequisite retry package CI pending.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. New same-size visual-viewport scroll admission package CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — устранение лишних native inset reads при прокрутке без изменения layout viewport
+
+- Родитель 4fd4221afd2a2e68f26756722f5fe7d0f08f99eb; точный SHA — коммит с этой записью. [APK410](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48697581250) и [SDK37-343](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48697581277) PASS; [matrix368](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48697581229) Google29/30/33 и AOSP29/30 FAIL, API24/36/37 и AOSP33 PASS, API26/34 ещё выполнялись. Google29 job149690046361: 6 blank screenshots, 13 measured JS inset replies, 13 accepted layouts, 1 JS layout reply/ack, 2 DOM timeouts; CSS optimization did not resolve stall. Google30 job149690046329: same 6 blanks, 13 measured/accepted, 1 reply/ack and 2 DOM timeouts. API29 had an additional independent test fixture heap allocation OOM in PrivateShareStagingTest (16 MiB instrumentation process limit), not proof of a production share defect or blank root cause. No share changes in this startup-only cycle. [APK411](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48698865600), [SDK37-344](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48698865477), [matrix369](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48698865475) not final at check.
+- Устранена конкретная лишняя нагрузка: visualViewport.scroll ранее запускал native snapshot даже при неизменных innerWidth/innerHeight, действующей измеренной геометрии и отсутствии retirement. Теперь такие scroll events не обращаются к Android. При реальном изменении размера, pending/retired snapshot, lifecycle, native insets push, явном refresh или обычном resize прежний путь сохраняется. CSS padding, actual native window generation, geometry acknowledgement, permission/media gates and screenshots unchanged. Expanded existing Vitest with same-size scroll burst and real dimension change before resize. This reduces redundant bridge traffic; not proven cause of black screen. New CI pending. Startup 99.9%, +0; 10/11, 99.99%. No new release criterion, GPU/reload/transport experiments or changes to other directions. Next compare affected rows on current SHA with preceding runs, use new causal data. AGENTS2 unchanged; personal device checks excluded.
 
 ## 2026-12-11 — не терять проверку первого кадра при временно недоступной геометрии окна
 

@@ -12,9 +12,40 @@ it("does not publish inset reads captured before orientation or window size chan
     mock.register.mockImplementation(async(_name,callback)=>{push=callback;return {remove:async()=>{}};});
     mock.read.mockResolvedValue(good);
     const {initSystemInsets,ensureSystemInsetsForLayout,refreshSystemInsetsForViewport,signalGalleryUiReady}=await import("./system-insets");
-    initSystemInsets();
-    await vi.advanceTimersByTimeAsync(200);
-    expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("32px");
+    // Supply a controllable visual viewport before registering listeners.
+    const viewportDescriptor = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    const visualViewport = new EventTarget();
+    Object.defineProperty(window, "visualViewport", { configurable:true, value:visualViewport });
+    try {
+      initSystemInsets();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(document.documentElement.style.getPropertyValue("--native-safe-bottom")).toBe("32px");
+      const beforeScroll = mock.read.mock.calls.length;
+      for (let i=0;i<3;i++) {
+        visualViewport.dispatchEvent(new Event("scroll"));
+        await vi.advanceTimersByTimeAsync(200);
+      }
+      expect(mock.read).toHaveBeenCalledTimes(beforeScroll);
+      // A scroll that also reflects a real size change must still obtain
+      // a new native snapshot, even if resize has not arrived yet.
+      const viewportWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+      try {
+        Object.defineProperty(window,"innerWidth",{configurable:true,value:window.innerWidth-15});
+        visualViewport.dispatchEvent(new Event("scroll"));
+        expect(document.documentElement.dataset.novaInsetsReady).toBe("pending");
+        await vi.advanceTimersByTimeAsync(200);
+        expect(mock.read.mock.calls.length).toBeGreaterThan(beforeScroll);
+        expect(document.documentElement.dataset.novaInsetsReady).toBe("true");
+      } finally {
+        if(viewportWidth) Object.defineProperty(window,"innerWidth",viewportWidth);
+        else Reflect.deleteProperty(window,"innerWidth");
+      }
+      window.dispatchEvent(new Event("resize"));
+      await vi.advanceTimersByTimeAsync(200);
+    } finally {
+      if(viewportDescriptor) Object.defineProperty(window,"visualViewport",viewportDescriptor);
+      else Reflect.deleteProperty(window,"visualViewport");
+    }
     let finish!:(value:typeof good)=>void;
     mock.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
     refreshSystemInsetsForViewport();
