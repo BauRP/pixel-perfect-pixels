@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import html from "../../android-index.html?raw";
-import { claimNativeStartupRoot } from "./native-startup-state";
+import { claimNativeStartupRoot, markNativeStartupMonitorArmed } from "./native-startup-state";
 
 function bootstrap(marker = "") {
   const doc = document.implementation.createHTMLDocument("test");
@@ -85,9 +85,13 @@ it("keeps parser recovery outside the React mount and removes it on late startup
   expect(mount.contains(fallback)).toBe(false);
   expect(mount.nextElementSibling).toBe(fallback);
   claimNativeStartupRoot(mount);
-  expect(doc.querySelector("[data-nova-error]")).toBeNull();
+  expect(doc.querySelector("[data-nova-error]")).toBe(fallback);
   expect(mount.dataset.novaReactOwned).toBe("1");
   mount.innerHTML = '<div data-nova-route-pending>Starting</div>';
+  timers.forEach(fn=>fn());
+  expect(doc.querySelector("[data-nova-error]")).toBe(fallback);
+  markNativeStartupMonitorArmed(mount);
+  expect(doc.querySelector("[data-nova-error]")).toBeNull();
   callbacks.error({message:"optional startup error"});
   callbacks.unhandledrejection({reason:Error("optional rejection")});
   timers.forEach(fn=>fn());

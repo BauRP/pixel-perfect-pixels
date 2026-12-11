@@ -216,7 +216,10 @@ public class MainActivity extends BridgeActivity {
             retryPaintPrerequisites();
             return;
         } catch (RuntimeException error) {
+            // No bitmap means no frame was observed. The existing one-shot
+            // prerequisite retry also covers a transient allocation failure.
             Log.w("NovaGalleryBoot", "Skipping compositor check", error);
+            retryPaintPrerequisites();
             return;
         }
         paintCopyPending = true;
@@ -366,6 +369,10 @@ public class MainActivity extends BridgeActivity {
             paintCopyPending = false;
             sample.recycle();
             Log.w("NovaGalleryBoot", "Unable to sample Android window", error);
+            // A synchronous surface/request error can occur before any
+            // PixelCopy callback. Geometry may already have cancelled the
+            // initial watchdog; retain its existing bounded paint recheck.
+            retryPaintPrerequisites();
         }
     }
 

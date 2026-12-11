@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { createNativeRouterLoad, NativeFirstPaintRouter, usesDirectNativeRouterMount } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, createBootOverlayPublisher, hasStartupMarkerMutation, claimNativeStartupRoot, markNativeStartupMonitorArmed } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, createBootOverlayPublisher, hasStartupMarkerMutation, claimNativeStartupRoot, markNativeStartupMonitorArmed, retireNativeParserRecovery } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
@@ -33,6 +33,12 @@ class NativeStartupBoundary extends Component<
 
   componentDidCatch(_error: Error, _info: ErrorInfo) {
     // Never log exception messages that might include a private filename.
+    // A committed React error boundary is itself a real replacement
+    // recovery surface, even if the startup monitor failed before arming.
+    const mount = document.getElementById("root");
+    if (mount?.querySelector("[data-nova-react-recovery]")) {
+      retireNativeParserRecovery(mount);
+    }
     boot("react-render-error");
     console.error("[NovaBoot] React render failed");
   }

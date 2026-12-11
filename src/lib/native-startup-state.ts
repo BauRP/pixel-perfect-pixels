@@ -40,10 +40,15 @@ export function shouldShowBlockingBootOverlay(
   return state === "waiting-for-route" || state === "waiting-for-shell";
 }
 
-/** Transfer parser-time recovery ownership to the native React client.
- * Only remove the known parser-owned sibling, never a React child. */
+/** Claim React's mount without dismissing an already visible parser Retry.
+ * A root claim alone does not prove that the React watchdog can take over. */
 export function claimNativeStartupRoot(mount: HTMLElement): void {
   mount.dataset.novaReactOwned = "1";
+}
+
+/** Remove only the known parser sibling once a replacement recovery owner
+ * actually exists. Never mutate children managed by React. */
+export function retireNativeParserRecovery(mount: HTMLElement): void {
   const sibling = mount.nextElementSibling;
   if (sibling?.getAttribute("data-nova-parser-recovery") === "1") sibling.remove();
 }
@@ -53,8 +58,7 @@ export function claimNativeStartupRoot(mount: HTMLElement): void {
  * This is recovery ownership, not gallery readiness. */
 export function markNativeStartupMonitorArmed(mount: HTMLElement): void {
   mount.dataset.novaMonitorArmed = "1";
-  const sibling = mount.nextElementSibling;
-  if (sibling?.getAttribute("data-nova-parser-recovery") === "1") sibling.remove();
+  retireNativeParserRecovery(mount);
 }
 
 /** A recovery page is not gallery readiness, but must remain accessible. */

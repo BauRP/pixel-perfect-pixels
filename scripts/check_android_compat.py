@@ -64,6 +64,11 @@ assert re.search(r"try\s*\{\s*web\.setLayerType\(View\.LAYER_TYPE_SOFTWARE, null
 assert reload_method.count("web.reload();") == 1, "Keep one normal reload"
 assert re.search(r"try\s*\{\s*installEmulatorRendererHealthObserver\(getBridge\(\)\.getWebView\(\)\);\s*\}\s*catch\s*\(RuntimeException unavailable\)", body), "Diagnostic observer must not abort startup"
 print("OK: optional legacy renderer operations cannot bypass native boot recovery")
+# Optional synchronous paint acquisition failures are inconclusive, not
+# permission to restart. The existing prerequisite budget must be retained.
+assert re.search(r'catch\s*\(RuntimeException error\)\s*\{[^}]*"Skipping compositor check"[^}]*retryPaintPrerequisites\(\);\s*return;', activity), "Allocation exception must retain bounded paint recheck"
+assert re.search(r'catch\s*\(RuntimeException error\)\s*\{\s*paintCopyPending = false;\s*sample\.recycle\(\);[^}]*"Unable to sample Android window"[^}]*retryPaintPrerequisites\(\);', activity), "Synchronous PixelCopy failure must release resources and retain bounded paint recheck"
+print("OK: synchronous optional paint failures retain the existing bounded recheck")
 for permission in ("READ_MEDIA_IMAGES","READ_MEDIA_VIDEO","READ_MEDIA_VISUAL_USER_SELECTED","READ_EXTERNAL_STORAGE"):
     check(permission,r"android\.permission\."+permission+r"\b","android/app/src/main/AndroidManifest.xml")
 print("Minimum API 24, build/target API 37. Runtime compatibility requires separate evidence.")
