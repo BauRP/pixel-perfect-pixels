@@ -45,6 +45,9 @@ public class MainActivity extends BridgeActivity {
     private boolean automaticStartupRecreationUsed;
     private boolean startupRecreationInProgress;
     private boolean everAcceptedGalleryLayout;
+    private boolean startupUserInteracted;
+    private boolean unpaintedLayoutProbeUsed;
+    private long missingTabsGeneration = -1L;
     private static final String STARTUP_RECREATED = "nova.startup.recreated";
     private boolean bootRecoveryAwaitingFocus = false;
     private boolean bootFallbackAwaitingFocus = false;
@@ -241,11 +244,25 @@ public class MainActivity extends BridgeActivity {
                         // text, despite generic contrast and valid DOM geometry.
                         if (sampledLayout == null || latestUiLayout == null
                                 || !sampledLayout.toString().equals(latestUiLayout.toString())
-                                || !RenderedSurfaceProbe.hasNavigationContrast(sample, navigationPixels)) {
-                            Log.w("NovaGalleryBoot", "Startup contrast without confirmed gallery tabs");
+                                || navigationPixels == null) {
                             retryPaintPrerequisites();
                             return;
                         }
+                        if (!RenderedSurfaceProbe.hasNavigationContrast(sample, navigationPixels)) {
+                            Log.w("NovaGalleryBoot", "Startup contrast without confirmed gallery tabs");
+                            // Two samples in the same current window are
+                            // necessary before checking the renderer itself.
+                            // Geometry alone must not permanently suppress
+                            // recovery of the reproduced stale placeholder.
+                            if (missingTabsGeneration == generation) {
+                                probeUnpaintedAcceptedLayout(sampledWeb, generation);
+                            } else {
+                                missingTabsGeneration = generation;
+                                retryPaintPrerequisites();
+                            }
+                            return;
+                        }
+                        missingTabsGeneration = -1L;
                         initialPaintVerified = true;
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
                         return;
@@ -283,6 +300,76 @@ public class MainActivity extends BridgeActivity {
             sample.recycle();
             Log.w("NovaGalleryBoot", "Unable to sample Android window", error);
         }
+    }
+
+    /**
+     * Two current samples with no contrast in the actual gallery tabs are
+     * not proof of a frozen renderer. Ask for a constant JS reply, and
+     * only a genuinely unanswered probe permits the existing one-shot
+     * fresh Activity recovery. Never interfere with a touched or painted
+     * gallery, another route, or a retired window.
+     */
+    private void probeUnpaintedAcceptedLayout(WebView web, long paintGeneration) {
+        if (web == null || unpaintedLayoutProbeUsed || startupProbePending
+                || isFinishing() || isDestroyed() || manualRetryInProgress
+                || startupRecreationInProgress || bootRecoveryView != null
+                || !BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(
+                        attemptedLocalBootRecovery || automaticStartupRecreationUsed,
+                        initialPaintVerified, startupUserInteracted, galleryUiReady && currentLayoutValid,
+                        activityResumed && hasWindowFocus(), web.getUrl(),
+                        SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
+        final long windowGeneration = layoutWindowGeneration;
+        unpaintedLayoutProbeUsed = true;
+        startupProbePending = true;
+        final java.util.concurrent.atomic.AtomicBoolean finished =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final Runnable timeout = () -> {
+            if (!finished.compareAndSet(false, true)) return;
+            startupProbePending = false;
+            if (isFinishing() || isDestroyed() || manualRetryInProgress || startupRecreationInProgress
+                    || bootRecoveryView != null || paintGeneration != paintWindowGeneration
+                    || windowGeneration != layoutWindowGeneration
+                    || getBridge() == null || getBridge().getWebView() != web
+                    || !BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(
+                            attemptedLocalBootRecovery || automaticStartupRecreationUsed,
+                            initialPaintVerified, startupUserInteracted, galleryUiReady && currentLayoutValid,
+                            activityResumed && hasWindowFocus(), web.getUrl(),
+                            SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
+            // Real missing JS response AND repeated unpainted tabs. A stale
+            // native receipt cannot cancel the one-shot recovery any longer.
+            retireBootDocument();
+            replaceStalledStartupActivity();
+        };
+        mainHandler.postDelayed(timeout, 3500L);
+        try {
+            web.evaluateJavascript("1", ignored -> {
+                if (finished.compareAndSet(false, true)) {
+                    startupProbePending = false;
+                    mainHandler.removeCallbacks(timeout);
+                    // Any reply is liveness evidence. Do not recreate.
+                }
+            });
+        } catch (RuntimeException unavailable) {
+            if (finished.compareAndSet(false, true)) {
+                startupProbePending = false;
+                mainHandler.removeCallbacks(timeout);
+            }
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        // Never take away a gallery the owner has started interacting with.
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
+            startupUserInteracted = true;
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN)
+            startupUserInteracted = true;
+        return super.dispatchKeyEvent(event);
     }
 
     private void schedulePaintVerification() {
@@ -644,23 +731,7 @@ public class MainActivity extends BridgeActivity {
         if (unanswered && BootRecoveryPolicy.canReplaceUnresponsiveStartup(
                 automaticStartupRecreationUsed, everAcceptedGalleryLayout,
                 initialPaintVerified, true, url)) {
-            // Replace the Activity/bridge instead of replaying the same
-            // stalled document. Preserve the one-shot receipt across the
-            // saved state; the replacement never automatically reloads again.
-            automaticStartupRecreationUsed = true;
-            startupRecreationInProgress = true;
-            attemptedLocalBootRecovery = true;
-            Log.w("NovaGalleryBoot", "Unanswered startup JS probe: one fresh Activity recovery");
-            // Android may accept recreate() without immediately destroying
-            // the old window. Keep a bounded fallback on the old Activity;
-            // onDestroy cancels it if replacement actually proceeds.
-            mainHandler.postDelayed(nativeBootFallback, 20000L);
-            try { recreate(); }
-            catch (RuntimeException unavailable) {
-                startupRecreationInProgress = false;
-                mainHandler.removeCallbacks(nativeBootFallback);
-                mainHandler.postDelayed(nativeBootFallback, 2000L);
-            }
+            replaceStalledStartupActivity();
             return;
         }
         if (url == null || !(url.startsWith("https://localhost/") || url.startsWith("http://localhost/"))) {
@@ -669,6 +740,27 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         reloadStalledLocalDocument(web);
+    }
+
+    /** One shared allowance for both initial-stall paths. */
+    private void replaceStalledStartupActivity() {
+        // Replace the Activity/bridge instead of replaying the same
+        // stalled document. Preserve the one-shot receipt across the
+        // saved state; the replacement never automatically reloads again.
+        automaticStartupRecreationUsed = true;
+        startupRecreationInProgress = true;
+        attemptedLocalBootRecovery = true;
+        Log.w("NovaGalleryBoot", "Unanswered startup JS probe: one fresh Activity recovery");
+        // Android may accept recreate() without immediately destroying
+        // the old window. Keep a bounded fallback on the old Activity;
+        // onDestroy cancels it if replacement actually proceeds.
+        mainHandler.postDelayed(nativeBootFallback, 20000L);
+        try { recreate(); }
+        catch (RuntimeException unavailable) {
+            startupRecreationInProgress = false;
+            mainHandler.removeCallbacks(nativeBootFallback);
+            mainHandler.postDelayed(nativeBootFallback, 2000L);
+        }
     }
 
     private void reloadStalledLocalDocument(WebView web) {

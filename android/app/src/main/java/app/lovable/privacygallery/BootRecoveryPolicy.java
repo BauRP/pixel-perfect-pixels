@@ -25,6 +25,16 @@ public final class BootRecoveryPolicy {
                 || "http://localhost/".equals(url) || "http://localhost/#/".equals(url);
     }
 
+    /** Previously accepted DOM geometry is not proof of interactive UI.
+     * This branch is considered only after two current samples lack tab
+     * contrast and a JS liveness probe is unanswered. No new allowance. */
+    public static boolean canRecoverUnpaintedAcceptedLayout(boolean alreadyAttempted,
+            boolean paintVerified, boolean interacted, boolean currentLayout,
+            boolean foreground, String url, long ageMs) {
+        return !interacted && currentLayout && ageMs >= 0 && ageMs <= 45_000L
+                && canReplaceUnresponsiveStartup(alreadyAttempted, false, paintVerified, foreground, url);
+    }
+
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }

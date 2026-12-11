@@ -13,6 +13,19 @@ public class BootRecoveryPolicyTest {
             assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
         }
     }
+    @Test public void unpaintedAcceptedLayoutRecoveryRequiresUntouchedCurrentLocalStartup() {
+        String root = "https://localhost/#/";
+        assertTrue(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(true,false,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,true,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,true,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,false,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,true,false,root,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,true,true,root,45001));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,true,true,root,-1));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,true,true,"https://localhost/#/safe",5000));
+    }
+
     @Test public void freshStartupReplacementNeverTouchesAWorkingOrPrivateRoute() {
         String root = "https://localhost/#/";
         assertTrue(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,true,root));
