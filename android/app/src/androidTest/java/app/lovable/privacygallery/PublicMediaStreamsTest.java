@@ -2,7 +2,6 @@ package app.lovable.privacygallery;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import android.util.Base64;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.ByteArrayOutputStream;
@@ -18,14 +17,20 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class PublicMediaStreamsTest {
     @Test public void decodesLargePayloadThroughBoundedChunks() throws Exception {
-        byte[] data = new byte[2 * 1024 * 1024 + 13];
-        for (int i = 0; i < data.length; i++) data[i] = (byte) (i * 13);
-        String encoded = Base64.encodeToString(data, Base64.NO_WRAP);
-        ByteArrayOutputStream dest = new ByteArrayOutputStream();
-        try (InputStream input = PublicMediaStreams.fromBase64("data:video/mp4;base64," + encoded)) {
-            PublicMediaStreams.copy(input, dest);
-        }
-        assertArrayEquals(data, dest.toByteArray());
+        int length = 2 * 1024 * 1024 + 13;
+        File dir = newTestDir("nova-large-stream");
+        try {
+            File dest = new File(dir, "decoded.mp4");
+            try (InputStream input = PublicMediaStreams.fromBase64(
+                    LargeMediaTestPattern.encoded(length, 13, "data:video/mp4;base64,"));
+                 FileOutputStream out = new FileOutputStream(dest)) {
+                assertEquals(length, PublicMediaStreams.copyVerified(input, out, length));
+            }
+            assertEquals(length, dest.length());
+            try (InputStream input = new FileInputStream(dest)) {
+                LargeMediaTestPattern.verify(input, length, 13);
+            }
+        } finally { removeTestDir(dir); }
     }
 
     @Test public void handlesRawPayloadAndRejectsNonAscii() throws Exception {

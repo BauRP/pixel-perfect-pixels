@@ -208,6 +208,13 @@ public class MainActivity extends BridgeActivity {
         Bitmap sample;
         try {
             sample = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError exhausted) {
+            // Pixel evidence is optional diagnostic work. On low-heap
+            // devices a failed bitmap allocation must not kill the app.
+            // No pixels were acquired, so no blank/reload verdict is valid.
+            Log.w("NovaGalleryBoot", "Startup pixel sample allocation unavailable");
+            retryPaintPrerequisites();
+            return;
         } catch (RuntimeException error) {
             Log.w("NovaGalleryBoot", "Skipping compositor check", error);
             return;

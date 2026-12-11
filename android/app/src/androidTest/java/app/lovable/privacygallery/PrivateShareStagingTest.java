@@ -2,7 +2,6 @@ package app.lovable.privacygallery;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import android.util.Base64;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.ByteArrayOutputStream;
@@ -56,11 +55,13 @@ public class PrivateShareStagingTest {
     @Test public void largeShareUsesBoundedStreamingAndPreservesAllBytes() throws Exception {
         File root = newCacheRoot();
         try {
-            byte[] data = new byte[2 * 1024 * 1024 + 3];
-            for (int i = 0; i < data.length; i++) data[i] = (byte) (i * 7);
+            int length = 2 * 1024 * 1024 + 3;
             File result = PrivateShareStaging.stageBase64(
-                    root, "video.mp4", Base64.encodeToString(data, Base64.NO_WRAP));
-            assertArrayEquals(data, contents(result));
+                    root, "video.mp4", LargeMediaTestPattern.encoded(length, 7, ""), length);
+            assertEquals(length, result.length());
+            try (FileInputStream input = new FileInputStream(result)) {
+                LargeMediaTestPattern.verify(input, length, 7);
+            }
         } finally { remove(root); }
     }
 
