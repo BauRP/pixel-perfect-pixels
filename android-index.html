@@ -12,9 +12,10 @@
       // The native bridge separately validates the actual tappable tabs.
       // Avoid adding a fatal overlay when React has already rendered a
       // route, even if Android system insets are temporarily pending.
-      // Once React owns #root, its own boot monitor and error boundary
-      // handle failures. Never inject parser-owned DOM into a React tree.
-      return !!document.querySelector('#root[data-nova-react-owned="1"]') ||
+      // Claiming the React mount is not evidence that its recovery
+      // timers were registered. Keep parser fallback until the monitor
+      // explicitly arms or a real route/recovery has appeared.
+      return !!document.querySelector('#root[data-nova-react-owned="1"][data-nova-monitor-armed="1"]') ||
         !!document.querySelector('[data-nova-route-content]') ||
         !!document.querySelector('[data-nova-privacy-screen]') ||
         !!document.querySelector('[data-nova-react-recovery]') ||
@@ -49,7 +50,8 @@
       // The parser-owned placeholder is taller than the recovery panel.
       // Remove only that known direct child, never React-owned content.
       var placeholder = document.getElementById('nova-boot-status');
-      if (placeholder && placeholder.parentNode === node) node.removeChild(placeholder);
+      if (node.getAttribute('data-nova-react-owned') !== '1' &&
+          placeholder && placeholder.parentNode === node) node.removeChild(placeholder);
       // Keep the independent pre-React recovery outside the mount.
       // A late successful startup can then remove it without reconciling
       // unmanaged children or leaving a stale error over the gallery.

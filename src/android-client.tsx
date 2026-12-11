@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { createNativeRouterLoad, NativeFirstPaintRouter, usesDirectNativeRouterMount } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, createBootOverlayPublisher, hasStartupMarkerMutation, claimNativeStartupRoot } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, createBootOverlayPublisher, hasStartupMarkerMutation, claimNativeStartupRoot, markNativeStartupMonitorArmed } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
@@ -159,6 +159,9 @@ function NativeRouterBootMonitor() {
         overlay.update(snapshot, recoveryDeadlineReached, loadingDeadlineReached);
       }
     }, 14000);
+    // Only transfer parser recovery after both observers and deadlines
+    // are actually installed, not merely when createRoot is called.
+    if (mount) markNativeStartupMonitorArmed(mount);
     check();
     return () => {
       alive = false;
@@ -212,7 +215,9 @@ function NativeRouterBootMonitor() {
 }
 // Preserve the independent parser recovery until React actually takes ownership.
 function reportBootstrapFailure() {
-  document.getElementById("root")?.removeAttribute("data-nova-react-owned");
+  const mount = document.getElementById("root");
+  mount?.removeAttribute("data-nova-react-owned");
+  mount?.removeAttribute("data-nova-monitor-armed");
   boot("react-mount-error");
   console.error("[NovaBoot] React client bootstrap failed");
 }

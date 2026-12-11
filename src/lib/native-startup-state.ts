@@ -48,6 +48,15 @@ export function claimNativeStartupRoot(mount: HTMLElement): void {
   if (sibling?.getAttribute("data-nova-parser-recovery") === "1") sibling.remove();
 }
 
+/** The parser watchdog may retire only once the React monitor is armed.
+ * Remove a late parser-owned sibling without modifying React children.
+ * This is recovery ownership, not gallery readiness. */
+export function markNativeStartupMonitorArmed(mount: HTMLElement): void {
+  mount.dataset.novaMonitorArmed = "1";
+  const sibling = mount.nextElementSibling;
+  if (sibling?.getAttribute("data-nova-parser-recovery") === "1") sibling.remove();
+}
+
 /** A recovery page is not gallery readiness, but must remain accessible. */
 export function hasNativeRecoverySurface(root: ParentNode): boolean {
   return !!root.querySelector("[data-nova-react-recovery], [data-nova-error], [data-nova-route-recovery]");

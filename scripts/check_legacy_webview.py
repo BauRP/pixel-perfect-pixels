@@ -41,6 +41,11 @@ if "https://fonts.googleapis.com" in html:
 if "hasLiveGallery()" not in html or "if (!node || hasLiveGallery()" not in html:
     raise SystemExit("Android startup handler must not cover a running gallery")
 if not all(marker in html for marker in (
+    '#root[data-nova-react-owned="1"][data-nova-monitor-armed="1"]',
+    "node.getAttribute('data-nova-react-owned') !== '1'",
+)):
+    raise SystemExit("Parser recovery must remain until monitor ownership is armed without editing React children")
+if not all(marker in html for marker in (
     "if (!e) return;", "target.tagName === 'SCRIPT'",
     "target.getAttribute('type') === 'module'",
     "target.getAttribute('src') === './assets/nova-core-polyfills.js'",
