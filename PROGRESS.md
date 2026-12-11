@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK406 build job PASS on 8fd1802; SDK37-339/matrix364 not final. Matrix363 API27 in progress, Google29/30/31/33 and AOSP29/30 FAIL. New recovery package CI unconfirmed.
+> APK407 and SDK37-340 PASS on 12b49fa. Matrix365 FAIL on legacy rows; full matrix364 API27 boots and installs both APKs but instrumentation times out, API26 cancelled. New bounded execution package CI unconfirmed.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,12 @@
 
 **Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,88%; предыдущий: 99,88%; прирост 0 п.п.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — устранение 50-минутного зависания Android instrumentation и повторного запроса при позднем bridge
+
+- Родитель 12b49fa817261bba85deb228343471f62a3579bb; точный SHA — коммит с этой записью. [APK407](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48647494179) PASS; [SDK37-340](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48647494314) PASS. [Matrix365](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48647494268) FAIL: Google29/30/33, AOSP29/30; API26 cancelled. Google29 job149520914340 вновь 6 blank screenshots, 13 native OK, 1 JS acknowledgement, 2 DOM timeouts. Не доказано устранение black screen.
+- Подтверждён реальный API27 google_apis x86: matrix364 job149510086112, api=27/abi=x86, Settings painted, оба APK установлены успешно к 21:13:54 UTC, затем тишина am instrument до отмены 22:01:29. Matrix363 API27 job149481705822 также booted exact API27 x86 и cancelled. Новый код ограничивает существующий JUnit execution 20 минутами (timeout остаётся FAIL), пишет вывод в реальном времени и сохраняет logcat до остановки зависшей instrumentation. После неуспеха продолжает независимый screenshot smoke по прежнему exact APK. EXIT diagnostics ограничены 15 сек на команду, чтобы недоступный Android service не блокировал завершение. Не удалены тесты и не ослаблены release gates. Отдельные API27/26 runtime результаты ещё не доказаны. 98,8% без повторного начисления.
+- Стабильность запуска 99,9%: AppShell pending-inset retry использует существующий ensureSystemInsetsForLayout и не добавляет лишний запрос сразу после поздней регистрации bridge. Настоящие изменения viewport/window и pending measurement требуют fresh snapshot. Никаких дополнительных GPU/reload experiments. Новый обычный push, полный checkpoint только на точном SHA после устранения оставшихся блокеров. AGENTS2.md неизменён. Устройства владельца отдельно; данные, дизайн, permissions, SDK, ads, signing не менялись.
 
 ## 2026-12-11 — восстановление первого кадра после фактического startup reload
 

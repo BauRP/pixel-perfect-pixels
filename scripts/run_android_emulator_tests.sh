@@ -13,17 +13,18 @@ status_shell=0
 on_exit() {
   status=$?
   # These are disposable GitHub CI emulators, never personal phones.
-  adb logcat -d -v time > emulator-diagnostics/logcat.txt 2>&1 || true
-  adb shell dumpsys webviewupdate > emulator-diagnostics/webview-provider.txt 2>&1 || true
-  adb shell dumpsys window > emulator-diagnostics/window.txt 2>&1 || true
-  adb shell dumpsys power > emulator-diagnostics/power.txt 2>&1 || true
-  adb shell dumpsys activity activities > emulator-diagnostics/activities.txt 2>&1 || true
-  adb shell df -h /data > emulator-diagnostics/disk.txt 2>&1 || true
-  adb shell dumpsys package app.lovable.privacygallery > emulator-diagnostics/package.txt 2>&1 || true
+  # A stalled Android service must not hold the EXIT handler indefinitely.
+  timeout 15s adb logcat -d -v time > emulator-diagnostics/logcat.txt 2>&1 || true
+  timeout 15s adb shell dumpsys webviewupdate > emulator-diagnostics/webview-provider.txt 2>&1 || true
+  timeout 15s adb shell dumpsys window > emulator-diagnostics/window.txt 2>&1 || true
+  timeout 15s adb shell dumpsys power > emulator-diagnostics/power.txt 2>&1 || true
+  timeout 15s adb shell dumpsys activity activities > emulator-diagnostics/activities.txt 2>&1 || true
+  timeout 15s adb shell df -h /data > emulator-diagnostics/disk.txt 2>&1 || true
+  timeout 15s adb shell dumpsys package app.lovable.privacygallery > emulator-diagnostics/package.txt 2>&1 || true
   # Capture both actual window dimensions and density alongside the result;
   # reviewers must not conflate physical emulator pixels with CSS dp.
-  adb shell wm size > emulator-diagnostics/final-display-size.txt 2>&1 || true
-  adb shell wm density > emulator-diagnostics/final-display-density.txt 2>&1 || true
+  timeout 15s adb shell wm size > emulator-diagnostics/final-display-size.txt 2>&1 || true
+  timeout 15s adb shell wm density > emulator-diagnostics/final-display-density.txt 2>&1 || true
   # Preserve the boot errors which are otherwise buried in large logcat.
   grep -E 'NovaGalleryBoot|AndroidCompatTest|Capacitor/Console.*(\[NovaBoot\]|\[NovaLayout\]|Error|Uncaught)|E/chromium|FATAL EXCEPTION|Input dispatching timed out' emulator-diagnostics/logcat.txt     > emulator-diagnostics/boot-errors.txt 2>/dev/null || true
   echo "Java tests: $status_tests | native shell smoke: $status_shell | script: $status" > emulator-diagnostics/result.txt
@@ -112,8 +113,24 @@ grant_smoke_media_permissions
 # Android's instrumentation exit code alone is sometimes 0 on test failures;
 # require the explicit runner success marker as well.
 if adb install -r "$TEST_APK"; then
-  adb shell am instrument -w -r     app.lovable.privacygallery.test/androidx.test.runner.AndroidJUnitRunner     > emulator-diagnostics/instrumentation.txt 2>&1 || status_tests=$?
-  cat emulator-diagnostics/instrumentation.txt
+  # API27 now boots and installs both APKs, but matrix363/364 spent
+  # the entire remaining job budget inside this silent command. Preserve
+  # live JUnit progress and reserve time for independent screenshot smoke.
+  # A timeout is a failure, never a skipped or successful test.
+  echo "Starting AndroidJUnitRunner (20-minute execution ceiling)"
+  if timeout --signal=TERM --kill-after=10s 20m adb shell am instrument -w -r \
+      app.lovable.privacygallery.test/androidx.test.runner.AndroidJUnitRunner \
+      2>&1 | tee emulator-diagnostics/instrumentation.txt; then
+    status_tests=0
+  else
+    status_tests=$?
+    echo "FAIL: AndroidJUnitRunner command exited with status $status_tests"
+    # Terminating the host adb client alone need not stop remote instrumentation.
+    # Capture the failure before stopping only this disposable CI app.
+    timeout 15s adb logcat -d -v time > emulator-diagnostics/instrumentation-failure-logcat.txt 2>&1 || true
+    timeout 15s adb shell am force-stop app.lovable.privacygallery.test || true
+    timeout 15s adb shell am force-stop app.lovable.privacygallery || true
+  fi
   # AndroidJUnitRunner may report INSTRUMENTATION_CODE: -1 even
   # after JUnit test failures. Validate the REAL test verdict, not only
   # the process exit code or final instrumentation marker.

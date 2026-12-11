@@ -5,7 +5,7 @@ import { applyDocumentDirection, ensureLangResolved, useLang } from "@/lib/i18n"
 import { Capacitor } from "@capacitor/core";
 import { useVault } from "@/lib/vault-store";
 import { cssColorToHex } from "@/lib/css-color";
-import { initSystemInsets, ensureSystemInsetsForLayout, updateSystemBarAppearance, signalGalleryUiReady, refreshSystemInsetsForViewport, isSystemWindowAvailable } from "@/lib/system-insets";
+import { initSystemInsets, ensureSystemInsetsForLayout, updateSystemBarAppearance, signalGalleryUiReady, isSystemWindowAvailable } from "@/lib/system-insets";
 import { shouldRefreshLayoutInsets, assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
 import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation, hasRemovedRouteMarker } from "@/lib/native-startup-state";
@@ -256,8 +256,10 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
           // A measured safe area does not need another native snapshot
           // merely because the separate layout receipt is still pending.
           if (shouldRefreshLayoutInsets(document.documentElement.dataset.novaInsetsReady)) {
-            initSystemInsets();
-            refreshSystemInsetsForViewport();
+            // Use the same admission path as first frame commit. If the
+            // bridge has only just appeared, initialization already starts
+            // its read; do not queue a second immediate request.
+            ensureSystemInsetsForLayout();
           }
           schedule();
         }, 1200);
