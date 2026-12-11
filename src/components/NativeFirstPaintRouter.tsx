@@ -1,55 +1,59 @@
 import { useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
-import { afterNativeFirstPaint } from "../lib/native-first-paint";
-import { afterInitialInsetsOpportunity } from "../lib/initial-insets-opportunity";
 
-/**
- * On older WebViews, a synchronous import of the generated route tree
- * evaluates every page, vault/ad module and UI component before any React
- * startup pixels can be committed. Load the full router as a separate,
- * local-only APK chunk after the first lightweight frame or the bounded
- * 450ms compositor fallback. Give the already-started native inset read
- * at most another 300ms before importing routes. This is an ordering
- * experiment, never a replacement for actual geometry or paint evidence.
+type NativeRouteModule = { NativeRouterProvider: ComponentType };
+
+/** Start the local module request explicitly after the initial React commit.
+ * The light entry still excludes the router and its route tree. Importing
+ * asynchronously does not require a painted frame, timer or inset reply.
+ * Exactly one request belongs to this bootstrap, including repeated start().
  */
-export function NativeFirstPaintRouter({ onRouterLoaded }: { onRouterLoaded: () => void }) {
+export function createNativeRouterLoad(
+  load: () => Promise<NativeRouteModule> = () => import("../native-router-provider"),
+) {
+  let resolveModule!: (module: NativeRouteModule) => void;
+  let rejectModule!: (error: unknown) => void;
+  let started = false;
+  const result = new Promise<NativeRouteModule>((resolve, reject) => {
+    resolveModule = resolve;
+    rejectModule = reject;
+  });
+  return {
+    result,
+    start() {
+      if (started) return;
+      started = true;
+      console.info("[NovaBoot] local-router-import-start");
+      try { void Promise.resolve(load()).then(resolveModule, rejectModule); }
+      catch (error) { rejectModule(error); }
+    },
+  };
+}
+
+/** Display the existing lightweight surface until the actual local module
+ * resolves. Neither the placeholder nor the import is gallery readiness.
+ */
+export function NativeFirstPaintRouter({ onRouterLoaded, routerLoad }: {
+  onRouterLoaded: () => void; routerLoad: Promise<NativeRouteModule>;
+}) {
   const [Provider, setProvider] = useState<ComponentType | null>(null);
   const [failed, setFailed] = useState(false);
-  // Parent boot-monitor renders change the callback identity. It must not
-  // restart lazy route imports and replay router-created during startup.
   const reportLoaded = useRef(onRouterLoaded);
   reportLoaded.current = onRouterLoaded;
 
-  // Arm the complete startup chain in the initial DOM commit, not in
-  // two passive effects separated by an intermediate ready-state render.
-  // The renderer may paint the placeholder and then stall scheduling effects.
   useLayoutEffect(() => {
     let active = true;
-    let cancelInsets: (() => void) | undefined;
-    const cancelPaint = afterNativeFirstPaint(() => {
+    void routerLoad.then(({ NativeRouterProvider }) => {
       if (!active) return;
-      console.info("[NovaBoot] first-paint-stage-released");
-      cancelInsets = afterInitialInsetsOpportunity(() => {
-        if (!active) return;
-        console.info("[NovaBoot] local-router-import-start");
-        void import("../native-router-provider").then(({ NativeRouterProvider }) => {
-          if (!active) return;
-          reportLoaded.current();
-          // First router mount must not depend on a deferred React scheduler
-          // turn after the offline startup surface had its paint opportunity.
-          flushSync(() => setProvider(() => NativeRouterProvider));
-        }).catch(() => {
-          if (active) flushSync(() => setFailed(true));
-        });
-      });
+      reportLoaded.current();
+      flushSync(() => setProvider(() => NativeRouterProvider));
+    }).catch(() => {
+      if (active) flushSync(() => setFailed(true));
     });
-    return () => { active = false; cancelPaint(); cancelInsets?.(); };
-  }, []);
+    return () => { active = false; };
+  }, [routerLoad]);
 
-  // The outer error boundary renders an accessible Retry action. Never
-  // silently swallow a failed local module/chunk load into a black screen.
   if (failed) throw new Error("Android native route bundle failed to load");
-
   if (Provider) return <Provider />;
   return (
     <div data-nova-route-pending="true" role="status" aria-live="polite"

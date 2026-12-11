@@ -5,7 +5,7 @@ import "./styles.css";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
-import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
+import { createNativeRouterLoad, NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
 import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay, hasStartupMarkerMutation, claimNativeStartupRoot } from "./lib/native-startup-state";
 
@@ -216,6 +216,7 @@ try {
   const mount = document.getElementById("root");
   if (!mount) throw new Error("Nova Android: #root is missing");
   claimNativeStartupRoot(mount);
+  const routerLoad = createNativeRouterLoad();
   // Keep TanStack Router and every heavy route module out of the initial
   // synchronous React commit. The native boot surface must paint first.
   // RouterProvider owns initial navigation. Calling router.load() here
@@ -233,7 +234,7 @@ try {
       <NativeStartupBoundary>
         <NativeReactCommitMarker />
         <NativeRouterBootMonitor />
-        <NativeFirstPaintRouter onRouterLoaded={() => boot("router-created")} />
+        <NativeFirstPaintRouter routerLoad={routerLoad.result} onRouterLoaded={() => boot("router-created")} />
       </NativeStartupBoundary>,
     );
   });
@@ -244,6 +245,10 @@ try {
   // No media/ads are started here; the real layout acknowledgement remains.
   try { initSystemInsets(); }
   catch { console.warn("[NovaBoot] early-insets-unavailable"); }
+  // Start the actual local module load in this same bootstrap task. A
+  // suspended frame scheduler or missing native inset reply must not
+  // keep the module request itself behind another startup gate.
+  routerLoad.start();
 } catch (error) {
   // Return ownership to the parser fallback only when the initial
   // React bootstrap itself threw. Its recovery remains outside #root.

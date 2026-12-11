@@ -1,69 +1,64 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createNativeRouterLoad, NativeFirstPaintRouter } from "./NativeFirstPaintRouter";
 
-const state = vi.hoisted(() => ({
-  start: null as null | (() => void),
-  schedules: 0,
-  cancels: 0,
-  imports: 0,
-}));
-vi.mock("../lib/native-first-paint", () => ({
-  afterNativeFirstPaint: (callback: () => void) => {
-    state.schedules++;
-    state.start = callback;
-    return () => { state.cancels++; state.start = null; };
-  },
-}));
-vi.mock("../native-router-provider", () => {
-  state.imports++;
-  return { NativeRouterProvider: () => <div data-testid="real-routes">Gallery routes loaded</div> };
-});
-import { NativeFirstPaintRouter } from "./NativeFirstPaintRouter";
+const routeModule = {
+  NativeRouterProvider: () => <div data-testid="real-routes">Gallery routes loaded</div>,
+};
+afterEach(() => vi.unstubAllGlobals());
 
-describe("Android first-frame route isolation", () => {
-  it("renders the offline surface, then starts local import without a parent rerender", async () => {
+describe("Android local route bootstrap", () => {
+  it("opens the real routes without a compositor frame, timer or inset reply", async () => {
+    const frame = vi.fn(() => { throw Error("frame unavailable"); });
+    vi.stubGlobal("requestAnimationFrame", frame);
+    const load = vi.fn(async () => routeModule);
+    const router = createNativeRouterLoad(load);
     const reported = vi.fn();
-    const {unmount} = render(<NativeFirstPaintRouter onRouterLoaded={reported} />);
+    render(<NativeFirstPaintRouter routerLoad={router.result} onRouterLoaded={reported} />);
     expect(screen.getByRole("status").textContent).toContain("Nova Gallery");
-    expect(screen.queryByTestId("real-routes")).toBeNull();
-    expect(state.imports).toBe(0);
-    expect(reported).not.toHaveBeenCalled();
-
-    act(() => { state.start?.(); });
-    await waitFor(() => expect(screen.getByTestId("real-routes")).toBeInTheDocument(), {timeout: 1500});
-    expect(state.imports).toBe(1);
+    expect(load).not.toHaveBeenCalled();
+    await act(async () => { router.start(); router.start(); await router.result; });
+    expect(screen.getByTestId("real-routes")).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(frame).not.toHaveBeenCalled();
     expect(reported).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("status")).toBeNull();
-    unmount();
   });
-  it("never restarts scheduling or import when parent updates the callback", async () => {
-    const initial = vi.fn();
-    const updated = vi.fn();
-    const { rerender, unmount } = render(<NativeFirstPaintRouter onRouterLoaded={initial} />);
-    const before = state.schedules;
-    rerender(<NativeFirstPaintRouter onRouterLoaded={updated} />);
-    expect(state.schedules).toBe(before);
-    act(() => { state.start?.(); });
-    await waitFor(() => expect(screen.getByTestId("real-routes")).toBeInTheDocument(), {timeout: 1500});
-    expect(updated).toHaveBeenCalledTimes(1);
+
+  it("keeps the same import and latest callback across parent updates", async () => {
+    let resolveModule!: (value: typeof routeModule) => void;
+    const load = vi.fn(() => new Promise<typeof routeModule>(resolve => { resolveModule = resolve; }));
+    const router = createNativeRouterLoad(load);
+    const initial = vi.fn(), updated = vi.fn();
+    const { rerender } = render(<NativeFirstPaintRouter routerLoad={router.result} onRouterLoaded={initial} />);
+    router.start();
+    rerender(<NativeFirstPaintRouter routerLoad={router.result} onRouterLoaded={updated} />);
+    await act(async () => { resolveModule(routeModule); await router.result; });
+    await waitFor(() => expect(screen.getByTestId("real-routes")).toBeInTheDocument());
+    expect(load).toHaveBeenCalledTimes(1);
     expect(initial).not.toHaveBeenCalled();
-    rerender(<NativeFirstPaintRouter onRouterLoaded={() => {}} />);
-    expect(state.schedules).toBe(before);
     expect(updated).toHaveBeenCalledTimes(1);
-    unmount();
   });
-  it("cancels the inset wait when the startup surface is unmounted", async () => {
-    vi.useFakeTimers();
-    try {
-      delete document.documentElement.dataset.novaInsetsReady;
-      const reported = vi.fn();
-      const {unmount} = render(<NativeFirstPaintRouter onRouterLoaded={reported} />);
-      const before = state.cancels;
-      act(() => { state.start?.(); });
-      unmount();
-      expect(state.cancels).toBe(before+1);
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(reported).not.toHaveBeenCalled();
-    } finally { vi.useRealTimers(); }
+
+  it("never mounts a late module after its startup owner is unmounted", async () => {
+    let resolveModule!: (value: typeof routeModule) => void;
+    const router = createNativeRouterLoad(() => new Promise(resolve => { resolveModule = resolve; }));
+    const reported = vi.fn();
+    const { unmount } = render(<NativeFirstPaintRouter routerLoad={router.result} onRouterLoaded={reported} />);
+    router.start();
+    unmount();
+    await act(async () => { resolveModule(routeModule); await router.result; });
+    expect(reported).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("real-routes")).toBeNull();
+  });
+
+  it("settles failed requests without silently retrying the module", async () => {
+    const load = vi.fn(() => { throw Error("local module unavailable"); });
+    const router = createNativeRouterLoad(load);
+    const rejected = expect(router.result).rejects.toThrow("local module unavailable");
+    router.start();
+    router.start();
+    await rejected;
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });

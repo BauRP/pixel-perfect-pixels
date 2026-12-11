@@ -84,6 +84,11 @@ if 'nativeStartupState' not in entry_source or 'data-nova-boot-phase' not in ent
     raise SystemExit("Do not certify Android route before measured native layout is ready")
 if 'react-root-committed' not in entry_source:
     raise SystemExit("Android must distinguish React commit from first paint")
+route_loader=Path("src/components/NativeFirstPaintRouter.tsx").read_text("utf8")
+if "routerLoad.start();" not in entry_source or "routerLoad={routerLoad.result}" not in entry_source:
+    raise SystemExit("Local route request must start from the initial bootstrap task")
+if "afterNativeFirstPaint" in route_loader or "afterInitialInsetsOpportunity" in route_loader:
+    raise SystemExit("Local route import must not wait for paint or native insets")
 shell_source=Path("src/components/AppShell.tsx").read_text("utf8")
 if "cancelPaintOpportunity = afterNativeFirstPaint" not in shell_source or "}, 850, false);" not in shell_source:
     raise SystemExit("Native layout evidence must work when compositor requestAnimationFrame stalls")
