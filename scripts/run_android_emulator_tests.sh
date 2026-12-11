@@ -147,7 +147,65 @@ adb shell am force-stop app.lovable.privacygallery || true
 # simultaneous Gradle/Maven dependency downloads (429 Too Many Requests).
 # Android's instrumentation exit code alone is sometimes 0 on test failures;
 # require the explicit runner success marker as well.
+run_memory_isolated_tests() {
+  # Matrix395: Android 10/11 killed the app/test processes under memory
+  # pressure after repeated Activity creation, before the rest of 107
+  # cases ran. Use fresh processes per discovered class, without clearing
+  # data, changing the APK, dropping tests or accepting a retry as PASS.
+  local deadline=$((SECONDS + 1200)) remaining class class_log
+  local discovery=emulator-diagnostics/instrumentation-discovery.txt
+  local class_list=emulator-diagnostics/instrumentation-classes.txt
+  local runner=app.lovable.privacygallery.test/androidx.test.runner.AndroidJUnitRunner
+  local -a logs=() classes=()
+  local failed=0
+  mkdir -p emulator-diagnostics/instrumentation-classes
+  : > emulator-diagnostics/instrumentation.txt
+  if ! timeout 60s adb shell am instrument -w -r -e log true "$runner" > "$discovery" 2>&1 ||
+     ! python3 scripts/check_android_instrumentation.py --classes "$discovery" > "$class_list"; then
+    echo "FAIL: could not discover complete installed test suite"
+    return 1
+  fi
+  mapfile -t classes < "$class_list"
+  for class in "${classes[@]}"; do
+    remaining=$((deadline - SECONDS))
+    if (( remaining <= 0 )); then
+      echo "FAIL: isolated instrumentation exceeded 20-minute suite budget"
+      return 1
+    fi
+    class_log="emulator-diagnostics/instrumentation-classes/$class.txt"
+    logs+=("$class_log")
+    # Stop only disposable CI application/test processes, not their data.
+    if ! timeout 10s adb shell am force-stop app.lovable.privacygallery.test ||
+       ! timeout 10s adb shell am force-stop app.lovable.privacygallery; then
+      echo "FAIL: could not isolate $class"
+      return 1
+    fi
+    remaining=$((deadline - SECONDS))
+    if (( remaining <= 0 )); then return 1; fi
+    echo "Starting fresh AndroidJUnitRunner process for $class"
+    if ! timeout --signal=TERM --kill-after=10s "${remaining}s" adb shell am instrument -w -r -e class "$class" "$runner" 2>&1 |
+         tee "$class_log" -a emulator-diagnostics/instrumentation.txt; then
+      failed=1
+    fi
+    if ! python3 scripts/check_android_instrumentation.py "$class_log"; then
+      failed=1
+      timeout 10s adb logcat -d -v time > "${class_log%.txt}-failure-logcat.txt" 2>&1 || true
+    fi
+    # Preserve memory pressure evidence before retiring the process.
+    timeout 5s adb shell cat /proc/meminfo > "${class_log%.txt}-meminfo.txt" 2>&1 || true
+  done
+  # Even a clean exit from every class is insufficient if any discovered
+  # test was omitted, duplicated, skipped or did not complete.
+  if ! python3 scripts/check_android_instrumentation.py --verify-isolated "$discovery" "${logs[@]}"; then
+    failed=1
+  fi
+  return "$failed"
+}
+
 if adb install -r "$TEST_APK"; then
+  if [[ "$actual_api" == "29" || "$actual_api" == "30" ]]; then
+    run_memory_isolated_tests || status_tests=1
+  else
   # API27 now boots and installs both APKs, but matrix363/364 spent
   # the entire remaining job budget inside this silent command. Preserve
   # live JUnit progress and reserve time for independent screenshot smoke.
@@ -172,6 +230,7 @@ if adb install -r "$TEST_APK"; then
   if ! python3 scripts/check_android_instrumentation.py emulator-diagnostics/instrumentation.txt; then
     echo "FAIL: native instrumentation reported incomplete or failing tests"
     status_tests=1
+  fi
   fi
 else
   echo "FAIL: shared instrumentation APK could not be installed"

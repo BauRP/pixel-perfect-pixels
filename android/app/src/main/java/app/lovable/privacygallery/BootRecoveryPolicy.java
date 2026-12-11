@@ -73,6 +73,20 @@ public final class BootRecoveryPolicy {
                 foreground, url, ageMs);
     }
 
+    /** Matrix395 recorded raster/font-buffer errors on API29. A measured
+     * unpainted startup/settings frame may ask the existing WebView to
+     * redraw in place once. Never reload, switch GPU, obscure a route or
+     * act on private/media screens. No readiness is inferred from this. */
+    public static boolean canRedrawLegacyUnpaintedWindow(int sdk, boolean emulator,
+            boolean attempted, boolean valid, boolean verified, boolean foreground,
+            String url, long ageMs) {
+        boolean localSettings = "https://localhost/#/settings".equals(url)
+                || "http://localhost/#/settings".equals(url);
+        return emulator && (sdk == 29 || sdk == 30) && foreground
+                && (isInitialGalleryUrl(url) || localSettings)
+                && canSchedulePaint(valid, verified, attempted, ageMs);
+    }
+
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }

@@ -18,6 +18,13 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
     )
     app_crashes = sum(p == APP or p.startswith(APP + ":") for p in fatal_processes)
     launcher_crashes = sum("launcher" in p.lower() for p in fatal_processes)
+    # Android's low-memory killer need not emit a Java FATAL EXCEPTION.
+    # Keep test APK kills separate from direct app/renderer process kills.
+    low_memory_processes = re.findall(
+        r"(?im)^.*(?:lowmemorykiller|lmkd)[^\n]*?\bKill(?:ing)?\s+'([^']+)'", log)
+    app_low_memory_kills = sum(p == APP or p.startswith(APP + ":") for p in low_memory_processes)
+    test_low_memory_kills = sum(p == APP + ".test" or p.startswith(APP + ".test:")
+                                for p in low_memory_processes)
     phase_names = {
         "entry_loaded": "[NovaBoot] entry-loaded",
         "first_paint_stage_released": "[NovaBoot] first-paint-stage-released",
@@ -67,6 +74,8 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         diagnosis = "ROUTER_LOAD_REJECTED"
     elif app_crashes:
         diagnosis = "GALLERY_PROCESS_CRASH"
+    elif app_low_memory_kills or test_low_memory_kills:
+        diagnosis = "GALLERY_OR_TEST_PROCESS_LOW_MEMORY_KILL"
     elif phases["route_without_shell"] and not phases["react_mounted"]:
         diagnosis = "ROUTE_WITHOUT_PERSISTENT_ANDROID_SHELL"
     elif phases["route_without_safe_layout"] and not phases["react_mounted"]:
@@ -90,6 +99,8 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         "boot_phases": phases,
         "layout_issue_types": sorted(set(issues)),
         "app_crashes": app_crashes,
+        "app_low_memory_kills": app_low_memory_kills,
+        "test_low_memory_kills": test_low_memory_kills,
         "launcher_crashes": launcher_crashes,
         "other_system_crashes": max(0, len(fatal_processes) - app_crashes - launcher_crashes),
         "native_fallback_count": log.count("Local WebView never rendered; showing native recovery UI"),

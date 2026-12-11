@@ -44,6 +44,19 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(summary["app_crashes"], 1)
         self.assertEqual(summary["diagnosis"], "GALLERY_PROCESS_CRASH")
 
+    def test_low_memory_process_kill_without_java_exception_is_visible(self):
+        log = "\n".join([
+            "I/lowmemorykiller( 156): Kill 'app.lovable.privacygallery.test' (2924), uid 10131",
+            "I/lowmemorykiller( 156): Kill 'app.lovable.privacygallery' (2726), uid 10130",
+            "E/lowmemorykiller( 1725): Kill 'app.lovable.privacygallery:renderer' (4000)",
+            "I/lowmemorykiller( 156): Kill 'com.android.settings' (2222)",
+        ])
+        result = classify(log, "Java tests: 1 | script: 1", "", "painted")
+        self.assertEqual(result["app_crashes"], 0)
+        self.assertEqual(result["app_low_memory_kills"], 2)
+        self.assertEqual(result["test_low_memory_kills"], 1)
+        self.assertEqual(result["diagnosis"], "GALLERY_OR_TEST_PROCESS_LOW_MEMORY_KILL")
+
     def test_separate_root_provider_and_dom_probe_markers_do_not_infer_success(self):
         log = "\n".join([
             "[NovaBoot] react-root-committed",

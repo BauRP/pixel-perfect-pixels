@@ -13,6 +13,24 @@ public class BootRecoveryPolicyTest {
             assertFalse(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));
         }
     }
+    @Test public void legacyRedrawIsOneShotCurrentForegroundAndNotARecoveryRestart() {
+        String root = "https://localhost/#/";
+        String settings = "https://localhost/#/settings";
+        for (int sdk : new int[]{29,30}) {
+            assertTrue(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,false,true,false,true,root,5000));
+            assertTrue(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,false,true,false,true,settings,5000));
+            assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,false,false,true,false,true,root,5000));
+            assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,true,true,false,true,root,5000));
+            assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,false,false,false,true,root,5000));
+            assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,false,true,true,true,root,5000));
+            assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,false,true,false,false,root,5000));
+            assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,false,true,false,true,root,40000));
+            for (String url : new String[]{null,"https://localhost/#/safe","https://localhost/#/gallery/1","https://other.example/"})
+                assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(sdk,true,false,true,false,true,url,5000));
+        }
+        assertFalse(BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(33,true,false,true,false,true,root,5000));
+    }
+
     @Test public void unpaintedAcceptedLayoutRecoveryRequiresUntouchedCurrentLocalStartup() {
         String root = "https://localhost/#/";
         assertTrue(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,true,true,root,5000));

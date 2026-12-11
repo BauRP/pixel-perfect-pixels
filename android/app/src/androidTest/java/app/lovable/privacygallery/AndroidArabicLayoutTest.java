@@ -90,6 +90,32 @@ public class AndroidArabicLayoutTest {
                 "'&&document.documentElement.lang==='" + lang + "'");
     }
 
+    private boolean ownsFocusedWindow() {
+        java.util.concurrent.atomic.AtomicBoolean focused = new java.util.concurrent.atomic.AtomicBoolean();
+        scenario.getScenario().onActivity(activity -> focused.set(activity.hasWindowFocus()));
+        return focused.get();
+    }
+
+    /** A route can finish DOM layout before its compositor buffer arrives.
+     * Keep the same real screenshot criterion, require the same focused
+     * Arabic settings route, and fail if no actual readable frame arrives
+     * within a short deadline. No renderer manipulation from the test. */
+    private void awaitArabicPixels(String expression) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 5000L;
+        do {
+            SystemClock.sleep(350);
+            if (!ownsFocusedWindow() || !evaluate(expression)) continue;
+            Bitmap screenshot = InstrumentationRegistry.getInstrumentation()
+                    .getUiAutomation().takeScreenshot();
+            if (screenshot == null) continue;
+            boolean readable;
+            try { readable = RenderedSurfaceProbe.hasUiContrast(screenshot); }
+            finally { screenshot.recycle(); }
+            if (readable && ownsFocusedWindow() && evaluate(expression)) return;
+        } while (SystemClock.elapsedRealtime() < deadline);
+        fail("Arabic screen has no readable UI pixels in the focused Settings window");
+    }
+
     @Test
     public void arabicTextIsRtlButControlsStayLtrAndLanguageSurvivesRestart() throws Exception {
         try {
@@ -132,16 +158,7 @@ public class AndroidArabicLayoutTest {
 
             // Pixel evidence complements the DOM contract: CSS-only checks
             // can pass with an entirely black compositor on API29/33.
-            SystemClock.sleep(350);
-            Bitmap screenshot = InstrumentationRegistry.getInstrumentation()
-                    .getUiAutomation().takeScreenshot();
-            assertNotNull("Android did not capture an Arabic UI screenshot", screenshot);
-            try {
-                assertTrue("Arabic screen has no readable UI pixels",
-                        RenderedSurfaceProbe.hasUiContrast(screenshot));
-            } finally {
-                screenshot.recycle();
-            }
+            awaitArabicPixels(base + "&&(" + heading + ")&&(" + labels + ")&&(" + positions + ")");
 
             scenario.getScenario().onActivity(activity -> {
                 WebView web = findWebView(activity.getWindow().getDecorView());
@@ -155,6 +172,7 @@ public class AndroidArabicLayoutTest {
             awaitUi("Arabic heading after reload", heading);
             awaitUi("Arabic tab labels after reload", labels);
             awaitUi("LTR tab geometry after reload", positions);
+            awaitArabicPixels(base + "&&(" + heading + ")&&(" + labels + ")&&(" + positions + ")");
         } finally {
             // Disposable CI emulator: restore default test locale, never
             // touch media, PIN, password or user-protected storage.

@@ -111,6 +111,7 @@ public class MainActivity extends BridgeActivity {
     private boolean transientPaintRetryUsed;
     private boolean paintPrerequisiteRetryUsed;
     private boolean missingTabsConfirmationUsed;
+    private boolean legacyUnpaintedRedrawUsed;
     private boolean activityResumed;
     private Boolean lastReportedWindowFocus;
     private long paintAttemptStartedAt = SystemClock.elapsedRealtime();
@@ -147,6 +148,26 @@ public class MainActivity extends BridgeActivity {
                 currentLayoutValid, initialPaintVerified, activityResumed && hasWindowFocus(),
                 SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
         paintPrerequisiteRetryUsed = true;
+        schedulePaintVerification();
+    }
+
+    /** Non-destructive redraw of the same attached WebView after actual
+     * negative pixel evidence. Never grant a new reload/recreation budget. */
+    private void redrawLegacyUnpaintedWindow(WebView web) {
+        if (!web.isAttachedToWindow() ||
+                !BootRecoveryPolicy.canRedrawLegacyUnpaintedWindow(
+                        Build.VERSION.SDK_INT, isEmulatorRuntime(), legacyUnpaintedRedrawUsed,
+                        currentLayoutValid, initialPaintVerified, activityResumed && hasWindowFocus(),
+                        web.getUrl(), SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
+        legacyUnpaintedRedrawUsed = true;
+        try {
+            web.requestLayout();
+            web.postInvalidate();
+            Log.i("NovaGalleryBoot", "Legacy unpainted WebView redraw requested");
+        } catch (RuntimeException unavailable) {
+            Log.w("NovaGalleryBoot", "Legacy WebView redraw unavailable");
+        }
+        // Sample the actual resulting pixels within the existing deadline.
         schedulePaintVerification();
     }
 
@@ -275,6 +296,7 @@ public class MainActivity extends BridgeActivity {
                         // text, despite generic contrast and valid DOM geometry.
                         if (!RenderedSurfaceProbe.hasNavigationContrast(sample, navigationPixels)) {
                             Log.w("NovaGalleryBoot", "Startup contrast without confirmed gallery tabs");
+                            redrawLegacyUnpaintedWindow(sampledWeb);
                             // Two samples in the same current window are
                             // necessary before checking the renderer itself.
                             // Geometry alone must not permanently suppress
@@ -303,6 +325,7 @@ public class MainActivity extends BridgeActivity {
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
                         return;
                     }
+                    redrawLegacyUnpaintedWindow(sampledWeb);
                     // A user may already have opened Safe, settings or a
                     // dark photo before the asynchronous PixelCopy returns.
                     // Apply the same untouched-local-startup restriction as
