@@ -26,6 +26,19 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(false,false,false,true,true,"https://localhost/#/safe",5000));
     }
 
+    @Test public void exhaustedRecoveryStillAllowsProbeButNeverAnotherAutomaticReplacement() {
+        String root = "https://localhost/#/";
+        assertTrue(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(true,false,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(true,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,true,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,false,false,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,false,true,false,root,5000));
+        assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,false,true,true,"https://localhost/#/safe",5000));
+        assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,false,true,true,root,45001));
+        assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,false,true,true,root,-1));
+    }
+
     @Test public void freshStartupReplacementNeverTouchesAWorkingOrPrivateRoute() {
         String root = "https://localhost/#/";
         assertTrue(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,true,root));

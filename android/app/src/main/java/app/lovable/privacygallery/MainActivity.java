@@ -301,13 +301,7 @@ public class MainActivity extends BridgeActivity {
                         // The DOM can say ready while the compositor is still
                         // uniformly blank. A later geometry receipt is not
                         // proof of new pixels and must not hide native Retry.
-                        confirmedBlankRecovery = true;
-                        galleryUiReady = false;
-                        currentLayoutValid = false;
-                        latestUiLayout = null;
-                        paintWindowGeneration++;
-                        cancelPaintVerification();
-                        showNativeBootFallback();
+                        showConfirmedUnpaintedFallback();
                     }
                 } finally {
                     sample.recycle();
@@ -320,19 +314,32 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** An exhausted attempt with confirmed unpainted UI must not be
+     * dismissed by a late geometry receipt. No extra automatic restart. */
+    private void showConfirmedUnpaintedFallback() {
+        confirmedBlankRecovery = true;
+        galleryUiReady = false;
+        currentLayoutValid = false;
+        latestUiLayout = null;
+        paintWindowGeneration++;
+        cancelPaintVerification();
+        mainHandler.removeCallbacks(localBootRecovery);
+        mainHandler.removeCallbacks(nativeBootFallback);
+        showNativeBootFallback();
+    }
+
     /**
      * Two current samples with no contrast in the actual gallery tabs are
-     * not proof of a frozen renderer. Ask for a constant JS reply, and
-     * only a genuinely unanswered probe permits the existing one-shot
-     * fresh Activity recovery. Never interfere with a touched or painted
-     * gallery, another route, or a retired window.
+     * not proof of a frozen renderer. Ask for a constant JS reply; an
+     * unanswered probe permits the existing one-shot Activity recovery,
+     * or native Retry if it was already exhausted. Never interfere with a
+     * touched or painted gallery, another route, or a retired window.
      */
     private void probeUnpaintedAcceptedLayout(WebView web, long paintGeneration) {
         if (web == null || unpaintedLayoutProbeUsed || startupProbePending
                 || isFinishing() || isDestroyed() || manualRetryInProgress
                 || startupRecreationInProgress || bootRecoveryView != null
-                || !BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(
-                        attemptedLocalBootRecovery || automaticStartupRecreationUsed,
+                || !BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(
                         initialPaintVerified, startupUserInteracted, galleryUiReady && currentLayoutValid,
                         activityResumed && hasWindowFocus(), web.getUrl(),
                         SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
@@ -348,15 +355,23 @@ public class MainActivity extends BridgeActivity {
                     || bootRecoveryView != null || paintGeneration != paintWindowGeneration
                     || windowGeneration != layoutWindowGeneration
                     || getBridge() == null || getBridge().getWebView() != web
-                    || !BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(
-                            attemptedLocalBootRecovery || automaticStartupRecreationUsed,
+                    || !BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(
                             initialPaintVerified, startupUserInteracted, galleryUiReady && currentLayoutValid,
                             activityResumed && hasWindowFocus(), web.getUrl(),
                             SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
             // Real missing JS response AND repeated unpainted tabs. A stale
             // native receipt cannot cancel the one-shot recovery any longer.
-            retireBootDocument();
-            replaceStalledStartupActivity();
+            if (BootRecoveryPolicy.canRecoverUnpaintedAcceptedLayout(
+                    attemptedLocalBootRecovery || automaticStartupRecreationUsed || softwarePaintRetryAttempted,
+                    initialPaintVerified, startupUserInteracted, galleryUiReady && currentLayoutValid,
+                    activityResumed && hasWindowFocus(), web.getUrl(),
+                    SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
+                retireBootDocument();
+                replaceStalledStartupActivity();
+            } else {
+                Log.w("NovaGalleryBoot", "Startup still unpainted after bounded recovery; native Retry");
+                showConfirmedUnpaintedFallback();
+            }
         };
         mainHandler.postDelayed(timeout, 3500L);
         try {
@@ -461,7 +476,14 @@ public class MainActivity extends BridgeActivity {
             mainHandler.removeCallbacks(localBootRecovery);
             mainHandler.removeCallbacks(nativeBootFallback);
             cancelPaintVerification();
-            recreate();
+            try { recreate(); }
+            catch (RuntimeException unavailable) {
+                // Keep the only usable recovery control available if Android
+                // rejects the explicit recreation request.
+                manualRetryInProgress = false;
+                v.setEnabled(true);
+                Log.w("NovaGalleryBoot", "Manual startup retry unavailable");
+            }
         });
         body.addView(title);
         body.addView(desc);

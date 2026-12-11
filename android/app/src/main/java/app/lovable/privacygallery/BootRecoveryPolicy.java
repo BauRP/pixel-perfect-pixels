@@ -31,8 +31,17 @@ public final class BootRecoveryPolicy {
     public static boolean canRecoverUnpaintedAcceptedLayout(boolean alreadyAttempted,
             boolean paintVerified, boolean interacted, boolean currentLayout,
             boolean foreground, String url, long ageMs) {
+        return !alreadyAttempted && canProbeUnpaintedAcceptedLayout(
+                paintVerified, interacted, currentLayout, foreground, url, ageMs);
+    }
+
+    /** The last failed automatic attempt still needs an independent native
+     * Retry surface. Permit the same bounded liveness probe after exhaustion,
+     * but never grant another automatic reload or Activity replacement. */
+    public static boolean canProbeUnpaintedAcceptedLayout(boolean paintVerified,
+            boolean interacted, boolean currentLayout, boolean foreground, String url, long ageMs) {
         return !interacted && currentLayout && ageMs >= 0 && ageMs <= 45_000L
-                && canReplaceUnresponsiveStartup(alreadyAttempted, false, paintVerified, foreground, url);
+                && canReplaceUnresponsiveStartup(false, false, paintVerified, foreground, url);
     }
 
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
