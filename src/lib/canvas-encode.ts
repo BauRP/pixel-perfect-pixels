@@ -40,3 +40,26 @@ export function encodeCanvasJpegBase64(canvas: HTMLCanvasElement, quality: numbe
     } catch (error) { reject(error); }
   });
 }
+
+
+/** A canvas dimension assignment resets its backing store, even if unchanged.
+ * Keep the existing pixels/storage until an actual size change. */
+export function resizeCanvasBackingStore(canvas: Pick<HTMLCanvasElement, "width" | "height">, width: number, height: number): void {
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+}
+
+/** Release an owned, no-longer-used drawing/export surface immediately. */
+export function releaseCanvasBackingStore(canvas: Pick<HTMLCanvasElement, "width" | "height">): void {
+  resizeCanvasBackingStore(canvas, 0, 0);
+}
+
+/** Export owns its temporary surface. Retire it only after encoding settles,
+ * never while the asynchronous encoder still needs the original pixels. */
+export async function encodeOwnedCanvasJpegBase64(canvas: HTMLCanvasElement, quality: number): Promise<string> {
+  try {
+    return await encodeCanvasJpegBase64(canvas, quality);
+  } finally {
+    releaseCanvasBackingStore(canvas);
+  }
+}

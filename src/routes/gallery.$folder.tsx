@@ -42,7 +42,7 @@ import { ViewOptionsMenu } from "@/components/ViewOptionsMenu";
 import { useViewPrefs, sortRows } from "@/lib/view-prefs";
 import { galleryGridRange, galleryGridScrollTarget, galleryGridViewport, galleryGridTileSize } from "@/lib/gallery-grid-scroll";
 import { ViewerVideo } from "@/components/ViewerVideo";
-import { encodeCanvasJpegBase64 } from "@/lib/canvas-encode";
+import { encodeOwnedCanvasJpegBase64, resizeCanvasBackingStore, releaseCanvasBackingStore } from "@/lib/canvas-encode";
 
 export const Route = createFileRoute("/gallery/$folder")({
   head: () => ({
@@ -721,13 +721,15 @@ function MediaViewer({
               className="block max-h-full max-w-full object-contain transition-transform duration-300"
               style={{ transform, filter: cssFilter || undefined, maxHeight: "100vh" }}
             />
-            <DrawLayer
-              active={editMode && tool === "draw"}
-              strokes={strokes}
-              setStrokes={setStrokes}
-              color={color}
-              width={brush}
-            />
+            {((editMode && tool === "draw") || strokes.length > 0) && (
+              <DrawLayer
+                active={editMode && tool === "draw"}
+                strokes={strokes}
+                setStrokes={setStrokes}
+                color={color}
+                width={brush}
+              />
+            )}
           </div>
         ) : (
           <ViewerVideo
@@ -1122,21 +1124,28 @@ function DrawLayer({
   useEffect(() => {
     const el = canvasRef.current;
     if (!el || !el.parentElement) return;
+    const parent = el.parentElement;
+    let alive = true;
     const measure = () => {
-      const r = el.parentElement!.getBoundingClientRect();
-      setSize({ w: Math.round(r.width), h: Math.round(r.height) });
+      if (!alive) return;
+      const r = parent.getBoundingClientRect();
+      const w = Math.round(r.width), h = Math.round(r.height);
+      setSize(previous => previous.w === w && previous.h === h ? previous : { w, h });
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(el.parentElement);
-    return () => ro.disconnect();
+    ro.observe(parent);
+    return () => {
+      alive = false;
+      ro.disconnect();
+      releaseCanvasBackingStore(el);
+    };
   }, []);
 
   useEffect(() => {
     const el = canvasRef.current;
     if (!el || size.w === 0 || size.h === 0) return;
-    el.width = size.w;
-    el.height = size.h;
+    resizeCanvasBackingStore(el, size.w, size.h);
     const ctx = el.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, size.w, size.h);
@@ -1148,10 +1157,6 @@ function DrawLayer({
     const r = el.getBoundingClientRect();
     return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
   };
-
-  if (!active && strokes.length === 0) {
-    return <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />;
-  }
 
   return (
     <canvas
@@ -1224,32 +1229,40 @@ async function renderEdited(
   const rad = ((edits.rotation % 360) + 360) % 360;
   const swap = rad === 90 || rad === 270;
   const canvas = document.createElement("canvas");
-  canvas.width = swap ? img.naturalHeight : img.naturalWidth;
-  canvas.height = swap ? img.naturalWidth : img.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable");
+  try {
+    canvas.width = swap ? img.naturalHeight : img.naturalWidth;
+    canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
 
-  const filter =
-    `${PRESET_CSS[edits.preset]} brightness(${edits.brightness / 100}) contrast(${edits.contrast / 100})`.trim();
-  ctx.save();
-  try { ctx.filter = filter; } catch { /* filter unsupported — draw as-is */ }
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.rotate((rad * Math.PI) / 180);
-  ctx.scale(edits.flipH ? -1 : 1, edits.flipV ? -1 : 1);
-  ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-  ctx.restore();
+    const filter =
+      `${PRESET_CSS[edits.preset]} brightness(${edits.brightness / 100}) contrast(${edits.contrast / 100})`.trim();
+    ctx.save();
+    try { ctx.filter = filter; } catch { /* filter unsupported — draw as-is */ }
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((rad * Math.PI) / 180);
+    ctx.scale(edits.flipH ? -1 : 1, edits.flipV ? -1 : 1);
+    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+    ctx.restore();
 
-  // Strokes were captured over the displayed (already transformed) image, so
-  // they are painted straight onto the final canvas.
-  if (edits.strokes.length > 0) {
-    paintStrokes(ctx, edits.strokes, canvas.width, canvas.height);
+    // Strokes were captured over the displayed (already transformed) image, so
+    // they are painted straight onto the final canvas.
+    if (edits.strokes.length > 0) {
+      paintStrokes(ctx, edits.strokes, canvas.width, canvas.height);
+    }
+
+    // "Compress" trades quality for a much smaller file.
+    const quality = edits.preset === "compress" ? 0.45 : 0.92;
+    // Avoid the synchronous full-image JPEG serialization which previously
+    // blocked touch/paint while exporting large photos in Android WebView.
+    return await encodeOwnedCanvasJpegBase64(canvas, quality);
+  } finally {
+    // Also release on a draw/context exception before the encoder starts.
+    releaseCanvasBackingStore(canvas);
+    img.onload = null;
+    img.onerror = null;
+    img.removeAttribute("src");
   }
-
-  // "Compress" trades quality for a much smaller file.
-  const quality = edits.preset === "compress" ? 0.45 : 0.92;
-  // Avoid the synchronous full-image JPEG serialization which previously
-  // blocked touch/paint while exporting large photos in Android WebView.
-  return encodeCanvasJpegBase64(canvas, quality);
 }
 
 function ViewerBtn({
