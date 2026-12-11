@@ -21,6 +21,28 @@ def verify_uploaded_asset(receipt, name, size, sha256, *, require_digest=False):
     return url
 
 
+def verify_published_preview(release, repository, tag, source_sha, release_id, expected_assets):
+    """Return only canonical URLs of the exact public preview, never draft URLs."""
+    if (release.get("id") != release_id or release.get("tag_name") != tag
+            or release.get("target_commitish") != source_sha
+            or release.get("draft") is not False or release.get("prerelease") is not True):
+        raise ValueError("Preview publication identity or visibility mismatch")
+    assets = release.get("assets")
+    if not isinstance(assets, list) or len(assets) != len(expected_assets):
+        raise ValueError("Published preview asset coverage mismatch")
+    by_name = {asset.get("name"): asset for asset in assets}
+    if set(by_name) != set(expected_assets):
+        raise ValueError("Published preview asset names mismatch")
+    urls = {}
+    for name, (size, digest) in expected_assets.items():
+        url = verify_uploaded_asset(by_name[name], name, size, digest)
+        expected = f"https://github.com/{repository}/releases/download/{quote(tag, safe='')}/{quote(name, safe='')}"
+        if url != expected:
+            raise ValueError("Published preview asset URL is not canonical: " + name)
+        urls[name] = url
+    return urls
+
+
 def sha256_file(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:

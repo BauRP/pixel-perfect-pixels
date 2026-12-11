@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. New same-size visual-viewport scroll admission package CI pending.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in next package; new CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — исправление 404 скачивания APK из Actions по сообщению владельца
+
+- [APK412](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48699535095) PASS, actual published release ID 477596550, tag nova-gallery-preview-412-a1, source a8e08196a31893f3b637a90d0170c3852df8c851, APK uploaded 9893046 bytes, checksum 80 bytes. Owner screenshot showed /releases/download/untagged-e4631257d8b76593a003/app-debug.apk → 404. Root cause in build.yml: draft upload receipts returned a temporary URL, summary retained it after PATCH draft=false. The published release has the correct tagged URL: https://github.com/BauRP/pixel-perfect-pixels/releases/download/nova-gallery-preview-412-a1/app-debug.apk. Old Actions summary cannot be edited by a new workflow; use direct existing release link.
+- Fixed working-branch preview publication: only after existing complete uploads and confirmed publication, GET the same release ID and validate public visibility, exact tag/source, both uploaded asset names/sizes/digests and canonical tagged download URLs. Bounded 3 reads for API propagation; no broken draft link emitted, failure remains failure. Both APK and checksum summary links now use confirmed post-publication receipts. Added regression for the exact untagged path, wrong tag, wrong ID/source, draft, missing/duplicated assets and mismatched bytes. Existing signed release and main/master policies unchanged. No final signed release requested or performed. New build pending; actual binary download not verified from local environment (network unavailable), GitHub metadata confirms the current published asset. Startup and other product code unchanged: 99.9% startup, 99.99% overall, +0, 10/11. AGENTS2 unchanged.
 
 ## 2026-12-11 — устранение лишних native inset reads при прокрутке без изменения layout viewport
 

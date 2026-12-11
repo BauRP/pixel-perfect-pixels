@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 from release_readiness import MATRIX, CHECKPOINT, select_run, select_full_matrix_run, verify_jobs
 from verify_release_version import verify_version, latest_signed_candidate
-from release_asset_policy import verify_uploaded_asset, verify_signed_draft, verify_signed_provenance
+from release_asset_policy import verify_uploaded_asset, verify_signed_draft, verify_signed_provenance, verify_published_preview
 
 
 class ReleaseReadinessTest(unittest.TestCase):
@@ -116,6 +116,36 @@ class ReleaseAssetPolicyTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 verify_uploaded_asset({**receipt, **change}, "app-debug.apk", 123, digest)
 
+
+    def test_preview_summary_requires_post_publication_canonical_urls(self):
+        repo = "example/project"
+        tag = "nova-gallery-preview-412-a1"
+        source = "a" * 40
+        expected = {"app-debug.apk": (123, "b" * 64),
+                    "app-debug.apk.sha256": (80, "c" * 64)}
+        prefix = f"https://github.com/{repo}/releases/download/"
+        assets = [dict(name=name, state="uploaded", size=size, digest="sha256:" + digest,
+                       browser_download_url=prefix + tag + "/" + name)
+                  for name, (size, digest) in expected.items()]
+        release = dict(id=42, tag_name=tag, target_commitish=source,
+                       draft=False, prerelease=True, assets=assets)
+        self.assertEqual(verify_published_preview(release, repo, tag, source, 42, expected),
+                         {a["name"]: a["browser_download_url"] for a in assets})
+        # The actual reported 404: upload receipts use an untagged draft path.
+        for i in range(len(assets)):
+            for bad in ("untagged-e4631257d8b76593a003", "nova-gallery-preview-411-a1"):
+                changed = [dict(a) for a in assets]
+                changed[i]["browser_download_url"] = prefix + bad + "/" + changed[i]["name"]
+                with self.subTest(asset=i, tag=bad), self.assertRaises(ValueError):
+                    verify_published_preview({**release, "assets": changed},
+                                             repo, tag, source, 42, expected)
+        for change in ({"draft": True}, {"id": 43}, {"tag_name": "wrong"},
+                       {"target_commitish": "b"*40}, {"prerelease": False},
+                       {"assets": assets[:1]}, {"assets": assets[:1] * 2},
+                       {"assets": [{**assets[0], "size": 0}, assets[1]]},
+                       {"assets": [{**assets[0], "digest": "sha256:"+"d"*64}, assets[1]]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                verify_published_preview({**release, **change}, repo, tag, source, 42, expected)
 
     def test_signed_draft_requires_all_exact_source_assets_before_publication(self):
         with tempfile.TemporaryDirectory() as temp:

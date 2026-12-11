@@ -171,7 +171,8 @@ jobs:
           import sys
           from pathlib import Path
           sys.path.insert(0, "scripts")
-          from release_asset_policy import verify_uploaded_asset
+          from release_asset_policy import verify_uploaded_asset, verify_published_preview
+          import time
           from urllib.parse import quote
           from urllib.request import Request, urlopen
 
@@ -270,6 +271,28 @@ jobs:
                   published = json.load(response)
               if published.get("draft") is not False or published.get("tag_name") != tag:
                   raise SystemExit("Preview publication was not confirmed")
+              # Draft upload receipts can point to /releases/download/untagged-... .
+              # Once published, GitHub changes the download path to the real tag.
+              # Read the public release again and validate BOTH canonical URLs
+              # before writing the Actions summary. Allow bounded propagation.
+              expected_assets = {
+                  apk.name: (apk.stat().st_size, digest),
+                  checksum_name: (len(checksum_content), hashlib.sha256(checksum_content).hexdigest()),
+              }
+              release_url = f"https://api.github.com/repos/{repository}/releases/{release_info['id']}"
+              for index in range(3):
+                  try:
+                      with urlopen(Request(release_url, headers=headers), timeout=60) as response:
+                          final_release = json.load(response)
+                      urls = verify_published_preview(final_release, repository, tag, source_sha,
+                                                      release_info["id"], expected_assets)
+                      break
+                  except (ValueError, OSError):
+                      if index == 2:
+                          raise
+                      time.sleep(2 * (index + 1))
+              apk_url = urls[apk.name]
+              checksum_url = urls[checksum_name]
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
               file.write("## 📱 Проверка APK Nova Gallery\n\n")
