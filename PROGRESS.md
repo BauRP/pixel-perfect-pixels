@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. APK414 build PASS; runtime not confirmed. APK415 PASS on 6288afe; owner again reports starting screen, exact installed APK/API unknown. APK416 PASS on 9a93ad5; current runtime pending. Owner requests full startup investigation; new one-shot fresh Activity recovery and cold-launch check package CI pending.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. APK414 build PASS; runtime not confirmed. APK415 PASS on 6288afe; owner again reports starting screen, exact installed APK/API unknown. APK416 PASS on 9a93ad5; current runtime pending. Owner requests full startup investigation; APK417 build PASS; matrix375 queued/build job not yet executed. New shared frame-deadline/recovery exception fixes CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,12 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — исправление оставшихся сбоев планировщика геометрии и native recovery
+
+- APK417 [PASS](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48704128949) on 172d334f17e3433308d92e177853aca917b0fb8b. Matrix375 queued (build job149712102535), current runtime not established. Matrix371 API24/26 instrument ceiling reached, independent shell smoke PASS; Google29/30/33 and AOSP29/30 FAIL remain, API34/36/37 and AOSP33 PASS. Do not treat API24/26 timeout as a reproduced blank screen. No new root-cause claim.
+- AppShell still used separate fragile frame scheduling: cancelAnimationFrame could throw before its 850ms fallback was armed or before report(), second rAF could throw; queued late callback could report twice. Reuse the existing exception-safe exactly-once callback helper, preserving 850ms geometry deadline and direct second-frame report, cancellation on hidden/unmount, measured insets/native receipt/watchdog budgets. Two targeted tests, updated actual packaged-HTML structural contract. Normal gallery appearance and permissions unchanged.
+- Native startup recovery now replaces Activity only on actual missing JS callback, not an unexpected returned value. Arm native fallback before recreate()/reload() so a failed/ignored recreation or native reload exception cannot permanently strand the app; destruction cancels old Activity handler. Old window fallback clears in-progress flag, retaining current one-shot allowance. No new automatic attempts, no clearing user data, no changes to actual geometry/media/ads gates. New ordinary build queued after this commit; no local Android runtime claim. Startup remains 99.9% historical implementation estimate, +0; 10/11, overall 99.99% scope only. AGENTS2 unchanged. Do not keep replacing pending matrix runs for mere progress notes; next prioritize exact runtime evidence.
 
 ## 2026-12-11 — ревизия реального запуска и восстановление неотвечающего WebView
 

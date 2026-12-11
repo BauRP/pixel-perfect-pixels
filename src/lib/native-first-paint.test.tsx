@@ -77,6 +77,31 @@ describe("Android WebView nonblocking first route paint", () => {
     stop();
   });
 
+  it("reports geometry exactly once even if frame cancellation throws at its 850ms deadline", () => {
+    vi.stubGlobal("cancelAnimationFrame", () => { throw Error("unavailable"); });
+    const report = vi.fn();
+    const stop = afterNativeFirstPaint(report, 850, false);
+    vi.advanceTimersByTime(849);
+    expect(report).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(report).toHaveBeenCalledTimes(1);
+    frames.shift()?.(900);
+    vi.advanceTimersByTime(2000);
+    expect(report).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("reports geometry directly on the second frame and retires the timeout", () => {
+    const report = vi.fn();
+    afterNativeFirstPaint(report, 850, false);
+    frames.shift()?.(16);
+    expect(report).not.toHaveBeenCalled();
+    frames.shift()?.(32);
+    expect(report).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(850);
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
   it("cancels both deadline and late frames on unmount", () => {
     const start = vi.fn();
     const stop = afterNativeFirstPaint(start);

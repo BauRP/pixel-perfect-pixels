@@ -85,6 +85,6 @@ if 'nativeStartupState' not in entry_source or 'data-nova-boot-phase' not in ent
 if 'react-root-committed' not in entry_source:
     raise SystemExit("Android must distinguish React commit from first paint")
 shell_source=Path("src/components/AppShell.tsx").read_text("utf8")
-if "paintFallbackTimer = setTimeout" not in shell_source:
+if "cancelPaintOpportunity = afterNativeFirstPaint" not in shell_source or "}, 850, false);" not in shell_source:
     raise SystemExit("Native layout evidence must work when compositor requestAnimationFrame stalls")
 print("OK: standalone Android SPA, native document shell, local polyfills, one module entry, no SSR.")

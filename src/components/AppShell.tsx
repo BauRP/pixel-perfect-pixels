@@ -8,6 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, ensureSystemInsetsForLayout, updateSystemBarAppearance, signalGalleryUiReady, isSystemWindowAvailable } from "@/lib/system-insets";
 import { shouldRefreshLayoutInsets, assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
+import { afterNativeFirstPaint } from "@/lib/native-first-paint";
 import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation, hasRemovedRouteMarker } from "@/lib/native-startup-state";
 import { createSystemBarRefresh, runCurrentSystemBarCommands } from "@/lib/single-flight-refresh";
 
@@ -132,9 +133,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     ensureSystemInsetsForLayout();
     // Real DOM geometry travels through the existing native plugin.
     // Old Chromium evaluateJavascript callbacks can stall even if UI mounted.
-    let firstFrame = 0;
-    let secondFrame = 0;
-    let paintFallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    let cancelPaintOpportunity: (() => void) | undefined;
     let pendingRetry: ReturnType<typeof setTimeout> | undefined;
     let insetRetryCount = 0;
     let lastReportedIssue = "";
@@ -276,7 +275,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       // A ResizeObserver/inset storm previously cancelled and recreated
       // the same two rAF callbacks and timeout repeatedly before first
       // paint on the affected old WebView. One pending batch is enough.
-      if (paintFallbackTimer !== undefined) return;
+      if (cancelPaintOpportunity !== undefined) return;
       // Do not postpone this timer when the nav keeps resizing, even if
       // requestAnimationFrame is suspended by the WebView compositor.
       // Observer storms cannot renew an exhausted startup budget. Normal
@@ -293,28 +292,14 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
         }, 1500);
       }
       // Do not cancel an already scheduled native-insets retry here.
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
-      if (paintFallbackTimer !== undefined) clearTimeout(paintFallbackTimer);
-      // Some legacy WebView compositor failures suspend requestAnimationFrame
-      // even though setTimeout and the Capacitor plugin bridge still work.
-      // Report the actual DOM geometry anyway, so native recovery can choose
-      // an appropriate action rather than guessing NO_REACT_SHELL.
-      paintFallbackTimer = setTimeout(() => {
-        paintFallbackTimer = undefined;
-        cancelAnimationFrame(firstFrame);
-        cancelAnimationFrame(secondFrame);
+      // The same exception-safe, exactly-once frame/deadline primitive
+      // used by the Android route loader also protects geometry reporting.
+      // Preserve the existing two frames or 850ms fallback, with no extra
+      // task after a successful second frame.
+      cancelPaintOpportunity = afterNativeFirstPaint(() => {
+        cancelPaintOpportunity = undefined;
         report();
-      }, 850);
-      firstFrame = requestAnimationFrame(() => {
-        secondFrame = requestAnimationFrame(() => {
-          if (paintFallbackTimer !== undefined) {
-            clearTimeout(paintFallbackTimer);
-            paintFallbackTimer = undefined;
-          }
-          report();
-        });
-      });
+      }, 850, false);
     };
     schedule();
     // The child route may become available only after the persistent root
@@ -353,10 +338,8 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       if (document.visibilityState === "hidden") {
         clearGalleryLayoutReadiness(document.documentElement);
         publishLayout.invalidate();
-        cancelAnimationFrame(firstFrame);
-        cancelAnimationFrame(secondFrame);
-        if (paintFallbackTimer !== undefined) clearTimeout(paintFallbackTimer);
-        paintFallbackTimer = undefined;
+        cancelPaintOpportunity?.();
+        cancelPaintOpportunity = undefined;
         if (pendingRetry !== undefined) clearTimeout(pendingRetry);
         pendingRetry = undefined;
         if (watchdog !== undefined) clearInterval(watchdog);
@@ -424,9 +407,8 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       if (nativeFrame) clearGalleryLayoutReadiness(document.documentElement);
       if (watchdog !== undefined) clearInterval(watchdog);
       if (pendingRetry !== undefined) clearTimeout(pendingRetry);
-      if (paintFallbackTimer !== undefined) clearTimeout(paintFallbackTimer);
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
+      cancelPaintOpportunity?.();
+      cancelPaintOpportunity = undefined;
       routeObserver.disconnect();
       navObserver?.disconnect();
       if (nativeFrame) {

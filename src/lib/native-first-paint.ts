@@ -5,7 +5,8 @@
  * unavailable or suspended compositor cannot prevent the deadline.
  * This releases local module loading only, not gallery readiness.
  */
-export function afterNativeFirstPaint(callback: () => void): () => void {
+export function afterNativeFirstPaint(callback: () => void, deadlineMs = 450,
+  afterFrameTask = true): () => void {
   let done = false;
   let firstFrame: number | undefined;
   let secondFrame: number | undefined;
@@ -28,14 +29,16 @@ export function afterNativeFirstPaint(callback: () => void): () => void {
     cancelFrames();
     callback();
   };
-  const deadline = setTimeout(finish, 450);
+  const deadline = setTimeout(finish, deadlineMs);
   if (typeof requestAnimationFrame === "function") {
     try {
       firstFrame = requestAnimationFrame(() => {
         if (done) return;
         try {
           secondFrame = requestAnimationFrame(() => {
-            if (!done) frameTimer = setTimeout(finish, 0);
+            if (done) return;
+            if (afterFrameTask) frameTimer = setTimeout(finish, 0);
+            else finish();
           });
         } catch { /* the already armed deadline remains authoritative */ }
       });

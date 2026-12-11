@@ -284,6 +284,10 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         bootFallbackAwaitingFocus = false;
+        // If a requested replacement never destroyed this Activity, the
+        // existing native Retry must still work; don't reject later valid
+        // geometry forever solely because recreate() was requested.
+        startupRecreationInProgress = false;
         FrameLayout container = findViewById(android.R.id.content);
         if (container == null) return;
         WebView stalledWeb = getBridge() == null ? null : getBridge().getWebView();
@@ -573,7 +577,10 @@ public class MainActivity extends BridgeActivity {
                 web.evaluateJavascript("1", value -> {
                     if (finished.compareAndSet(false, true)) {
                         mainHandler.removeCallbacks(timeout);
-                        finishStartupProbe(web, generation, !"1".equals(value));
+                        // Any delivered callback is liveness evidence,
+                        // even an unexpected/null result. Only a genuine
+                        // timeout permits automatic Activity replacement.
+                        finishStartupProbe(web, generation, false);
                     }
                 });
             } catch (RuntimeException unavailable) {
@@ -617,9 +624,14 @@ public class MainActivity extends BridgeActivity {
             startupRecreationInProgress = true;
             attemptedLocalBootRecovery = true;
             Log.w("NovaGalleryBoot", "Unanswered startup JS probe: one fresh Activity recovery");
+            // Android may accept recreate() without immediately destroying
+            // the old window. Keep a bounded fallback on the old Activity;
+            // onDestroy cancels it if replacement actually proceeds.
+            mainHandler.postDelayed(nativeBootFallback, 20000L);
             try { recreate(); }
             catch (RuntimeException unavailable) {
                 startupRecreationInProgress = false;
+                mainHandler.removeCallbacks(nativeBootFallback);
                 mainHandler.postDelayed(nativeBootFallback, 2000L);
             }
             return;
@@ -655,11 +667,17 @@ public class MainActivity extends BridgeActivity {
             Log.w("NovaGalleryBoot", "Startup software compositor fallback (no React geometry)");
         }
         retireBootDocument();
-        web.stopLoading();
-        web.reload();
-        // Only one automatic reload. If the renderer stays blank, native
-        // Android controls remain available even with broken JavaScript.
+        // Arm recovery before touching the possibly broken WebView.
+        // A native exception must not crash the Activity or strand startup.
         mainHandler.postDelayed(nativeBootFallback, 20000L);
+        try {
+            web.stopLoading();
+            web.reload();
+        } catch (RuntimeException unavailable) {
+            Log.w("NovaGalleryBoot", "Local startup reload unavailable");
+            mainHandler.removeCallbacks(nativeBootFallback);
+            mainHandler.postDelayed(nativeBootFallback, 2000L);
+        }
     }
 
     private static boolean isEmulatorRuntime() {
