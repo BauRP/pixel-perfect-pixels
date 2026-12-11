@@ -54,6 +54,16 @@ for name in ("SecureVaultPlugin", "NativeAdsPlugin", "SystemInsetsPlugin"):
     if registration < 0 or registration > super_at:
         raise SystemExit(name + " must be registered BEFORE super.onCreate")
 print("OK: all three local Capacitor plugins register before the bridge starts")
+# The optional old-provider renderer diagnostics and software layer change
+# must never bypass the independent native recovery or normal one-shot reload.
+reload_method = activity.split("private void reloadStalledLocalDocument(WebView web) {", 1)[1].split("private static boolean isEmulatorRuntime()", 1)[0]
+arm = reload_method.index("mainHandler.postDelayed(nativeBootFallback, 20000L)")
+assert arm < reload_method.index('probeMissingGallery(web, "before-reload")')
+assert arm < reload_method.index("web.setLayerType(View.LAYER_TYPE_SOFTWARE, null)")
+assert re.search(r"try\s*\{\s*web\.setLayerType\(View\.LAYER_TYPE_SOFTWARE, null\);.*?\}\s*catch\s*\(RuntimeException unavailable\)", reload_method, re.S), "Optional software switch must be isolated"
+assert reload_method.count("web.reload();") == 1, "Keep one normal reload"
+assert re.search(r"try\s*\{\s*installEmulatorRendererHealthObserver\(getBridge\(\)\.getWebView\(\)\);\s*\}\s*catch\s*\(RuntimeException unavailable\)", body), "Diagnostic observer must not abort startup"
+print("OK: optional legacy renderer operations cannot bypass native boot recovery")
 for permission in ("READ_MEDIA_IMAGES","READ_MEDIA_VIDEO","READ_MEDIA_VISUAL_USER_SELECTED","READ_EXTERNAL_STORAGE"):
     check(permission,r"android\.permission\."+permission+r"\b","android/app/src/main/AndroidManifest.xml")
 print("Minimum API 24, build/target API 37. Runtime compatibility requires separate evidence.")

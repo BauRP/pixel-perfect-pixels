@@ -828,26 +828,31 @@ public class MainActivity extends BridgeActivity {
         // The URL can include a private Safe folder identifier in its hash.
         // Log only generic progress and non-personal diagnostic evidence.
         Log.w("NovaGalleryBoot", "One-time blank gallery recovery: progress=" + progress);
-        probeMissingGallery(web, "before-reload");
-        // On API 29/33 the page sometimes reaches 100% but never paints or
-        // sends a single React layout snapshot. Our earlier software-renderer
-        // retry lived only in verifyWindowPaint(), which is gated on
-        // galleryUiReady, so it was unreachable for precisely these failures.
-        // Switch the already-broken local boot to software once, but never
-        // change a valid UI, an incomplete network load or a user's media UI.
-        if (BootRecoveryPolicy.trySoftwareFallback(
+        // Evaluate the existing policy before retiring its measured evidence.
+        final boolean switchSoftware = BootRecoveryPolicy.trySoftwareFallback(
                 progress, latestUiLayout != null
                         && "OK".equals(latestUiLayout.optString("layoutIssue", ""))
                         && latestUiLayout.optBoolean("nativeInsetsReady", false),
-                softwarePaintRetryAttempted, isEmulatorRuntime())) {
-            softwarePaintRetryAttempted = true;
-            web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-            Log.w("NovaGalleryBoot", "Startup software compositor fallback (no React geometry)");
-        }
+                softwarePaintRetryAttempted, isEmulatorRuntime());
         retireBootDocument();
-        // Arm recovery before touching the possibly broken WebView.
-        // A native exception must not crash the Activity or strand startup.
+        // Arm recovery before diagnostics or any renderer operation, including
+        // setLayerType. An exception in an optional emulator workaround must
+        // not crash the Activity or consume the only normal reload.
         mainHandler.postDelayed(nativeBootFallback, 20000L);
+        try {
+            probeMissingGallery(web, "before-reload");
+        } catch (RuntimeException unavailable) {
+            Log.w("NovaGalleryBoot", "Startup diagnostic unavailable");
+        }
+        if (switchSoftware) {
+            softwarePaintRetryAttempted = true;
+            try {
+                web.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                Log.w("NovaGalleryBoot", "Startup software compositor fallback (no React geometry)");
+            } catch (RuntimeException unavailable) {
+                Log.w("NovaGalleryBoot", "Startup software compositor unavailable; retaining normal reload");
+            }
+        }
         try {
             web.stopLoading();
             web.reload();
@@ -916,7 +921,13 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
-            installEmulatorRendererHealthObserver(getBridge().getWebView());
+            // Renderer health observation is diagnostic only. An older
+            // provider rejecting this optional API must not abort onCreate
+            // before the actual startup watchdog can be registered.
+            try { installEmulatorRendererHealthObserver(getBridge().getWebView()); }
+            catch (RuntimeException unavailable) {
+                Log.w("NovaGalleryBoot", "Emulator renderer health observer unavailable");
+            }
         }
         if (BootRecoveryPolicy.observeLegacyRendererOnEmulator(
                 Build.VERSION.SDK_INT, isEmulatorRuntime())) {
