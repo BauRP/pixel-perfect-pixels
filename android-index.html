@@ -12,7 +12,10 @@
       // The native bridge separately validates the actual tappable tabs.
       // Avoid adding a fatal overlay when React has already rendered a
       // route, even if Android system insets are temporarily pending.
-      return !!document.querySelector('[data-nova-route-content]') ||
+      // Once React owns #root, its own boot monitor and error boundary
+      // handle failures. Never inject parser-owned DOM into a React tree.
+      return !!document.querySelector('#root[data-nova-react-owned="1"]') ||
+        !!document.querySelector('[data-nova-route-content]') ||
         !!document.querySelector('[data-nova-privacy-screen]') ||
         !!document.querySelector('[data-nova-react-recovery]') ||
         !!document.querySelector('[data-nova-route-recovery]') ||
@@ -31,7 +34,9 @@
       if (!node || hasLiveGallery() || document.querySelector('[data-nova-error]')) return;
       var el = document.createElement('div');
       el.setAttribute('data-nova-error','1');
-      el.style.cssText='padding:48px 20px;min-height:55vh;background:#101116;color:white;font:16px sans-serif;text-align:center';
+      el.setAttribute('data-nova-parser-recovery','1');
+      el.setAttribute('role','alert');
+      el.style.cssText='position:fixed;top:0;right:0;bottom:0;left:0;z-index:100;box-sizing:border-box;overflow:auto;padding:48px 20px;background:#101116;color:white;font:16px sans-serif;text-align:center';
       // Exceptions can contain a private filename or URI. Keep the
       // user-facing recovery actionable without exposing raw diagnostics.
       el.textContent='Nova Gallery could not start. Your files are unchanged.';
@@ -45,7 +50,10 @@
       // Remove only that known direct child, never React-owned content.
       var placeholder = document.getElementById('nova-boot-status');
       if (placeholder && placeholder.parentNode === node) node.removeChild(placeholder);
-      node.appendChild(el);
+      // Keep the independent pre-React recovery outside the mount.
+      // A late successful startup can then remove it without reconciling
+      // unmanaged children or leaving a stale error over the gallery.
+      if (node.parentNode) node.parentNode.insertBefore(el, node.nextSibling);
     }
     window.addEventListener('error',function (e) {
       // A resource loading error has no e.message. Do not turn a failed

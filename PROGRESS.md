@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. New direct startup scheduler package CI pending.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. APK414 build PASS; runtime not confirmed. New parser/React recovery ownership fix CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,10 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — устранение конфликта независимого стартового recovery и React
+
+- APK414 build job149701047416 [PASS](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48701225477) on acb405195f1c8c65e400d4c7ab76d55ce6e30d9e; previous direct router scheduler compiles and passes its build checks; runtime matrix372 not yet confirmed. Owner explicitly requests fix every found startup defect. Concrete code defect: the parser error/timer recovery appended unmanaged DOM inside #root before or after React mount. A later real router could see stale data-nova-error, retire its retry monitor, or leave unmanaged recovery under React ownership. Now parser recovery is a separately owned fixed sibling, never a React child; explicit ownership transfer before first React render removes only that parser sibling and disables parser recovery while React owns the root. If initial React bootstrap throws, return parser ownership; React-level and native watchdog recovery unchanged. Error surface is never counted as healthy gallery. Added two targeted tests covering late startup, error/timer after handoff and failed initial mount. No change to normal gallery layout, user data, routes, permissions, SDK, media/ads gates or renderer modes. No claim to solve the underlying legacy callback/renderer stall. New CI pending. Startup 99.9%, overall 99.99%, +0, 10/11. AGENTS2 unchanged. Next compare direct startup scheduler runtime evidence and current package; physical emulator/device outside assistant's own environment.
 
 ## 2026-12-11 — зависание на стартовом экране по реальному скриншоту владельца
 

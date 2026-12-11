@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import html from "../../android-index.html?raw";
+import { claimNativeStartupRoot } from "./native-startup-state";
 
 function bootstrap(marker = "") {
   const doc = document.implementation.createHTMLDocument("test");
@@ -72,4 +73,36 @@ it("recovers a missing local polyfill but ignores unrelated script resource erro
   script.setAttribute("src", "./assets/nova-core-polyfills.js");
   callbacks.error({target:script});
   expect(doc.querySelector("[data-nova-error] button")?.textContent).toBe("Retry");
+});
+
+
+it("keeps parser recovery outside the React mount and removes it on late startup", () => {
+  const {doc, callbacks, timers} = bootstrap('<div id="nova-boot-status">Starting</div>');
+  const mount = doc.getElementById("root")!;
+  callbacks.error({message:"early module error"});
+  const fallback = doc.querySelector("[data-nova-parser-recovery]");
+  expect(fallback).not.toBeNull();
+  expect(mount.contains(fallback)).toBe(false);
+  expect(mount.nextElementSibling).toBe(fallback);
+  claimNativeStartupRoot(mount);
+  expect(doc.querySelector("[data-nova-error]")).toBeNull();
+  expect(mount.dataset.novaReactOwned).toBe("1");
+  mount.innerHTML = '<div data-nova-route-pending>Starting</div>';
+  callbacks.error({message:"optional startup error"});
+  callbacks.unhandledrejection({reason:Error("optional rejection")});
+  timers.forEach(fn=>fn());
+  expect(doc.querySelector("[data-nova-error]")).toBeNull();
+  expect(mount.querySelector("[data-nova-route-pending]")).not.toBeNull();
+});
+
+it("restores independent parser recovery if initial React bootstrap throws", () => {
+  const {doc, callbacks} = bootstrap();
+  const mount = doc.getElementById("root")!;
+  claimNativeStartupRoot(mount);
+  mount.innerHTML = '<div data-nova-route-pending>Starting</div>';
+  mount.removeAttribute("data-nova-react-owned");
+  callbacks.error({message:"bootstrap failed"});
+  expect(doc.querySelector("[data-nova-parser-recovery] button")?.textContent).toBe("Retry");
+  expect(mount.querySelector("[data-nova-route-pending]")).not.toBeNull();
+  expect(mount.querySelector("[data-nova-error]")).toBeNull();
 });

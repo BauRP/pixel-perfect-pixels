@@ -40,6 +40,14 @@ export function shouldShowBlockingBootOverlay(
   return state === "waiting-for-route" || state === "waiting-for-shell";
 }
 
+/** Transfer parser-time recovery ownership to the native React client.
+ * Only remove the known parser-owned sibling, never a React child. */
+export function claimNativeStartupRoot(mount: HTMLElement): void {
+  mount.dataset.novaReactOwned = "1";
+  const sibling = mount.nextElementSibling;
+  if (sibling?.getAttribute("data-nova-parser-recovery") === "1") sibling.remove();
+}
+
 /** A recovery page is not gallery readiness, but must remain accessible. */
 export function hasNativeRecoverySurface(root: ParentNode): boolean {
   return !!root.querySelector("[data-nova-react-recovery], [data-nova-error], [data-nova-route-recovery]");

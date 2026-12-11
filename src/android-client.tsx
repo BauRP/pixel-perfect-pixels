@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { NativeFirstPaintRouter } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay, hasStartupMarkerMutation } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay, hasStartupMarkerMutation, claimNativeStartupRoot } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
@@ -215,6 +215,7 @@ boot("entry-loaded");
 try {
   const mount = document.getElementById("root");
   if (!mount) throw new Error("Nova Android: #root is missing");
+  claimNativeStartupRoot(mount);
   // Keep TanStack Router and every heavy route module out of the initial
   // synchronous React commit. The native boot surface must paint first.
   // RouterProvider owns initial navigation. Calling router.load() here
@@ -244,6 +245,9 @@ try {
   try { initSystemInsets(); }
   catch { console.warn("[NovaBoot] early-insets-unavailable"); }
 } catch (error) {
+  // Return ownership to the parser fallback only when the initial
+  // React bootstrap itself threw. Its recovery remains outside #root.
+  document.getElementById("root")?.removeAttribute("data-nova-react-owned");
   boot("react-mount-error");
   // The exception message can contain a user-supplied URI or private path.
   // The independent offline fallback handles the error for the user.
