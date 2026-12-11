@@ -112,3 +112,19 @@ export function hasStartupMarkerMutation(records: ReadonlyArray<Pick<MutationRec
   const selector = "[data-nova-route-content], [data-app-shell], [data-bottom-nav], [data-nova-privacy-screen], [data-nova-react-recovery], [data-nova-error], [data-nova-route-recovery]";
   return records.some(record => containsMarker(record.addedNodes, selector) || containsMarker(record.removedNodes, selector));
 }
+
+/** Publish actual overlay transitions only. Repeated quiet measurements
+ * must not enqueue React updates during its initial synchronous commit.
+ * The native layout acknowledgement remains independently authoritative. */
+export function createBootOverlayPublisher(publish: (status: BootOverlay) => void) {
+  let current: BootOverlay = "quiet";
+  return {
+    update(state: ReturnType<typeof nativeStartupState>, deadlineReached: boolean, loadingDeadlineReached = false) {
+      const next = nextBootOverlay(state, current, deadlineReached, loadingDeadlineReached);
+      if (next === current) return false;
+      current = next;
+      publish(next);
+      return true;
+    },
+  };
+}

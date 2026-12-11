@@ -8,7 +8,7 @@ import { cssColorToHex } from "@/lib/css-color";
 import { initSystemInsets, ensureSystemInsetsForLayout, updateSystemBarAppearance, signalGalleryUiReady, isSystemWindowAvailable } from "@/lib/system-insets";
 import { shouldRefreshLayoutInsets, assessGalleryLayout, type GalleryLayoutEvidence } from "@/lib/gallery-geometry";
 import { createLayoutSignalPublisher } from "@/lib/layout-signal";
-import { afterNativeFirstPaint, afterInitialLayoutCommit } from "@/lib/native-first-paint";
+import { afterNativeFirstPaint } from "@/lib/native-first-paint";
 import { clearGalleryLayoutReadiness, reconcileGalleryLayoutReadiness, hasRouteMarkerMutation, hasRemovedRouteMarker } from "@/lib/native-startup-state";
 import { createSystemBarRefresh, runCurrentSystemBarCommands } from "@/lib/single-flight-refresh";
 
@@ -139,12 +139,6 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     let lastReportedIssue = "";
     let disposed = false;
     let initialAckRechecked = false;
-    // Keep the first native call outside the React commit on the affected
-    // legacy path. All reports share the same admission, not just the direct
-    // initial call. No measured evidence is cached across the task boundary.
-    const deferInitialReport = nativeFrame && document.documentElement.dataset.novaStartupPath === "direct";
-    let initialReportBlocked = deferInitialReport;
-    let cancelInitialReport: (() => void) | undefined;
     let insetsWereReady = document.documentElement.dataset.novaInsetsReady === "true";
     const publishLayout = createLayoutSignalPublisher(signalGalleryUiReady, 10_000,
       () => Date.now(), (acknowledgedSignal) => {
@@ -168,7 +162,7 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
     const MAX_WATCHDOG_CHECKS = 30;
     const MAX_INSET_RETRIES = 8;
     const report = () => {
-      if (disposed || initialReportBlocked || (nativeFrame && !isSystemWindowAvailable())) return;
+      if (disposed || (nativeFrame && !isSystemWindowAvailable())) return;
       const shell = document.querySelector("[data-app-shell]");
       const nav = document.querySelector("[data-bottom-nav]");
       const content = document.querySelector("[data-app-content]");
@@ -399,25 +393,16 @@ function MeasuredAppFrame({ children }: { children: ReactNode }) {
       // Take one real measurement inside the native layout commit, before
       // depending on rAF/timer callbacks. Keep the existing watchdog and
       // strict native acknowledgement; this is NOT a readiness shortcut.
-      // The current failure occurs after the initial layout call reaches
-      // native, but before its JS receipt or actual first paint. Separate
-      // that call from the synchronous React commit on the legacy path.
-      // Do not require rAF: a single task yields the commit, then remeasures.
-      cancelInitialReport = afterInitialLayoutCommit(deferInitialReport, () => {
-        initialReportBlocked = false;
-        if (disposed) return;
-        console.info("[NovaBoot] initial-layout-report-start");
-        try {
-          report();
-          console.info("[NovaBoot] initial-layout-report-finished");
-        } catch {
-          console.warn("[NovaBoot] initial-layout-report-failed");
-        }
-      });
+      console.info("[NovaBoot] initial-layout-report-start");
+      try {
+        report();
+        console.info("[NovaBoot] initial-layout-report-finished");
+      } catch {
+        console.warn("[NovaBoot] initial-layout-report-failed");
+      }
     }
     return () => {
       disposed = true;
-      cancelInitialReport?.();
       publishLayout.dispose();
       if (nativeFrame) clearGalleryLayoutReadiness(document.documentElement);
       if (watchdog !== undefined) clearInterval(watchdog);

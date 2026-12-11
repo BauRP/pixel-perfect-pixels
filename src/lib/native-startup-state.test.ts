@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { nativeStartupState, type StartupSnapshot } from "./native-startup-state";
 
 const baseline: StartupSnapshot = {
@@ -177,4 +177,32 @@ it("renews layout measurement only when an actual ready marker is retired", asyn
   expect(root.dataset.novaBootPhase).toBe("react-render-error");
   reconcileGalleryLayoutReadiness(root, true);
   expect(clearGalleryLayoutReadiness(root)).toBe(true);
+});
+
+it("does not enqueue React updates for repeated quiet startup measurements", async () => {
+  const {createBootOverlayPublisher} = await import("./native-startup-state");
+  const publish = vi.fn();
+  const overlay = createBootOverlayPublisher(publish);
+  for (let i = 0; i < 100; i++) {
+    expect(overlay.update("waiting-for-route", false)).toBe(false);
+    expect(overlay.update("waiting-for-layout", false)).toBe(false);
+  }
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it("publishes real overlay transitions once without hiding a mounted route", async () => {
+  const {createBootOverlayPublisher} = await import("./native-startup-state");
+  const publish = vi.fn();
+  const overlay = createBootOverlayPublisher(publish);
+  overlay.update("waiting-for-route", false, true);
+  overlay.update("waiting-for-route", false, true);
+  overlay.update("waiting-for-layout", false, true);
+  overlay.update("waiting-for-layout", true, true);
+  overlay.update("waiting-for-layout", true, true);
+  overlay.update("waiting-for-route", true, true);
+  overlay.update("ready", true, true);
+  overlay.update("ready", true, true);
+  expect(publish.mock.calls.map(call => call[0])).toEqual([
+    "loading", "quiet", "layout-recovery", "recovery", "ready",
+  ]);
 });

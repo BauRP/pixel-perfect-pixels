@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { createNativeRouterLoad, NativeFirstPaintRouter, usesDirectNativeRouterMount } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
-import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, nextBootOverlay, hasStartupMarkerMutation, claimNativeStartupRoot } from "./lib/native-startup-state";
+import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, createBootOverlayPublisher, hasStartupMarkerMutation, claimNativeStartupRoot } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
 // startup stalled. It contains no photo, account, or other user information.
@@ -83,6 +83,9 @@ function NativeRouterBootMonitor() {
     let routeReported = false;
     let recoveryDeadlineReached = false;
     let loadingDeadlineReached = false;
+    // Do not enqueue React updates for an unchanged invisible overlay in
+    // the initial synchronous commit or in startup MutationObserver calls.
+    const overlay = createBootOverlayPublisher(setStatus);
     const inspect = () => nativeStartupState({
       isPrivacy: !!document.querySelector("[data-nova-privacy-screen]"),
       isErrorRecovery: hasNativeRecoverySurface(document),
@@ -108,20 +111,16 @@ function NativeRouterBootMonitor() {
       // it as soon as there is a real gallery shell, even if native
       // WindowInsets are still pending. Otherwise the overlay stays opaque
       // and the OS compositor check reports a black screen.
-      if (state === "waiting-for-layout") {
-        // Keep a user-triggered retry visible after timeout, without hiding
-        // the DOM for a gallery that is merely waiting for system insets.
-        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached, loadingDeadlineReached));
-        return;
-      }
       if (state !== "ready" && state !== "error-recovery") {
-        setStatus(prev => nextBootOverlay(state, prev, recoveryDeadlineReached, loadingDeadlineReached));
+        // The pure policy keeps layout recovery nonblocking. Only a real
+        // overlay transition is published to React.
+        overlay.update(state, recoveryDeadlineReached, loadingDeadlineReached);
         return;
       }
       // Preserve AppShell's authoritative "gallery-layout-ready" marker:
       // overwriting it with "route-visible" made later health checks regress.
       console.info("[NovaBoot] " + (state === "error-recovery" ? "recovery-visible" : "route-visible"));
-      setStatus("ready");
+      overlay.update(state, recoveryDeadlineReached, loadingDeadlineReached);
       observer.disconnect();
       rootObserver.disconnect();
       clearTimeout(showLoading);
@@ -153,11 +152,11 @@ function NativeRouterBootMonitor() {
       if (shouldOfferLayoutRetry(snapshot)) {
         console.warn("[NovaBoot] native-layout-timeout");
         // A visible route must never be replaced by an opaque screen.
-        setStatus("layout-recovery");
+        overlay.update(snapshot, recoveryDeadlineReached, loadingDeadlineReached);
       } else if (shouldShowBlockingBootOverlay(snapshot)) {
         console.warn("[NovaBoot] startup-timeout=" + snapshot);
         boot("router-route-timeout");
-        setStatus("recovery");
+        overlay.update(snapshot, recoveryDeadlineReached, loadingDeadlineReached);
       }
     }, 14000);
     check();
@@ -253,7 +252,6 @@ try {
     // surface until the module is available. The first React tree is the
     // actual router, not an intermediate tree synchronously replaced later.
     // Parser and native recovery remain active during the asynchronous load.
-    document.documentElement.dataset.novaStartupPath = "direct";
     console.info("[NovaBoot] direct-native-router-mount");
     void routerLoad.result.then(({ NativeRouterProvider }) => {
       boot("router-created");

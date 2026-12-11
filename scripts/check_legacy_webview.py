@@ -101,13 +101,6 @@ if "afterNativeFirstPaint" in route_loader or "afterInitialInsetsOpportunity" in
 shell_source=Path("src/components/AppShell.tsx").read_text("utf8")
 if "cancelPaintOpportunity = afterNativeFirstPaint" not in shell_source or "}, 850, false);" not in shell_source:
     raise SystemExit("Native layout evidence must work when compositor requestAnimationFrame stalls")
-if not all(marker in shell_source for marker in (
-    'document.documentElement.dataset.novaStartupPath === "direct"',
-    "afterInitialLayoutCommit(deferInitialReport",
-    "disposed || initialReportBlocked",
-    "cancelInitialReport?.()",
-)):
-    raise SystemExit("Legacy initial native report must yield React commit without bypassing measurement")
 # The legacy native frame is anchored to its full-size root instead of
 # requiring two viewport-fixed layers. Preserve the browser/modern layout.
 legacy_frame_css=Path("src/styles.css").read_text("utf8")
