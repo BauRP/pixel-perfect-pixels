@@ -12,8 +12,12 @@ export function afterNativeFirstPaint(callback: () => void): () => void {
   let frameTimer: ReturnType<typeof setTimeout> | undefined;
   const cancelFrames = () => {
     if (typeof cancelAnimationFrame === "function") {
-      if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
-      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+      // A broken frame API must not prevent the actual local module import
+      // when the independent startup deadline fires.
+      try { if (firstFrame !== undefined) cancelAnimationFrame(firstFrame); }
+      catch { /* late callback is guarded by done */ }
+      try { if (secondFrame !== undefined) cancelAnimationFrame(secondFrame); }
+      catch { /* late callback is guarded by done */ }
     }
     if (frameTimer !== undefined) clearTimeout(frameTimer);
   };

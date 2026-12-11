@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. APK414 build PASS; runtime not confirmed. New parser/React recovery ownership fix CI pending.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 and SDK37-343 PASS on 8d46220; matrix368 reproduced legacy blank failures. APK411/SDK37-344 and matrix369 not yet final at check. APK412 PASS on a8e0819; preview published, Actions summary draft URL defect fixed in 86683ac; owner reproduced stalled starting screen. APK414 build PASS; runtime not confirmed. APK415 PASS on 6288afe; owner again reports starting screen, exact installed APK/API unknown. New Android modulepreload removal package CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — повторный скриншот: приложение не открывается, исключение лишней предварительной загрузки модулей
+
+- Повторное сообщение владельца: Nova Gallery is starting… без основного интерфейса на Android-эмуляторе. Не считать это работающим приложением, версию установленного APK/API по изображению не определить. [APK415](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48701620486) PASS (build job149702360069, 86 Vitest suites); matrix373 pending at check. [Matrix371 AOSP30 job149701338702](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48700793354/job/149701338702) FAIL on prior 86683ac: 6 blank screenshots, 14 native layout acceptances, 1 JS reply/ack, 2 DOM probe timeouts, system compositor painted. Exact newer runtime remains unconfirmed; do not repeatedly push speculative patches and cancel its pending matrix before useful evidence is available.
+- Android isolated Vite build used default speculative modulepreload and its compatibility machinery even though every module is served from the packaged APK. Disable modulePreload only in vite.android.config.ts, preserving normal ES imports, separate lazy router, local global CSS, offline polyfills and native Chrome69 target. Build log APK415 has one global CSS, lightweight entry and local router chunk; do not inline all modules or return to the earlier synchronous heavy startup. This is a controlled reduction of unnecessary legacy WebView asset requests, not proof of cause. Extend existing packaged HTML check to reject modulepreload and require real local stylesheet. Separately fix concrete cancellation failure: if cancelAnimationFrame itself throws, independent startup deadline must still call the route loader (late frame guard remains); add regression. No new GPU mode, reload, permissions, data, UI, signing, SSR changes. New CI pending. Startup 99.9%, overall 99.99% are historical implementation estimates, not runtime reliability; known critical startup defect remains, +0. AGENTS2 unchanged. Next obtain real new matrix evidence, no repeated pushes that invalidate outstanding verification. User does not need to perform physical device checks for code backlog.
 
 ## 2026-12-11 — устранение конфликта независимого стартового recovery и React
 

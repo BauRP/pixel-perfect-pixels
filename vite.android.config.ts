@@ -21,6 +21,10 @@ export default defineConfig({
     emptyOutDir: true,
     target: "chrome69",
     cssTarget: "chrome69",
+    // All modules are served locally from this APK. Avoid Vite's extra
+    // speculative modulepreload requests/polyfill on legacy WebViews:
+    // the actual static/dynamic ES imports remain the only JS load path.
+    modulePreload: false,
     rollupOptions: { input: resolve("android-index.html") },
   },
   resolve: {

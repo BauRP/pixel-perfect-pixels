@@ -65,6 +65,18 @@ describe("Android WebView nonblocking first route paint", () => {
     stop();
   });
 
+  it("continues loading if the compositor throws while cancelling a frame", () => {
+    vi.stubGlobal("cancelAnimationFrame", () => { throw Error("unavailable"); });
+    const start = vi.fn();
+    const stop = afterNativeFirstPaint(start);
+    vi.advanceTimersByTime(450);
+    expect(start).toHaveBeenCalledTimes(1);
+    frames.shift()?.(500);
+    vi.advanceTimersByTime(1000);
+    expect(start).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   it("cancels both deadline and late frames on unmount", () => {
     const start = vi.fn();
     const stop = afterNativeFirstPaint(start);

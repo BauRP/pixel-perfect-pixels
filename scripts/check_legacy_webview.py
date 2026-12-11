@@ -9,10 +9,18 @@ class Parse(HTMLParser):
     def __init__(self):
         super().__init__()
         self.scripts=[]
+        self.links=[]
     def handle_starttag(self,tag,attrs):
         if tag=="script": self.scripts.append(dict(attrs))
+        if tag=="link": self.links.append(dict(attrs))
 p=Parse();p.feed(html)
 js=p.scripts
+if any("modulepreload" in a.get("rel", "").lower().split() for a in p.links):
+    raise SystemExit("Android APK must use actual local ES imports, not speculative modulepreload")
+# The single normal startup stylesheet must still load from the APK.
+styles=[a.get("href", "") for a in p.links if "stylesheet" in a.get("rel", "").lower().split()]
+if not styles or any(not href.startswith("./assets/") or not (root/href).is_file() for href in styles):
+    raise SystemExit("Android startup stylesheet missing or not local")
 inline=[a for a in js if not a.get("src")]
 module=[a for a in js if a.get("type")=="module"]
 if len(inline)!=1 or inline[0].get("data-nova-boot-error")!="1":
