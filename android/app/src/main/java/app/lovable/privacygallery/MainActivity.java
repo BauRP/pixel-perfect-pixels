@@ -3,6 +3,7 @@ package app.lovable.privacygallery;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.content.res.Configuration;
 import androidx.core.view.ViewCompat;
 import android.os.Bundle;
@@ -115,6 +116,15 @@ public class MainActivity extends BridgeActivity {
      * pixels. They distinguish actual visible UI from a WebView that claims
      * DOM readiness while the Android GPU compositor is solid black/white.
      */
+    private static Insets paintSystemInsets(View decor) {
+        WindowInsetsCompat window = ViewCompat.getRootWindowInsets(decor);
+        if (window == null) return null;
+        return window.getInsets(WindowInsetsCompat.Type.statusBars()
+                | WindowInsetsCompat.Type.navigationBars()
+                | WindowInsetsCompat.Type.displayCutout()
+                | WindowInsetsCompat.Type.captionBar());
+    }
+
     private void verifyWindowPaint() {
         // A validly painted launch ends diagnostics permanently for this
         // Activity. NEVER reload a user-opened black photo or video because
@@ -131,6 +141,16 @@ public class MainActivity extends BridgeActivity {
         final int width = Math.min(360, sourceWidth);
         final int height = Math.max(100,
                 Math.round((float) width * sourceHeight / sourceWidth));
+        // The system bars can occupy substantially more than the old
+        // percentage crop in landscape, split-screen or captioned windows.
+        // Never certify a blank gallery from contrast in Android's own UI.
+        final Insets sampledInsets = paintSystemInsets(decor);
+        if (sampledInsets == null) return;
+        final Rect galleryPixels = RenderedSurfaceProbe.gallerySampleBounds(
+                width, height, sourceWidth, sourceHeight,
+                sampledInsets.left, sampledInsets.top,
+                sampledInsets.right, sampledInsets.bottom);
+        if (galleryPixels == null) return; // no usable sample, not proven blank
         Bitmap sample;
         try {
             sample = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
@@ -149,7 +169,8 @@ public class MainActivity extends BridgeActivity {
                     View current = getWindow().getDecorView();
                     if (!BootRecoveryPolicy.isCurrentPaintSample(generation, paintWindowGeneration,
                             sourceWidth, sourceHeight, current.getWidth(), current.getHeight(),
-                            activityResumed && hasWindowFocus(), SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
+                            activityResumed && hasWindowFocus(), SystemClock.elapsedRealtime() - paintAttemptStartedAt)
+                            || !sampledInsets.equals(paintSystemInsets(current))) {
                         // A current foreground window may still use the existing
                         // bounded startup verification, not the retired sample.
                         if (activityResumed && hasWindowFocus() && SystemClock.elapsedRealtime() - paintAttemptStartedAt < 40_000L)
@@ -169,7 +190,7 @@ public class MainActivity extends BridgeActivity {
                         }
                         return;
                     }
-                    if (RenderedSurfaceProbe.hasUiContrast(sample)) {
+                    if (RenderedSurfaceProbe.hasUiContrast(sample, galleryPixels)) {
                         initialPaintVerified = true;
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
                         return;

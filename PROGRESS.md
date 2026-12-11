@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK407 and SDK37-340 PASS on 12b49fa. Matrix365 FAIL on legacy rows; full matrix364 API27 boots and installs both APKs but instrumentation times out, API26 cancelled. New bounded execution package CI unconfirmed.
+> APK408 PASS on adbfad3; SDK37-341 and matrix366 running. Legacy blank root cause unresolved; native first-paint sample now excludes measured OS bars. New package CI unconfirmed.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 9/11 зелёных. Общий детальный индекс: 99,88%; предыдущий: 99,88%; прирост 0 п.п.** (учтена реализация текущего кодового пакета; CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — фактические границы compositor sample
+
+- Родитель adbfad3f717a69cdeb7abf7310b9198cca69cf83; точный SHA — коммит с этой записью. [APK408](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48691279937) PASS; [SDK37-341](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48691279942) и [matrix366](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48691280023) running при сверке. Реальный дефект first-paint verification: прежний процентный crop может включать системный caption/status/navigation bar при коротком/широком окне и ложно признать чёрный WebView нарисованным. Native PixelCopy теперь ограничивает прежний crop фактическими физическими WindowInsets (status/nav/cutout/caption), масштабированными в sample; если usable area недостаточна или inset snapshot отсутствует, sample не классифицируется как blank. Изменившийся inset snapshot делает асинхронный результат устаревшим, сохраняется прежний generation guard и существующая bounded reschedule. Адресный instrumentation fixture с высоким caption и боковой navigation, реальная контрастная UI-область проходит, только OS controls не проходят. Не изменены GPU, reload flags, UI/design, screenshot gates, permissions, SDK, данные и signing.
+- 99,9% startup и 98,8% Android17 без прироста: исправлен отдельный дефект распознавания первого кадра, первопричина legacy renderer/JS stall не установлена. Независимый SDK37 checkpoint уже реализован и неоднократно PASS, но подписанный RC и обязательный full matrix всё ещё заблокированы. Не добавлять новых критериев релиза и не повторять старые неэффективные эксперименты. AGENTS2.md неизменён. Устройства владельца отдельно. Обычный push; полноценный exact-source checkpoint только после обоснованного закрытия blocker.
 
 ## 2026-12-11 — устранение 50-минутного зависания Android instrumentation и повторного запроса при позднем bridge
 

@@ -159,6 +159,33 @@ public class AndroidCompatibilitySmokeTest {
     }
 
     @Test
+    public void compositorProbeExcludesActualLargeSystemBarsAndSideCutouts() {
+        Bitmap bitmap = Bitmap.createBitmap(360, 180, Bitmap.Config.ARGB_8888);
+        try {
+            bitmap.eraseColor(Color.BLACK);
+            Canvas canvas = new Canvas(bitmap);
+            Paint p = new Paint();
+            p.setColor(Color.WHITE);
+            // 720x360 physical window downscaled by half: system caption
+            // occupies 36 pixels and side navigation occupies 48 pixels.
+            canvas.drawRect(0, 0, 360, 36, p);
+            canvas.drawRect(312, 0, 360, 180, p);
+            android.graphics.Rect bounds = RenderedSurfaceProbe.gallerySampleBounds(
+                    360, 180, 720, 360, 0, 72, 96, 0);
+            assertNotNull(bounds);
+            assertEquals(36, bounds.top);
+            assertEquals(312, bounds.right);
+            assertFalse(RenderedSurfaceProbe.hasUiContrast(bitmap, bounds));
+            canvas.drawRect(40, 55, 250, 75, p);
+            assertTrue(RenderedSurfaceProbe.hasUiContrast(bitmap, bounds));
+            assertNull(RenderedSurfaceProbe.gallerySampleBounds(
+                    360, 180, 720, 360, 0, 310, 0, 0));
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    @Test
     public void compositorProbeAcceptsDarkAndLightGalleryControls() {
         Bitmap bitmap = Bitmap.createBitmap(320, 600, Bitmap.Config.ARGB_8888);
         try {
