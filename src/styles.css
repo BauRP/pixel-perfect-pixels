@@ -477,3 +477,19 @@ html, body, #root {
   [data-bottom-nav] ul { padding-left: 0.25rem; padding-right: 0.25rem; }
   [data-bottom-nav] li > a { padding-left: 0.25rem; padding-right: 0.25rem; }
 }
+
+/* The native root already occupies the full WebView. Legacy Chromium can
+   retain an earlier compositor frame even after the real route is mounted.
+   Avoid two independently fixed viewport layers: anchor the same frame
+   and its tabs to their existing full-size containing blocks instead.
+   Keep the actual content scroll container, safe-area padding, tab hit
+   targets, stacking order and IME behavior. No web or modern CSS change. */
+@supports not (color: color-mix(in oklab, black 50%, white)) {
+  #root[data-nova-react-owned="1"] {
+    position: relative;
+  }
+  #root[data-nova-react-owned="1"] [data-app-shell],
+  #root[data-nova-react-owned="1"] [data-app-shell] > [data-bottom-nav] {
+    position: absolute !important;
+  }
+}

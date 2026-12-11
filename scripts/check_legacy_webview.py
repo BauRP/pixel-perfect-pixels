@@ -92,4 +92,13 @@ if "afterNativeFirstPaint" in route_loader or "afterInitialInsetsOpportunity" in
 shell_source=Path("src/components/AppShell.tsx").read_text("utf8")
 if "cancelPaintOpportunity = afterNativeFirstPaint" not in shell_source or "}, 850, false);" not in shell_source:
     raise SystemExit("Native layout evidence must work when compositor requestAnimationFrame stalls")
+# The legacy native frame is anchored to its full-size root instead of
+# requiring two viewport-fixed layers. Preserve the browser/modern layout.
+legacy_frame_css=Path("src/styles.css").read_text("utf8")
+if not all(marker in legacy_frame_css for marker in (
+    '#root[data-nova-react-owned="1"] {\n    position: relative;',
+    '#root[data-nova-react-owned="1"] [data-app-shell],',
+    '#root[data-nova-react-owned="1"] [data-app-shell] > [data-bottom-nav] {\n    position: absolute !important;',
+)):
+    raise SystemExit("Legacy native window must retain its root-anchored gallery frame")
 print("OK: standalone Android SPA, native document shell, local polyfills, one module entry, no SSR.")
