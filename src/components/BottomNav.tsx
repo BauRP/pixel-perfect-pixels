@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Images, Lock, Settings as SettingsIcon } from "lucide-react";
 import { useT, useLang } from "@/lib/i18n";
+import { observeNavRootInputs } from "@/lib/nav-root-observer";
 
 const useNavMeasureEffect =
   import.meta.env.VITE_CAPACITOR_BUILD === "1" ? useLayoutEffect : useEffect;
@@ -37,13 +38,13 @@ export function BottomNav() {
       observer.observe(el);
     }
     window.addEventListener("resize", setHeight);
-    const insetObserver = new MutationObserver(setHeight);
-    insetObserver.observe(document.documentElement, {
-      attributes: true, attributeFilter: ["style", "data-ime-open"],
-    });
+    // The root reserve is our output, not a new layout input. In
+    // particular, do not force a second synchronous geometry read when
+    // our own measurement writes the inherited reserve during startup.
+    const stopInsetObserver = observeNavRootInputs(document.documentElement, setHeight);
     return () => {
       observer?.disconnect();
-      insetObserver.disconnect();
+      stopInsetObserver();
       window.removeEventListener("resize", setHeight);
       document.documentElement.style.removeProperty("--app-measured-nav-height");
     };
