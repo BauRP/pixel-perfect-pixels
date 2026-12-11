@@ -156,6 +156,15 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(false, true, false, true, -1));
         assertFalse(BootRecoveryPolicy.canConfirmMissingTabs(false, true, false, true, 40000));
     }
+    @Test public void negativePaintConfirmationRequiresMatchingActualGeometryAndGeneration() {
+        assertTrue(BootRecoveryPolicy.sameNegativePaintEvidence(7, 7, "layout-a", "layout-a"));
+        assertFalse(BootRecoveryPolicy.sameNegativePaintEvidence(-1, 7, null, "layout-a"));
+        assertFalse(BootRecoveryPolicy.sameNegativePaintEvidence(7, 8, "layout-a", "layout-a"));
+        assertFalse(BootRecoveryPolicy.sameNegativePaintEvidence(7, 7, "layout-a", "layout-b"));
+        assertFalse(BootRecoveryPolicy.sameNegativePaintEvidence(7, 7, null, null));
+        assertFalse(BootRecoveryPolicy.sameNegativePaintEvidence(-1, -1, "layout-a", "layout-a"));
+    }
+
     @Test public void retriesOnlyOneTransientCopyWithinExistingStartupBudget() {
         assertTrue(BootRecoveryPolicy.canRetryPaintCopy(true, false, 39999));
         assertFalse(BootRecoveryPolicy.canRetryPaintCopy(true, true, 1000));

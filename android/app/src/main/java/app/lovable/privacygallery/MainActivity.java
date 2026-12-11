@@ -48,6 +48,10 @@ public class MainActivity extends BridgeActivity {
     private boolean startupUserInteracted;
     private boolean unpaintedLayoutProbeUsed;
     private long missingTabsGeneration = -1L;
+    private String missingTabsLayout;
+    private long uniformSampleGeneration = -1L;
+    private String uniformSampleLayout;
+    private boolean uniformConfirmationUsed;
     private static final String STARTUP_RECREATED = "nova.startup.recreated";
     private boolean bootRecoveryAwaitingFocus = false;
     private boolean bootFallbackAwaitingFocus = false;
@@ -252,7 +256,11 @@ public class MainActivity extends BridgeActivity {
                         retryPaintPrerequisites();
                         return;
                     }
+                    final String sampleLayoutSignature = sampledLayout.toString();
                     if (RenderedSurfaceProbe.hasUiContrast(sample, galleryPixels)) {
+                        // A nonuniform frame retires earlier uniform evidence.
+                        uniformSampleGeneration = -1L;
+                        uniformSampleLayout = null;
                         // Actual API29 cold screenshot showed only startup
                         // text, despite generic contrast and valid DOM geometry.
                         if (!RenderedSurfaceProbe.hasNavigationContrast(sample, navigationPixels)) {
@@ -261,10 +269,12 @@ public class MainActivity extends BridgeActivity {
                             // necessary before checking the renderer itself.
                             // Geometry alone must not permanently suppress
                             // recovery of the reproduced stale placeholder.
-                            if (missingTabsGeneration == generation) {
-                                probeUnpaintedAcceptedLayout(sampledWeb, generation);
+                            if (BootRecoveryPolicy.sameNegativePaintEvidence(
+                                    missingTabsGeneration, generation, missingTabsLayout, sampleLayoutSignature)) {
+                                probeUnpaintedAcceptedLayout(sampledWeb, generation, sampleLayoutSignature);
                             } else {
                                 missingTabsGeneration = generation;
+                                missingTabsLayout = sampleLayoutSignature;
                                 // A real negative tab sample needs its own bounded
                                 // confirmation, even if insets/bounds already used
                                 // the unrelated prerequisite retry.
@@ -293,6 +303,25 @@ public class MainActivity extends BridgeActivity {
                             activityResumed && hasWindowFocus(), sampledWeb.getUrl(),
                             SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
                         Log.i("NovaGalleryBoot", "Uniform sample outside untouched startup; ignored");
+                        return;
+                    }
+                    // A single uniform frame can precede the real first
+                    // compositor buffer on a working renderer. Do not reload
+                    // or obscure a gallery on that isolated sample.
+                    missingTabsGeneration = -1L;
+                    missingTabsLayout = null;
+                    if (!BootRecoveryPolicy.sameNegativePaintEvidence(
+                            uniformSampleGeneration, generation, uniformSampleLayout, sampleLayoutSignature)) {
+                        uniformSampleGeneration = generation;
+                        uniformSampleLayout = sampleLayoutSignature;
+                        if (BootRecoveryPolicy.canConfirmMissingTabs(uniformConfirmationUsed,
+                                currentLayoutValid, initialPaintVerified,
+                                activityResumed && hasWindowFocus(),
+                                SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
+                            uniformConfirmationUsed = true;
+                            Log.w("NovaGalleryBoot", "Uniform startup sample; awaiting one confirmation");
+                            schedulePaintVerification();
+                        }
                         return;
                     }
                     Log.e("NovaGalleryBoot", "Confirmed uniform compositor despite React mount");
@@ -354,7 +383,7 @@ public class MainActivity extends BridgeActivity {
      * or native Retry if it was already exhausted. Never interfere with a
      * touched or painted gallery, another route, or a retired window.
      */
-    private void probeUnpaintedAcceptedLayout(WebView web, long paintGeneration) {
+    private void probeUnpaintedAcceptedLayout(WebView web, long paintGeneration, String sampledLayoutSignature) {
         if (web == null || unpaintedLayoutProbeUsed || startupProbePending
                 || isFinishing() || isDestroyed() || manualRetryInProgress
                 || startupRecreationInProgress || bootRecoveryView != null
@@ -374,6 +403,7 @@ public class MainActivity extends BridgeActivity {
                     || bootRecoveryView != null || paintGeneration != paintWindowGeneration
                     || windowGeneration != layoutWindowGeneration
                     || getBridge() == null || getBridge().getWebView() != web
+                    || latestUiLayout == null || !sampledLayoutSignature.equals(latestUiLayout.toString())
                     || !BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(
                             initialPaintVerified, startupUserInteracted, galleryUiReady && currentLayoutValid,
                             activityResumed && hasWindowFocus(), web.getUrl(),

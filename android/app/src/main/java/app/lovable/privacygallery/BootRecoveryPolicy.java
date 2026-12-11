@@ -74,6 +74,14 @@ public final class BootRecoveryPolicy {
         return !confirmationUsed && foreground && canSchedulePaint(valid, verified, false, ageMs);
     }
 
+    /** Two negative samples must refer to the same actual window and
+     * measured layout, rather than merely the same Activity. */
+    public static boolean sameNegativePaintEvidence(long previousGeneration, long currentGeneration,
+            String previousLayout, String currentLayout) {
+        return previousGeneration >= 0 && previousGeneration == currentGeneration
+                && previousLayout != null && previousLayout.equals(currentLayout);
+    }
+
     /** Geometry cannot dismiss recovery after confirmed blank pixels or explicit Retry. */
     public static boolean canAcceptLayoutDuringRecovery(boolean confirmedBlank,
                                                         boolean manualRetryInProgress) {
