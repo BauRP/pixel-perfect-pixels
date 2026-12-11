@@ -240,15 +240,21 @@ public class MainActivity extends BridgeActivity {
                         }
                         return;
                     }
+                    // Both positive and negative samples must belong to
+                    // the same measured geometry and the same WebView.
+                    // A queued uniform sample from before a route/layout
+                    // transition cannot authorize a renderer reload.
+                    if (sampledLayout == null || latestUiLayout == null
+                            || sampledWeb == null || getBridge() == null
+                            || getBridge().getWebView() != sampledWeb
+                            || !sampledLayout.toString().equals(latestUiLayout.toString())
+                            || navigationPixels == null) {
+                        retryPaintPrerequisites();
+                        return;
+                    }
                     if (RenderedSurfaceProbe.hasUiContrast(sample, galleryPixels)) {
                         // Actual API29 cold screenshot showed only startup
                         // text, despite generic contrast and valid DOM geometry.
-                        if (sampledLayout == null || latestUiLayout == null
-                                || !sampledLayout.toString().equals(latestUiLayout.toString())
-                                || navigationPixels == null) {
-                            retryPaintPrerequisites();
-                            return;
-                        }
                         if (!RenderedSurfaceProbe.hasNavigationContrast(sample, navigationPixels)) {
                             Log.w("NovaGalleryBoot", "Startup contrast without confirmed gallery tabs");
                             // Two samples in the same current window are
@@ -277,9 +283,22 @@ public class MainActivity extends BridgeActivity {
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
                         return;
                     }
+                    // A user may already have opened Safe, settings or a
+                    // dark photo before the asynchronous PixelCopy returns.
+                    // Apply the same untouched-local-startup restriction as
+                    // missing-tab recovery to the uniform-frame path too.
+                    if (!BootRecoveryPolicy.canActOnUniformStartupSample(
+                            initialPaintVerified, startupUserInteracted,
+                            galleryUiReady && currentLayoutValid,
+                            activityResumed && hasWindowFocus(), sampledWeb.getUrl(),
+                            SystemClock.elapsedRealtime() - paintAttemptStartedAt)) {
+                        Log.i("NovaGalleryBoot", "Uniform sample outside untouched startup; ignored");
+                        return;
+                    }
                     Log.e("NovaGalleryBoot", "Confirmed uniform compositor despite React mount");
-                    WebView web = getBridge() == null ? null : getBridge().getWebView();
-                    if (web != null && isEmulatorRuntime() && !softwarePaintRetryAttempted) {
+                    WebView web = sampledWeb;
+                    if (isEmulatorRuntime() && !softwarePaintRetryAttempted
+                            && !attemptedLocalBootRecovery && !automaticStartupRecreationUsed) {
                         softwarePaintRetryAttempted = true;
                         retireBootDocument();
                         // Switch rendering only after a verified blank frame,

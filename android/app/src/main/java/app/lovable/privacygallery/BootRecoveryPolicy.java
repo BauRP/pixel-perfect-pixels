@@ -44,6 +44,15 @@ public final class BootRecoveryPolicy {
                 && canReplaceUnresponsiveStartup(false, false, paintVerified, foreground, url);
     }
 
+    /** Uniform pixels must not take away an interactive or non-home
+     * route. The caller additionally verifies sampled geometry and WebView
+     * identity; this is not a new recovery budget. */
+    public static boolean canActOnUniformStartupSample(boolean paintVerified,
+            boolean interacted, boolean currentLayout, boolean foreground, String url, long ageMs) {
+        return canProbeUnpaintedAcceptedLayout(paintVerified, interacted, currentLayout,
+                foreground, url, ageMs);
+    }
+
     public static boolean canRetryPaintCopy(boolean transientFailure, boolean attempted, long ageMs) {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }

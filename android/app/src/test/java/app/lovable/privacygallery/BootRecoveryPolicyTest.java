@@ -39,6 +39,19 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canProbeUnpaintedAcceptedLayout(false,false,true,true,root,-1));
     }
 
+    @Test public void uniformFrameRecoveryCannotInterruptAnInteractiveOrNonHomeRoute() {
+        String root = "https://localhost/#/";
+        assertTrue(BootRecoveryPolicy.canActOnUniformStartupSample(false,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canActOnUniformStartupSample(false,true,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canActOnUniformStartupSample(true,false,true,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canActOnUniformStartupSample(false,false,false,true,root,5000));
+        assertFalse(BootRecoveryPolicy.canActOnUniformStartupSample(false,false,true,false,root,5000));
+        assertFalse(BootRecoveryPolicy.canActOnUniformStartupSample(false,false,true,true,root,45001));
+        for (String url : new String[]{null, "https://localhost/#/safe", "https://localhost/#/settings",
+                "https://localhost/#/gallery/1", "https://localhost/#/privacy"})
+            assertFalse(BootRecoveryPolicy.canActOnUniformStartupSample(false,false,true,true,url,5000));
+    }
+
     @Test public void freshStartupReplacementNeverTouchesAWorkingOrPrivateRoute() {
         String root = "https://localhost/#/";
         assertTrue(BootRecoveryPolicy.canReplaceUnresponsiveStartup(false,false,false,true,root));
