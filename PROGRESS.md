@@ -6,7 +6,7 @@
 
 ## Актуальный визуальный график всех 11 направлений
 
-> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). New CSS package CI unconfirmed.
+> APK409 and SDK37-342 PASS on 6925c5a; matrix367 API37 PASS. Owner deferred final signed publication; Android17 implementation complete for current scope. Remaining work: startup only (legacy blank screen). APK410 PASS on 8d46220; matrix368 and SDK37-343 running at last check. New bounded paint-prerequisite retry package CI pending.
 
 
 - 1\. 🟢 **Сейф и PIN** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
@@ -23,6 +23,11 @@
 
 **Программно завершено: 10/11 зелёных. Общий детальный индекс: 99,99%; предыдущий: 99,88%; изменение +0,11 п.п. исключительно из-за согласованного переноса финального подписанного выпуска, не прирост написанного кода.** (кодовый прирост 0 п.п.; шкала 11 направлений сохранена, CI отдельно). Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-11 — не терять проверку первого кадра при временно недоступной геометрии окна
+
+- Родитель 8d462202bf10cb4c7bea6ef34051f3557edcee69; точный SHA — коммит с этой записью. [APK410](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48697581250) PASS; [matrix368](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48697581229) и [SDK37-343](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48697581277) выполнялись при сверке. Matrix367 Google29 WebView 74: 13 measured JS inset replies и 13 native layout acceptances, только 1 layout reply/ack, 3 DOM callback timeouts, 6 blank screenshots; контрольный WebView и системная графика работают. Последний CSS эксперимент ещё не подтверждён. Не повторять отвергнутые transport/GPU/visual-state эксперименты.
+- Исправлен отдельный конкретный дефект MainActivity: после valid layout отменяется первоначальный boot watchdog, но PixelCopy мог окончательно прекратить проверку ещё до первого sample из-за временно отсутствующего WindowInsets, маленького decor или unusable safe crop. Теперь только один дополнительный prerequisite recheck на Activity, при foreground/current valid geometry и в пределах прежнего 40-секундного scheduling budget; повтор не возобновляется при focus/reload. Существующий transient PixelCopy retry остаётся независимым, без увеличения recovery/reload limits, без классификации отсутствующего sample как blank и без ослабления реальных screenshot/foreground/layout критериев. Добавлена одна адресная JVM регрессия с отрицательными сценариями. Новый CI pending. Стабильность запуска 99,9%, кодовое улучшение не выдаётся за устранение основной причины; 10/11, общий индекс 99,99%, +0. Android17, безопасность, данные, разрешения, дизайн, реклама, SDK и отложенная подпись неизменны. Продолжение: сравнить matrix368 и новую обычную матрицу на затронутых API, затем исправить оставшийся callback/renderer stall по новым причинным данным; API26/27 незавершённые результаты не считать PASS. Личные устройства отдельно. AGENTS2.md неизменён.
 
 ## 2026-12-11 — решение владельца: отложить финальный релиз; завершение Android17 и точечное устранение лишнего legacy backdrop compositing
 

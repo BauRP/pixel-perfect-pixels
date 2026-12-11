@@ -18,6 +18,15 @@ public final class BootRecoveryPolicy {
         return transientFailure && !attempted && ageMs >= 0 && ageMs < 40_000L;
     }
 
+    /** Missing/temporarily unusable sample bounds must not permanently
+     * abandon the first-paint check after a valid layout cancelled boot
+     * recovery. At most one prerequisite retry per Activity, in foreground,
+     * within the existing sampling deadline. No classification or reload. */
+    public static boolean canRetryPaintPrerequisites(boolean attempted, boolean valid,
+            boolean verified, boolean foreground, long ageMs) {
+        return !attempted && foreground && canSchedulePaint(valid, verified, false, ageMs);
+    }
+
     /** Geometry cannot dismiss recovery after confirmed blank pixels or explicit Retry. */
     public static boolean canAcceptLayoutDuringRecovery(boolean confirmedBlank,
                                                         boolean manualRetryInProgress) {

@@ -97,6 +97,7 @@ public class MainActivity extends BridgeActivity {
     }
     private boolean paintCopyPending;
     private boolean transientPaintRetryUsed;
+    private boolean paintPrerequisiteRetryUsed;
     private boolean activityResumed;
     private Boolean lastReportedWindowFocus;
     private long paintAttemptStartedAt = SystemClock.elapsedRealtime();
@@ -125,6 +126,17 @@ public class MainActivity extends BridgeActivity {
                 | WindowInsetsCompat.Type.captionBar());
     }
 
+    /** A transiently unavailable window measurement is not a blank image.
+     * Allow one bounded prerequisite recheck independently of PixelCopy's
+     * existing transient copy retry. Never renew it on focus or reload. */
+    private void retryPaintPrerequisites() {
+        if (!BootRecoveryPolicy.canRetryPaintPrerequisites(paintPrerequisiteRetryUsed,
+                currentLayoutValid, initialPaintVerified, activityResumed && hasWindowFocus(),
+                SystemClock.elapsedRealtime() - paintAttemptStartedAt)) return;
+        paintPrerequisiteRetryUsed = true;
+        schedulePaintVerification();
+    }
+
     private void verifyWindowPaint() {
         // A validly painted launch ends diagnostics permanently for this
         // Activity. NEVER reload a user-opened black photo or video because
@@ -134,7 +146,10 @@ public class MainActivity extends BridgeActivity {
                 || !BootRecoveryPolicy.canSamplePaint(galleryUiReady, currentLayoutValid)
                 || bootRecoveryView != null || !activityResumed || !hasWindowFocus() || paintCopyPending) return;
         View decor = getWindow().getDecorView();
-        if (decor.getWidth() < 100 || decor.getHeight() < 100) return;
+        if (decor.getWidth() < 100 || decor.getHeight() < 100) {
+            retryPaintPrerequisites();
+            return;
+        }
         final int sourceWidth = decor.getWidth();
         final int sourceHeight = decor.getHeight();
         final long generation = paintWindowGeneration;
@@ -145,12 +160,20 @@ public class MainActivity extends BridgeActivity {
         // percentage crop in landscape, split-screen or captioned windows.
         // Never certify a blank gallery from contrast in Android's own UI.
         final Insets sampledInsets = paintSystemInsets(decor);
-        if (sampledInsets == null) return;
+        if (sampledInsets == null) {
+            retryPaintPrerequisites();
+            return;
+        }
         final Rect galleryPixels = RenderedSurfaceProbe.gallerySampleBounds(
                 width, height, sourceWidth, sourceHeight,
                 sampledInsets.left, sampledInsets.top,
                 sampledInsets.right, sampledInsets.bottom);
-        if (galleryPixels == null) return; // no usable sample, not proven blank
+        if (galleryPixels == null) {
+            // No usable sample, not proven blank. Insets may be transiently
+            // too large while the newly attached window finishes layout.
+            retryPaintPrerequisites();
+            return;
+        }
         Bitmap sample;
         try {
             sample = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);

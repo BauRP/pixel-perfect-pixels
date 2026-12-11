@@ -84,6 +84,16 @@ public class BootRecoveryPolicyTest {
         assertFalse(BootRecoveryPolicy.canSchedulePaint(true, false, false, 40000));
         assertTrue(BootRecoveryPolicy.canSchedulePaint(true, false, false, 39999));
     }
+    @Test public void unmeasurableFirstPaintGetsOneForegroundPrerequisiteRecheck() {
+        assertTrue(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, false, true, 1000));
+        assertTrue(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, false, true, 39999));
+        assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(true, true, false, true, 1000));
+        assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(false, false, false, true, 1000));
+        assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, true, true, 1000));
+        assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, false, false, 1000));
+        assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, false, true, -1));
+        assertFalse(BootRecoveryPolicy.canRetryPaintPrerequisites(false, true, false, true, 40000));
+    }
     @Test public void retriesOnlyOneTransientCopyWithinExistingStartupBudget() {
         assertTrue(BootRecoveryPolicy.canRetryPaintCopy(true, false, 39999));
         assertFalse(BootRecoveryPolicy.canRetryPaintCopy(true, true, 1000));
