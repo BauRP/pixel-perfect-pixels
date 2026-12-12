@@ -493,3 +493,17 @@ html, body, #root {
     position: absolute !important;
   }
 }
+
+
+/* Chromium 74.0.3729.185 Android 10: matrix400 recorded two fatal Skia
+   remote glyph mask errors (photo editor and viewport resize). Avoid the
+   optional optimizeLegibility path only on that engine. Normal shaping,
+   Arabic RTL, font families, sizes and color/contrast remain intact.
+   The native-only bootstrap owns this marker; modern Android and web
+   keep the existing typography. This is a targeted mitigation, not
+   proof that Chromium's native raster defect has been corrected. */
+html[data-nova-legacy-text-raster="1"],
+html[data-nova-legacy-text-raster="1"] body {
+  text-rendering: auto;
+  -webkit-font-smoothing: auto;
+}

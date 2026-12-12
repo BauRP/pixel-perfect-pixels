@@ -55,6 +55,15 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["diagnosis"], "GALLERY_OR_TEST_NATIVE_PROCESS_CRASH")
         self.assertEqual(classify("", "script: 1", "", crash_log=header)["app_native_crashes"], 1)
 
+    def test_skia_unknown_glyph_mask_is_reported_separately(self):
+        log = ('12-12 02:02:10.287 I/chromium( 4537): [INFO:SkGlyph.cpp(48)] '
+               '../../third_party/skia/src/core/SkGlyph.cpp:48: fatal error: "Unknown mask format."\n'
+               '12-12 02:04:44.450 I/chromium( 7483): [INFO:SkGlyph.cpp(48)] '
+               'fatal error: "Unknown mask format."\n')
+        outcome = classify(log, "script: 1", "")
+        self.assertEqual(outcome["skia_unknown_glyph_mask_errors"], 2)
+        self.assertEqual(outcome["app_native_crashes"], 0)
+
     def test_native_crashes_of_test_and_system_are_distinct(self):
         log = ("12-11 18:30:26.623 F/DEBUG (5314): pid: 4055, tid: 4055, "
                "name: test >>> app.lovable.privacygallery.test <<<\n"

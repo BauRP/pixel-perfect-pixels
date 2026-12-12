@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { Component, useLayoutEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { createNativeRouterLoad, NativeFirstPaintRouter, usesDirectNativeRouterMount } from "./components/NativeFirstPaintRouter";
 import { initSystemInsets } from "./lib/system-insets";
+import { applyLegacyTextRaster } from "./lib/legacy-text-raster";
 import { nativeStartupState, shouldShowBlockingBootOverlay, shouldOfferLayoutRetry, hasNativeRecoverySurface, recordNativeBootPhase, createBootOverlayPublisher, hasStartupMarkerMutation, claimNativeStartupRoot, markNativeStartupMonitorArmed, retireNativeParserRecovery } from "./lib/native-startup-state";
 
 // A lightweight phase marker lets native regression reports identify where
@@ -230,6 +231,7 @@ function reportBootstrapFailure() {
 
 boot("entry-loaded");
 try {
+  applyLegacyTextRaster(document.documentElement, navigator.userAgent);
   const mount = document.getElementById("root");
   if (!mount) throw new Error("Nova Android: #root is missing");
   const routerLoad = createNativeRouterLoad();
