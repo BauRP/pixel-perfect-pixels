@@ -24,10 +24,10 @@ function capacitorRelativeAssetsPlugin(): Plugin {
     // the generic `/assets/` rules so we don't double-rewrite. Under
     // `androidScheme: 'file'` any leading `/` resolves to the device filesystem
     // root and 404s.
-    [/(["'`\(=])\/\.\/assets\//g, "$1./assets/"],
+    [/(["'`(=])\/\.\/assets\//g, "$1./assets/"],
     [/url\(\/\.\/assets\//g, "url(./assets/"],
     [/(?<![A-Za-z0-9_])\/\.\/assets\//g, "./assets/"],
-    [/(["'`\(=])\/assets\//g, "$1./assets/"],
+    [/(["'`(=])\/assets\//g, "$1./assets/"],
     [/url\(\/assets\//g, "url(./assets/"],
     [/(?<![A-Za-z0-9_])\/assets\//g, "./assets/"],
   ];

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 const mock = vi.hoisted(() => ({
-  events: new Map<string, (value: any) => void>(),
+  events: new Map<string, (value: unknown) => void>(),
   getConsentStatus: vi.fn(), loadAd: vi.fn(), getNetworkState: vi.fn(), getAdStatus: vi.fn(),
   addListener: vi.fn(), appListener: vi.fn(), getBuildInfo: vi.fn(),
   privacyStatus: vi.fn(), privacyForm: vi.fn(), hide: vi.fn(), bounds: vi.fn(), log: vi.fn(),
@@ -214,7 +214,7 @@ describe("recover a missed native consent update on foreground", () => {
     const stop = activateNativeAdSlot();
     try {
       await vi.waitFor(() => expect(getNativeAdState()).toBe("CONSENT_REQUIRED"));
-      let finish!: (result: any) => void;
+      let finish!: (result: unknown) => void;
       mock.getConsentStatus.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
       mock.events.get("appStateChange")!({isActive:true});
       document.dispatchEvent(new Event("visibilitychange"));
@@ -1078,7 +1078,7 @@ it("recovers the privacy settings entry after a synchronous native status failur
 
 
 it("ignores callbacks from a rejected lifecycle subscription after recovering the current listener",async()=>{
-  let obsolete!:(event:any)=>void;
+  let obsolete!:(event:unknown)=>void;
   mock.appListener.mockImplementationOnce(async (_name,cb)=>{
     obsolete=cb;
     throw Error("lost listener acknowledgement");
@@ -1197,7 +1197,7 @@ it("recovers a timed-out privacy settings status only after a later lifecycle ev
 it("recovers the optional App subscription after its acknowledgement is lost",async()=>{
   const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
   let late!:(h:{remove:()=>Promise<void>})=>void;
-  let obsolete!:(event:any)=>void;
+  let obsolete!:(event:unknown)=>void;
   const remove=vi.fn(async()=>{});
   mock.appListener.mockImplementationOnce((_name,cb)=>{
     obsolete=cb;return new Promise(r=>{late=r;});
@@ -1224,7 +1224,7 @@ it("recovers the optional App subscription after its acknowledgement is lost",as
 
 it("recovers a lost required ad listener acknowledgement and retires its callback",async()=>{
   const {activateNativeAdSlot,getNativeAdState}=await import("./native-ads");
-  let obsolete!:(event:any)=>void;
+  let obsolete!:(event:unknown)=>void;
   let finish!:(h:{remove:()=>Promise<void>})=>void;
   const remove=vi.fn(async()=>{});
   mock.addListener.mockImplementationOnce((_name,cb)=>{obsolete=cb;return new Promise(resolve=>{finish=resolve;});});

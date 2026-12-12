@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeBase64BlobInBatches, decodeBase64InBatches, encodeBase64InBatches } from "./base64-batching";
+import { decodeBase64BlobInBatches, decodeBase64InBatches, encodeBase64InBatches, matchesCanonicalBase64 } from "./base64-batching";
 
 afterEach(() => vi.useRealTimers());
 
@@ -132,4 +132,29 @@ it("does not publish a partially decoded Blob after authorization changes",async
   current=false;
   await vi.runAllTimersAsync();
   await rejected;
+});
+
+describe("bounded exact Safe ciphertext readback", () => {
+  it("accepts only the same canonical payload with optional ASCII whitespace", async () => {
+    for (const value of ["AQIDBA==", " AQ\tID\nBA=\r=\f "])
+      expect(await matchesCanonicalBase64(value, "AQIDBA==")).toBe(true);
+    for (const value of ["AQIDBA=", "AQIDBA==A", "AQIEBA==", "AQID\vBA==", "AQID\u00a0BA=="])
+      expect(await matchesCanonicalBase64(value, "AQIDBA==")).toBe(false);
+  });
+  it("compares a large wrapped payload without full normalization and cancels after lock", async () => {
+    vi.useFakeTimers();
+    const expected = "AQID".repeat(100_000);
+    const wrapped = expected.slice(0, 260_000) + "\r\n" + expected.slice(260_000);
+    const good = matchesCanonicalBase64(wrapped, expected);
+    await vi.runAllTimersAsync();
+    expect(await good).toBe(true);
+    let active = true;
+    const pending = matchesCanonicalBase64(wrapped, expected, () => {
+      if (!active) throw Error("Vault locked");
+    });
+    const rejected = expect(pending).rejects.toThrow("Vault locked");
+    active = false;
+    await vi.runAllTimersAsync();
+    await rejected;
+  });
 });

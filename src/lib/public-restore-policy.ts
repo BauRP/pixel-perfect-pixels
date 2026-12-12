@@ -1,8 +1,10 @@
+import { hasAsciiControl } from "./ascii-control";
+
 /** Verify native Android public-media publication receipts before allowing
  * the encrypted Safe original to be removed from the index. A path inside
  * app-private Android/data or Android/obb is not a public restore receipt. */
 export function isPublishedMediaDestination(path: unknown): path is string {
-  if (typeof path !== "string" || !path || /[\x00-\x1f\x7f]/.test(path)) return false;
+  if (typeof path !== "string" || !path || hasAsciiControl(path)) return false;
   if (/^content:\/\/media\/external(?:_[A-Za-z0-9_-]+)?\/(?:images|video)\/media\/[1-9][0-9]*$/.test(path))
     return true;
   if (!/^\/(?:storage|sdcard|mnt\/sdcard)\//.test(path)) return false;
@@ -50,7 +52,7 @@ export function originalPublicRelativeDirectory(origPath: string | undefined, mi
     relative = match[1] ?? "";
   }
   if (!relative) return fallback;
-  if (relative.length > 512 || /[\\:\x00-\x1f\x7f]/.test(relative) ||
+  if (relative.length > 512 || (/[\\:]/.test(relative) || hasAsciiControl(relative)) ||
       relative.split("/").some(part => !part.trim() || part === "." || part === ".."))
     throw new Error("Unsafe original media directory");
   const parts = relative.split("/");

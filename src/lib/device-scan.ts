@@ -502,7 +502,7 @@ type FSObserverCtor = new (
 ) => { observe(h: FileSystemHandle, opts?: { recursive?: boolean }): Promise<void>; disconnect(): void };
 
 function startWatch(handle: FileSystemDirectoryHandle) {
-  if (fsObserver) { try { fsObserver.disconnect(); } catch {} fsObserver = null; }
+  if (fsObserver) { try { fsObserver.disconnect(); } catch { /* observer may already be disconnected */ } fsObserver = null; }
   watchedHandle = handle;
 
   const Ctor = (globalThis as unknown as { FileSystemObserver?: FSObserverCtor }).FileSystemObserver;

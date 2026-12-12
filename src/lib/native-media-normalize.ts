@@ -1,3 +1,5 @@
+import { hasAsciiControl } from "./ascii-control";
+
 /** Accept only well-formed Android MediaStore metadata. A broken
  * provider row must never abort scanning every valid photograph. */
 export type ValidNativeMedia = {
@@ -23,7 +25,7 @@ function wellFormedMediaText(value: string): boolean {
 export function normalizeNativeMedia(raw: unknown): ValidNativeMedia | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const row = raw as Record<string, unknown>;
-  if (typeof row.uri !== "string" || !PUBLIC_MEDIA_URI.test(row.uri) || /[\x00-\x20\x7f]/.test(row.uri) ||
+  if (typeof row.uri !== "string" || !PUBLIC_MEDIA_URI.test(row.uri) || hasAsciiControl(row.uri, true) ||
       typeof row.name !== "string" || !row.name.trim() ||
       row.name.includes("/") || !wellFormedMediaText(row.name)) return null;
   const relativePath = typeof row.relativePath === "string" ? row.relativePath : "";
@@ -48,7 +50,7 @@ export function normalizeNativeMedia(raw: unknown): ValidNativeMedia | null {
 /** Shared row identity for metadata only: never use this to rewrite an
  * Android deletion request or grant access to a different URI. */
 export function publicMediaRowKey(uri: string): string | null {
-  if (typeof uri !== "string" || !PUBLIC_MEDIA_URI.test(uri) || /[\x00-\x20\x7f]/.test(uri)) return null;
+  if (typeof uri !== "string" || !PUBLIC_MEDIA_URI.test(uri) || hasAsciiControl(uri, true)) return null;
   return uri.replace(/\/(?:images|video)\/media\//, "/file/");
 }
 

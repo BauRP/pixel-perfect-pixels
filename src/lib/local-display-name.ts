@@ -1,3 +1,5 @@
+import { hasAsciiControl } from "./ascii-control";
+
 import { persistentPhotoFlagKey } from "./photo-flag-key";
 
 /** Local display alias only; never replace a real filename passed to Safe,
@@ -13,6 +15,6 @@ export function localDisplayName(
 /** Prevent empty/control-path-like labels in the local metadata store. */
 export function validLocalDisplayName(input: string): string | null {
   const name = input.trim();
-  if (!name || name.length > 120 || /[\\/\x00-\x1f\x7f]/.test(name)) return null;
+  if (!name || name.length > 120 || (/[\\/]/.test(name) || hasAsciiControl(name))) return null;
   return name;
 }

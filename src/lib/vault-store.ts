@@ -5,6 +5,7 @@ import { createSecureId } from "./secure-id";
 import { isSafeOperationCurrent } from "./vault-lifecycle";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { readFileBytes } from "./file-bytes";
+import { matchesCanonicalBase64 } from "./base64-batching";
 import { isNative, ensurePrivateVaultDir, getNativeStorageFreeBytes } from "./native-vault";
 import { safeImportHasSpace } from "./safe-import-space";
 import {
@@ -25,9 +26,9 @@ import {
 //    per-vault file key. That file key is itself wrapped under the
 //    password-derived KEK. The unwrapped key exists only in RAM while
 //    the vault is unlocked and is dropped on lock().
-//  * On the Android APK build, SubtleCrypto is provided by the platform
-//    BoringSSL backing the Chromium WebView, backed in turn by the
-//    Android Keystore's hardware crypto module on supported devices.
+//  * Android WebView supplies SubtleCrypto. The current PIN-derived key
+//    wrapping is not device-bound to Android Keystore; offline PIN
+//    guessing remains a separate security limitation.
 
 export type EncryptedFile = {
   id: string;
@@ -227,7 +228,7 @@ async function readBlob(path: string): Promise<string> {
 
 async function removeBlob(path?: string): Promise<void> {
   if (!isSafeVaultBlobPath(path) || !isNative()) return;
-  try { await Filesystem.deleteFile({ path, directory: Directory.Data }); } catch {}
+  try { await Filesystem.deleteFile({ path, directory: Directory.Data }); } catch { /* best-effort cleanup of unindexed ciphertext */ }
 }
 
 async function removeFolderBlobs(folder: VaultFolder): Promise<void> {
@@ -361,8 +362,9 @@ export const vault = {
           // committing the index. Android may wrap Base64 with whitespace.
           const storedCipher = await readBlob(blobPath);
           assertCurrent();
-          if (storedCipher !== cipher && storedCipher.replace(/[\t\n\f\r ]/g, "") !== cipher)
+          if (!(await matchesCanonicalBase64(storedCipher, cipher, assertCurrent)))
             throw new Error("Encrypted Safe copy could not be verified");
+          assertCurrent();
           inlineCipher = undefined;
         }
         encrypted.push({

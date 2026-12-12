@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "build:capacitor": "node scripts/redact_capacitor_bridge.mjs && CAPACITOR_BUILD=1 vite build --config vite.android.config.ts && node scripts/finalize_android_bundle.mjs && cap sync android",
+    "build:capacitor": "node --test scripts/test_capacitor_versions.mjs && node scripts/redact_capacitor_bridge.mjs && CAPACITOR_BUILD=1 vite build --config vite.android.config.ts && node scripts/finalize_android_bundle.mjs && cap sync android",
     "android:open": "bun run build:capacitor && cap open android"
   },
   "dependencies": {

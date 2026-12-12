@@ -129,3 +129,30 @@ export async function encodeBase64InBatches(
   assertCurrent();
   return parts.join("");
 }
+
+/** Compare native readback against the canonical Base64 string without
+ * allocating a second full-size normalized copy. Only the five ASCII
+ * whitespace characters accepted by atob are ignored; every other byte,
+ * including padding, must match exactly. Yield on large wrapped payloads
+ * and revalidate ownership before reporting a verified copy. */
+export async function matchesCanonicalBase64(
+  stored: string,
+  canonical: string,
+  assertCurrent: () => void = () => {},
+): Promise<boolean> {
+  assertCurrent();
+  if (stored === canonical) return true;
+  let offset = 0;
+  for (let start = 0; start < stored.length; start += 256 * 1024) {
+    if (start > 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+    assertCurrent();
+    const end = Math.min(stored.length, start + 256 * 1024);
+    for (let index = start; index < end; index++) {
+      const code = stored.charCodeAt(index);
+      if (code === 9 || code === 10 || code === 12 || code === 13 || code === 32) continue;
+      if (offset >= canonical.length || code !== canonical.charCodeAt(offset++)) return false;
+    }
+  }
+  assertCurrent();
+  return offset === canonical.length;
+}

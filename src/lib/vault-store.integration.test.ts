@@ -43,7 +43,8 @@ const source={name:"photo.jpg",type:"image/jpeg",size:original.length,
 it("encrypts real bytes, survives restart, changes PIN and restores only after a verified publication",async()=>{
   let {vault}=await import("./vault-store");
   let {safePin}=await import("./pin-store");
-  let {establishSafePin,unlockSafeWithPin,changeSafePin}=await import("./safe-pin-auth");
+  const {establishSafePin}=await import("./safe-pin-auth");
+  let {unlockSafeWithPin,changeSafePin}=await import("./safe-pin-auth");
   expect(await establishSafePin("1234")).toBe(true);
   const folder=vault.createFolder("Private");
   await vault.addFiles(folder,[source],[{origPath:"DCIM/Camera/photo.jpg"}]);
@@ -104,7 +105,8 @@ it("rejects tampered ciphertext after a verified import without discarding its i
 it("repairs corrupt UI PIN metadata only with the real AES PIN and preserves ciphertext",async()=>{
   let {vault}=await import("./vault-store");
   let {safePin}=await import("./pin-store");
-  let {establishSafePin,unlockSafeWithPin}=await import("./safe-pin-auth");
+  const {establishSafePin}=await import("./safe-pin-auth");
+  let {unlockSafeWithPin}=await import("./safe-pin-auth");
   expect(await establishSafePin("1234")).toBe(true);
   const folder=vault.createFolder("Private");
   await vault.addFiles(folder,[source]);

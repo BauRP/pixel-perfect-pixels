@@ -20,10 +20,18 @@
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. 🟢 **Android 17** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 11\. 🟢 **Стабильность запуска** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
-- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ **33,33%** · 🟢 +11,11 п.п. (3/9 реализованы, новый CI ожидается)
+- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ **44,44%** · 🟢 +11,11 п.п. (4/9; критерий 6 подтверждён, новый пакет CI pending)
 
-**Программно завершено: 11/12 (предыдущие 11 — подтверждённый функциональный срез APK444; аудит отдельно). Общий индекс: 94,44%; предыдущий: 93,52%; изменение +0,92 п.п. по отображаемым округлённым значениям. №12: 3/9 реализованы в коде, окончательный CI ожидается.** Не считать старые 100% доказательством безопасности открытых дефектов. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 11/12 (предыдущие 11 — подтверждённый функциональный срез, аудит отдельно). Общий индекс: 95,37%; предыдущий: 94,44%; изменение +0,93 п.п. №12: 4/9, критерии 1/3/5/6 подтверждены на 82a1c25, новый пакет CI pending.** Не считать старые 100% доказательством безопасности открытых дефектов. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-12 — Astra №12: третий пакет, подтверждение зависимости и экономия памяти
+
+- Exact source 82a1c25: [APK446](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48926012064), [SDK37-379](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48926012073), [matrix404](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48926012108) all SUCCESS; six Google/AOSP API29/30/33 jobs PASS. Prior implemented criteria 1/3/5 now pass integrated CI. Quality artifact 16594958603 TypeScript exit=0, ESLint exit=1 (5282 findings: 5249 formatting errors, 22 other errors, 11 warnings); audit gate remains diagnostic. Resolved lock artifact 16595723578 verified actual @capacitor/android, core, cli 8.4.3; bun.lock SHA256 b3eed57f74ae83c35e49aaacebc6d1a05f058f631e10483841fc49a6fdf9129c. Official GHSA-rvm3-566m-v7fv lists 8.4.3 as patched. Criterion 6 closes on verified installation and runtime; frozen lock still belongs to criterion 9. No claim about other advisories.
+- New code: verify all three installed Capacitor package identities/versions before every Android bundle and test rejection of older/mismatched packages; keep strict source log patch. Address all 22 reported non-format ESLint errors using exact ASCII code validation (same path/name admission), single-assignment timers, unknown test event payloads, separate immutable test imports, explicit best-effort cleanup and equivalent regex. No rules disabled; formatting debt remains, full quality gate not yet PASS.
+- Criterion 8 partial: private ciphertext readback compares canonical Base64 without allocating a full whitespace-stripped copy, yielding every 256 KiB of wrapped input and rechecking Safe ownership. Preserve exact padding/characters, accepted ASCII whitespace, complete readback and transaction ordering; no change to encrypted file format or key. Added regression tests for mismatch, large wrapped payload and lock during comparison. Full streaming and paged native indexing still open.
+- Criterion 4: correct unsupported hardware-backed key assertion in source comments; actual device-bound protection and safe migration remain open. Preview signing external key provisioning and permission to update main still outstanding. Resolved lock downloaded/inspected but not transferred into repository; do not invent lock contents or claim frozen installation.
+- #12 3/9 → 4/9 (44.44%, +11.11 p.p. due to confirmed previously implemented criterion 6), overall 95.37% (+0.93 p.p.). New code is partial work for criteria 8/9, no additional full criterion claimed. New CI pending. Next: finish safe device-bound PIN migration, true bounded large-media processing and reproducible lock/quality gate; no production release or main changes.
 
 ## 2026-12-12 — Astra №12: второй пакет, независимый Retry и блокировка повторной утечки
 

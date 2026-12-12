@@ -15,7 +15,6 @@ export function createRecoverableNativeListener<T>(
     state = "pending";
     outstanding++;
     let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const fail = () => {
       if (!active) return;
       active = false;
@@ -23,7 +22,7 @@ export function createRecoverableNativeListener<T>(
       if (timer !== undefined) clearTimeout(timer);
       options.onFailure?.();
     };
-    timer = setTimeout(fail, options.deadlineMs ?? 5000);
+    const timer = setTimeout(fail, options.deadlineMs ?? 5000);
     let operation: Promise<ListenerHandle>;
     try {
       operation = register(value => { if (active) receive(value); });

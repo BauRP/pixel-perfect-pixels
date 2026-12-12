@@ -50,4 +50,15 @@ export async function patchInstalledCapacitor(root = resolve("node_modules/@capa
   for (const name of names) if (redacted[name] !== sources[name]) await writeFile(join(dir, name), redacted[name], "utf8");
   console.info("[Nova privacy] Capacitor bridge payload logs disabled; dispatch unchanged");
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await patchInstalledCapacitor();
+export async function verifyInstalledCapacitorVersions(root = resolve("node_modules/@capacitor")) {
+  for (const name of ["android", "core", "cli"]) {
+    const pkg = JSON.parse(await readFile(join(root, name, "package.json"), "utf8"));
+    if (pkg.name !== "@capacitor/" + name || pkg.version !== "8.4.3")
+      throw new Error("Expected reviewed @capacitor/" + name + " 8.4.3");
+  }
+  console.info("[Nova security] verified installed Capacitor android/core/cli 8.4.3");
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await verifyInstalledCapacitorVersions();
+  await patchInstalledCapacitor();
+}

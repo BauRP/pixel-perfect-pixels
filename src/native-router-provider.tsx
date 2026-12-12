@@ -29,7 +29,6 @@ export function NativeRouterProvider() {
     });
     // A real first route may briefly mount and then transition elsewhere
     // before the deadline. Retire startup retry as soon as it is observed.
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const routeObserver = new MutationObserver(checkAndRetire);
     const retire = () => {
       routeObserver.disconnect();
@@ -38,7 +37,7 @@ export function NativeRouterProvider() {
     function checkAndRetire() { if (retry.check()) retire(); }
     const root = document.getElementById("root");
     if (root) routeObserver.observe(root, {childList:true, subtree:true});
-    timer = setTimeout(() => { if (retry.enable()) retire(); }, 4500);
+    const timer = setTimeout(() => { if (retry.enable()) retire(); }, 4500);
     checkAndRetire();
     // Revalidate a retired grant even on settings, Safe or viewer routes.
     // Ordinary visible scans still belong to the gallery routes.

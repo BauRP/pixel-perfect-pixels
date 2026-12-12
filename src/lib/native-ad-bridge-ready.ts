@@ -14,8 +14,6 @@ export function waitForNativePlugin(
 
   return new Promise<boolean>((resolve) => {
     let finished = false;
-    let interval: ReturnType<typeof setInterval>;
-    let timeout: ReturnType<typeof setTimeout>;
     const finish = (value: boolean) => {
       if (finished) return;
       finished = true;
@@ -29,8 +27,8 @@ export function waitForNativePlugin(
       try { if (ready()) finish(true); } catch { /* bridge still starting */ }
     };
     const abort = () => finish(false);
-    interval = setInterval(check, intervalMs);
-    timeout = setTimeout(() => finish(false), timeoutMs);
+    const interval = setInterval(check, intervalMs);
+    const timeout = setTimeout(() => finish(false), timeoutMs);
     if (typeof document !== "undefined") document.addEventListener("deviceready", check);
     signal?.addEventListener("abort", abort, { once: true });
     check();

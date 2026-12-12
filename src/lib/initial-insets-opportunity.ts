@@ -6,7 +6,6 @@
  */
 export function afterInitialInsetsOpportunity(callback: () => void, maxWaitMs = 300): () => void {
   let done = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => {
     if (timer !== undefined) clearTimeout(timer);
     document.removeEventListener("nova-native-insets", check);
@@ -21,7 +20,7 @@ export function afterInitialInsetsOpportunity(callback: () => void, maxWaitMs = 
     if (document.documentElement.dataset.novaInsetsReady === "true") finish();
   }
   document.addEventListener("nova-native-insets", check);
-  timer = setTimeout(finish, maxWaitMs);
+  const timer = setTimeout(finish, maxWaitMs);
   check();
   return () => { done = true; cleanup(); };
 }

@@ -1,3 +1,5 @@
+import { hasAsciiControl } from "./ascii-control";
+
 import { publicMediaRowKey } from "./native-media-normalize";
 
 /** MediaStore.Files returns /file/{id}, while the album share policy
@@ -10,7 +12,7 @@ const FILE_URI = /^content:\/\/media\/(external(?:_[a-zA-Z0-9_-]+)?)\/file\/([1-
 const MEDIA_URI = /^content:\/\/media\/(external(?:_[a-zA-Z0-9_-]+)?)\/(images|video)\/media\/([1-9][0-9]*)$/;
 
 export function mediaUriForSharing(uri: string, kind: SharedKind): string | null {
-  if (typeof uri !== "string" || (kind !== "image" && kind !== "video") || /[\x00-\x20\x7f]/.test(uri)) return null;
+  if (typeof uri !== "string" || (kind !== "image" && kind !== "video") || hasAsciiControl(uri, true)) return null;
   const collection = kind === "image" ? "images" : "video";
   const file = FILE_URI.exec(uri);
   if (file) return `content://media/${file[1]}/${collection}/media/${file[2]}`;
