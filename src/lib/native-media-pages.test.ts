@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from "vitest";
+import { collectNativeMediaPages } from "./native-media-pages";
+import type { NativeMediaPage, NativeMediaRow } from "./native-vault";
+const token="12345678-1234-1234-1234-123456789abc";
+function row(n:number):NativeMediaRow {
+  return {uri:"content://media/external/file/"+n,name:"photo"+n+".jpg",mime:"image/jpeg",size:1,mtime:n,relativePath:"DCIM"};
+}
+const full:NativeMediaPage={token,offset:512,items:Array.from({length:511},(_,i)=>row(i+1)),
+  skippedRows:1,done:false,permissionChanged:false,permissionState:"granted"};
+const last:NativeMediaPage={token,offset:513,items:[row(513)],skippedRows:0,done:true,
+  permissionChanged:false,permissionState:"granted"};
+describe("native MediaStore cursor pages",()=>{
+  it("requests exactly one next page and publishes the complete snapshot",async()=>{
+    const read=vi.fn().mockResolvedValueOnce(full).mockResolvedValueOnce(last);
+    const result=await collectNativeMediaPages(read,()=>{});
+    expect(read.mock.calls).toEqual([[{token:undefined,offset:0}],[{token,offset:512}]]);
+    expect(result.items).toHaveLength(512);
+    expect(result.skippedRows).toBe(1);
+    expect(result.items[511]).toEqual(row(513));
+  });
+  it("discards all prior rows on native grant retirement",async()=>{
+    const read=vi.fn().mockResolvedValueOnce(full).mockResolvedValueOnce({
+      items:[],permissionChanged:true,permissionState:"partial",
+    });
+    expect(await collectNativeMediaPages(read,()=>{})).toEqual({
+      items:[],permissionChanged:true,permissionState:"partial",
+    });
+  });
+  it("rejects missing, repeated, malformed and oversized pages instead of accepting a partial scan",async()=>{
+    for(const page of [{...last,token:undefined},{...last,offset:512},{...last,skippedRows:2},
+      {...last,token:"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},{...last,done:false}]) {
+      const read=vi.fn().mockResolvedValueOnce(full).mockResolvedValueOnce(page);
+      await expect(collectNativeMediaPages(read,()=>{})).rejects.toThrow("MediaStore page");
+    }
+  });
+  it("does not request another page after the original scan was retired",async()=>{
+    let current=true;
+    const read=vi.fn(async()=>{current=false;return full;});
+    await expect(collectNativeMediaPages(read,()=>{if(!current)throw Error("superseded");})).rejects.toThrow("superseded");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+  it("does not publish data when a page callback never returns",async()=>{
+    vi.useFakeTimers();
+    try{
+      const read=vi.fn(()=>new Promise<NativeMediaPage>(()=>{}));
+      const pending=collectNativeMediaPages(read,()=>{},100);
+      const rejected=expect(pending).rejects.toThrow("timed out");
+      await vi.advanceTimersByTimeAsync(100);await rejected;
+      expect(read).toHaveBeenCalledTimes(1);
+    }finally{vi.useRealTimers();}
+  });
+});

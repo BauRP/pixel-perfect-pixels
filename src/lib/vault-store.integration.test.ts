@@ -6,6 +6,9 @@ const disk = vi.hoisted(() => ({
   publish: vi.fn(),
   seal: vi.fn(),
   unseal: vi.fn(),
+  chunkReads: vi.fn(),
+  appends: vi.fn(),
+  wholeReads: vi.fn(),
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{isNativePlatform:()=>true},
@@ -24,7 +27,28 @@ vi.mock("@capacitor/filesystem",()=>({
     writeFile:async({path,data}:{path:string;data:string})=>{
       disk.blobs.set(path,data); return {uri:path};
     },
+    appendFile:async({path,data}:{path:string;data:string})=>{
+      disk.appends(path,data.length);
+      const prior=disk.blobs.get(path);
+      if(prior===undefined)throw Error("missing encrypted file");
+      disk.blobs.set(path,prior+data);
+    },
+    stat:async({path}:{path:string})=>{
+      const value=disk.blobs.get(path);
+      if(value===undefined)throw Error("missing encrypted file");
+      return {size:value.length/4*3-(value.endsWith("==")?2:value.endsWith("=")?1:0)};
+    },
+    readFileInChunks:async({path,chunkSize}:{path:string;chunkSize:number},cb:(r:{data:string}|null,error?:unknown)=>void)=>{
+      disk.chunkReads(path,chunkSize);
+      const value=disk.blobs.get(path);
+      if(value===undefined){cb(null,Error("missing encrypted file"));return "callback";}
+      for(let start=0;start<value.length;start+=chunkSize/3*4)
+        cb({data:value.slice(start,start+chunkSize/3*4)});
+      cb({data:""});
+      return "callback";
+    },
     readFile:async({path}:{path:string})=>{
+      disk.wholeReads(path);
       const data=disk.blobs.get(path);
       if(data===undefined) throw new Error("missing encrypted file");
       return {data};
@@ -37,6 +61,7 @@ beforeEach(()=>{
   vi.stubGlobal("crypto",webcrypto);
   localStorage.clear();sessionStorage.clear();
   disk.blobs.clear();disk.publish.mockReset();
+  disk.appends.mockClear();disk.chunkReads.mockClear();disk.wholeReads.mockClear();
   // Model a separate non-exported device key, retained across WebView reload.
   // Real AndroidKeyStore behavior is tested in Android instrumentation.
   const key = webcrypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
@@ -243,3 +268,31 @@ it("never writes new legacy metadata when Android protection fails", async () =>
   expect(vault.isUnlocked()).toBe(false);
   expect(localStorage.getItem(KEY)).toBeNull();
 });
+
+it("writes, verifies and decrypts a multi-megabyte Safe file via bounded native transfers", async () => {
+  const {vault} = await import("./vault-store");
+  const {VAULT_STREAM_MIN_BYTES,VAULT_CHUNK_BYTES}=await import("./vault-cipher-stream");
+  await vault.setInitialPassword("1234");
+  const folder=vault.createFolder("Private");
+  const input=new Uint8Array(VAULT_STREAM_MIN_BYTES+7);
+  for(let i=0;i<input.length;i++)input[i]=(i*19)&255;
+  const file=new File([input],"large.mp4",{type:"video/mp4"});
+  await vault.addFiles(folder,[file]);
+  const entry=JSON.parse(localStorage.getItem(KEY)!).folders[0].files[0];
+  expect(disk.appends.mock.calls.length).toBeGreaterThan(1);
+  expect(disk.appends.mock.calls.every(([,length])=>length<=VAULT_CHUNK_BYTES/3*4)).toBe(true);
+  expect(disk.chunkReads).toHaveBeenCalledTimes(1);
+  expect(disk.wholeReads).not.toHaveBeenCalled();
+  const {readFileBytes}=await import("./file-bytes");
+  const decrypted=new Uint8Array(await readFileBytes(await vault.decryptFile(entry)));
+  expect(decrypted.length).toBe(input.length);
+  expect(decrypted.every((byte,index)=>byte===input[index])).toBe(true);
+  expect(disk.chunkReads).toHaveBeenCalledTimes(2);
+  expect(disk.wholeReads).not.toHaveBeenCalled();
+  await expect(vault.decryptFile({...entry,size:entry.size+100_000_000})).rejects.toThrow("length");
+  expect(disk.chunkReads).toHaveBeenCalledTimes(2);
+  const cipher=disk.blobs.get(entry.blobPath)!;
+  disk.blobs.set(entry.blobPath,(cipher[0]==="A"?"B":"A")+cipher.slice(1));
+  await expect(vault.decryptFile(entry)).rejects.toThrow();
+  expect(JSON.parse(localStorage.getItem(KEY)!).folders[0].files).toHaveLength(1);
+},30000);

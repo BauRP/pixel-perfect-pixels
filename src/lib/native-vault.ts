@@ -21,6 +21,11 @@ export { isPublishedMediaDestination } from "./public-restore-policy";
 
 export type MediaPermissionState = "granted" | "partial" | "denied" | "prompt";
 export type DeleteResult = { deleted: string[]; failed: string[] };
+export type NativeMediaRow = { uri: string; name: string; mime: string;
+  size: number; mtime: number; relativePath: string };
+export type NativeMediaIndex = { items: NativeMediaRow[]; skippedRows?: number;
+  permissionState?: MediaPermissionState; permissionChanged?: boolean };
+export type NativeMediaPage = NativeMediaIndex & { token?: string; offset?: number; done?: boolean };
 
 export interface SecureVaultPlugin {
   ensurePrivateDir(): Promise<{ path: string; nomedia: boolean }>;
@@ -29,9 +34,8 @@ export interface SecureVaultPlugin {
   unsealVaultMetadata(options: { iv: string; ciphertext: string }): Promise<{ metadata: string }>;
   checkMediaPermission(): Promise<{ state: MediaPermissionState }>;
   requestMediaPermission(options?: { reselect?: boolean }): Promise<{ state: MediaPermissionState }>;
-  getMediaItems(): Promise<{ items: { uri: string; name: string; mime: string;
-    size: number; mtime: number; relativePath: string }[]; skippedRows?: number;
-    permissionState?: MediaPermissionState; permissionChanged?: boolean }>;
+  getMediaItems(): Promise<NativeMediaIndex>;
+  getMediaPage(options: { token?: string; offset: number }): Promise<NativeMediaPage>;
   getImageThumbnail(options: { uri: string }): Promise<{ supported: boolean; base64?: string }>;
   getVideoThumbnail(options: { uri: string }): Promise<{ supported: boolean; base64?: string }>;
   hasAllFilesAccess(): Promise<{ granted: boolean }>;
@@ -59,6 +63,7 @@ const noop: SecureVaultPlugin = {
   async checkMediaPermission() { return { state: "granted" as const }; },
   async requestMediaPermission() { return { state: "granted" as const }; },
   async getMediaItems() { return { items: [] }; },
+  async getMediaPage() { throw new Error("Android MediaStore page unavailable"); },
   async getImageThumbnail() { return { supported: false }; },
   async getVideoThumbnail() { return { supported: false }; },
   async hasAllFilesAccess() { return { granted: false }; },

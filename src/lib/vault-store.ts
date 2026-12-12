@@ -6,6 +6,8 @@ import { isSafeOperationCurrent } from "./vault-lifecycle";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { readFileBytes } from "./file-bytes";
 import { matchesCanonicalBase64 } from "./base64-batching";
+import { VAULT_STREAM_MIN_BYTES, VAULT_CHUNK_BYTES, writeVaultCipherChunks,
+  verifyVaultCipherStream, readVaultCipherBytes } from "./vault-cipher-stream";
 import { isNative, ensurePrivateVaultDir, getNativeStorageFreeBytes } from "./native-vault";
 import { safeImportHasSpace } from "./safe-import-space";
 import {
@@ -14,6 +16,7 @@ import {
   rewrapWithNewPassword,
   encryptBytes,
   decryptBytes,
+  decryptCipherBytes,
 } from "./crypto";
 import { isDeviceBoundVaultRecord, type VaultKeyRecord } from "./vault-key-record";
 import { requiresDeviceBoundVault, sealVaultSecrets, unsealVaultSecrets } from "./device-bound-vault";
@@ -198,16 +201,21 @@ async function ensureNativeVaultDir(folderId: string): Promise<void> {
   } catch { /* ignore */ }
 }
 
-async function writeBlob(folderId: string, id: string, cipherB64: string): Promise<string> {
-  // The import provisions the directory once, before reading any media.
-  // Recursive write still handles a missing child directory.
+async function writeBlob(
+  folderId: string, id: string, cipherB64: string, assertCurrent: () => void,
+): Promise<string> {
   const path = `${VAULT_DIR}/${folderId}/${id}.enc`;
-  await Filesystem.writeFile({
-    path,
-    data: cipherB64,
-    directory: Directory.Data,
-    recursive: true,
-  });
+  if (cipherB64.length >= VAULT_STREAM_MIN_BYTES / 3 * 4) {
+    // Do not queue another write until the actual previous write resolved.
+    // A failed or retired partial blob remains unindexed and is rolled back.
+    await writeVaultCipherChunks(cipherB64, (data, append) => append
+      ? Filesystem.appendFile({ path, data, directory: Directory.Data })
+      : Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true }),
+      assertCurrent);
+  } else {
+    await Filesystem.writeFile({ path, data: cipherB64, directory: Directory.Data, recursive: true });
+    assertCurrent();
+  }
   return path;
 }
 
@@ -357,15 +365,23 @@ export const vault = {
           // A rejected/aborted import must clean up that partial ciphertext.
           blobPath = `${VAULT_DIR}/${folderId}/${id}.enc`;
           writtenBlobs.push(blobPath);
-          await writeBlob(folderId, id, cipher);
+          await writeBlob(folderId, id, cipher, assertCurrent);
           assertCurrent();
-          // A successful write callback alone cannot authorize deleting the
-          // public original. Read the actual private ciphertext back before
-          // committing the index. Android may wrap Base64 with whitespace.
-          const storedCipher = await readBlob(blobPath);
-          assertCurrent();
-          if (!(await matchesCanonicalBase64(storedCipher, cipher, assertCurrent)))
-            throw new Error("Encrypted Safe copy could not be verified");
+          // Verify the actual private file before publishing the index.
+          // Large ciphertext is checked in a single native stream without
+          // a full second Base64 reply. Small files retain the exact check.
+          if (cipher.length >= VAULT_STREAM_MIN_BYTES / 3 * 4) {
+            const path = blobPath;
+            await verifyVaultCipherStream(
+              callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
+              cipher, assertCurrent,
+            );
+          } else {
+            const storedCipher = await readBlob(blobPath);
+            assertCurrent();
+            if (!(await matchesCanonicalBase64(storedCipher, cipher, assertCurrent)))
+              throw new Error("Encrypted Safe copy could not be verified");
+          }
           assertCurrent();
           inlineCipher = undefined;
         }
@@ -460,10 +476,28 @@ export const vault = {
       if (!stillIndexed()) throw new Error("Safe file no longer exists");
     };
     assertCurrent();
-    const cipher = file.blobPath ? await readBlob(file.blobPath) : file.cipher;
-    assertCurrent();
-    if (!cipher) throw new Error("Encrypted data missing");
-    const plain = await decryptBytes(file.iv, cipher, key, assertCurrent);
+    let plain: ArrayBuffer;
+    if (file.blobPath && isNative() && Number.isSafeInteger(file.size) && file.size >= VAULT_STREAM_MIN_BYTES) {
+      const path = file.blobPath;
+      if (!isSafeVaultBlobPath(path)) throw new Error("Unsafe Safe encrypted file path");
+      // Do not allocate based solely on an untrusted/corrupt index size.
+      const expectedBytes = file.size + 16;
+      const stat = await Filesystem.stat({ path, directory: Directory.Data });
+      assertCurrent();
+      if (!Number.isSafeInteger(expectedBytes) || stat.size !== expectedBytes)
+        throw Error("Encrypted Safe file length does not match its index");
+      const bytes = await readVaultCipherBytes(
+        callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
+        expectedBytes, assertCurrent,
+      );
+      assertCurrent();
+      plain = await decryptCipherBytes(file.iv, bytes, key, assertCurrent);
+    } else {
+      const cipher = file.blobPath ? await readBlob(file.blobPath) : file.cipher;
+      assertCurrent();
+      if (!cipher) throw new Error("Encrypted data missing");
+      plain = await decryptBytes(file.iv, cipher, key, assertCurrent);
+    }
     try {
       assertCurrent();
       if (!Number.isSafeInteger(file.size) || file.size < 0 || plain.byteLength !== file.size)

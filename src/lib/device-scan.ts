@@ -26,6 +26,7 @@ import { classifyNativeRows } from "./native-scan-status";
 import { reconcileNativeAlbumsInBatches } from "./native-media-reconcile";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
+import { collectNativeMediaPages } from "./native-media-pages";
 
 export type ScannedItem = {
   id: string;
@@ -776,7 +777,13 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     return { status: "permission_denied", albums: [], errors: ["media permission not granted"], roots: [] };
   }
   assertCurrent();
-  const response = await readMediaIndex();
+  // The shipped Android bridge supports the bounded snapshot protocol.
+  // Keep the existing browser/dev compatibility path; no runtime fallback
+  // to an unbounded full scan if an actual Android page fails.
+  const response = androidBuild
+    ? await collectNativeMediaPages(async request =>
+        (await import("./native-vault")).SecureVault.getMediaPage(request), assertCurrent)
+    : await readMediaIndex();
   assertCurrent();
   // Native permission is checked before and after the provider query. An
   // explicit access change can also invalidate this entire JS operation.

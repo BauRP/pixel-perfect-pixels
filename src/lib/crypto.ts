@@ -201,6 +201,14 @@ export async function decryptBytes(
   const bytes = decoded.buffer instanceof ArrayBuffer &&
     decoded.byteOffset === 0 && decoded.byteLength === decoded.buffer.byteLength
     ? decoded.buffer : bs(copyAB(decoded));
+  return decryptCipherBytes(iv, bytes, key, assertCurrent);
+}
+
+export async function decryptCipherBytes(
+  iv: string, bytes: ArrayBuffer, key: CryptoKey,
+  assertCurrent: () => void = () => {},
+): Promise<ArrayBuffer> {
+  assertCurrent();
   const plaintext = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: bs(fromB64(iv)) }, key, bytes,
   );

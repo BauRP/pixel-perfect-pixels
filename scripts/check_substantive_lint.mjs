@@ -1,0 +1,25 @@
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+
+export function summarizeLint(report) {
+  if (!Array.isArray(report) || !report.length) throw Error("Invalid ESLint report");
+  const result = { formatting: 0, substantive: 0, warnings: 0 };
+  for (const file of report) {
+    if (!Array.isArray(file.messages)) throw Error("Invalid ESLint file report");
+    for (const message of file.messages) {
+      if (message.fatal || message.severity === 2) {
+        if (!message.fatal && message.ruleId === "prettier/prettier") result.formatting++;
+        else result.substantive++;
+      } else if (message.severity === 1) result.warnings++;
+      else throw Error("Unknown ESLint severity");
+    }
+  }
+  return result;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const summary = summarizeLint(JSON.parse(readFileSync(process.argv[2], "utf8")));
+  console.log("ESLint errors: formatting=" + summary.formatting + ", substantive=" + summary.substantive + "; warnings=" + summary.warnings);
+  if (summary.substantive !== 0) process.exitCode = 1;
+}

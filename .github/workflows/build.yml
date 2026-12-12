@@ -54,11 +54,37 @@ jobs:
       - name: Verify signed release readiness policy
         run: python3 -m unittest discover -s scripts -p 'test_release_readiness.py'
 
-      - name: Install dependencies
+      # Temporary exact artifact handoff, independent of mutable registry
+      # resolution. The inspected lock came from successful APK448.
+      # Remove once its immutable Git blob is committed to this branch.
+      - name: Restore inspected dependency lock from APK448
+        if: github.ref == 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected_sha256=0cdbfb4524191930a49bad132d3350c5d78f024e349adbad38c546984f8f313b
+          expected_blob=f7b0b3b8a77af3af006cdbb14cc9e0fc7c90044b
+          if [ "$(git rev-parse HEAD:bun.lock)" != "$expected_blob" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16611834709/zip" > "$RUNNER_TEMP/nova-reviewed-lock.zip"
+            unzip -p "$RUNNER_TEMP/nova-reviewed-lock.zip" bun.lock > "$RUNNER_TEMP/nova-reviewed.lock"
+            test "$(sha256sum "$RUNNER_TEMP/nova-reviewed.lock" | cut -d' ' -f1)" = "$expected_sha256"
+            test "$(git hash-object "$RUNNER_TEMP/nova-reviewed.lock")" = "$expected_blob"
+            cp "$RUNNER_TEMP/nova-reviewed.lock" bun.lock
+          fi
+          test "$(sha256sum bun.lock | cut -d' ' -f1)" = "$expected_sha256"
+          receipt=$(python3 -c 'import base64,json; print(json.dumps({"content":base64.b64encode(open("bun.lock","rb").read()).decode("ascii"),"encoding":"base64"}))' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
+          test "$receipt" = "$expected_blob"
+          echo "Reviewed immutable lock blob: $receipt"
+
+      - name: Install reviewed frozen dependencies
+        if: github.ref == 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
+        run: bun install --frozen-lockfile
+
+      - name: Install dependencies on other branches
+        if: github.ref != 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
         run: bun install
 
-      # Temporary lockfile migration receipt. The generated lock is inspected
-      # and committed before switching every workflow to frozen installation.
       - name: Save resolved dependency lock for review
         uses: actions/upload-artifact@v4
         with:
@@ -66,31 +92,6 @@ jobs:
           path: bun.lock
           if-no-files-found: error
           retention-days: 7
-
-      # One-time reviewed-lock transfer: Git data API stores an immutable
-      # blob, never updates a branch. No credentials or lock contents in logs.
-      # Remove after the exact reviewed lock has been committed.
-      - name: Transfer verified resolved lock as Git blob
-        if: github.ref == 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          expected_sha256=b3eed57f74ae83c35e49aaacebc6d1a05f058f631e10483841fc49a6fdf9129c
-          expected_blob=b1903105f10f29b6bdeac2bb8edfe4a4276e06f6
-          actual_sha256=$(sha256sum bun.lock | cut -d' ' -f1)
-          if [ "$actual_sha256" != "$expected_sha256" ]; then
-            echo "Resolved lock differs from the reviewed artifact; no blob transferred"
-            exit 0
-          fi
-          if [ "$(git rev-parse HEAD:bun.lock)" = "$expected_blob" ]; then
-            echo "Reviewed lock is already committed"
-            exit 0
-          fi
-          test "$(git hash-object bun.lock)" = "$expected_blob"
-          receipt=$(python3 -c 'import base64,json; print(json.dumps({"content":base64.b64encode(open("bun.lock","rb").read()).decode("ascii"),"encoding":"base64"}))' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
-          test "$receipt" = "$expected_blob"
-          echo "Reviewed immutable lock blob: $receipt"
 
       - name: Audit type and lint quality (separate from APK acceptance)
         run: |
@@ -109,6 +110,17 @@ jobs:
           path: ${{ runner.temp }}/nova-quality
           if-no-files-found: error
           retention-days: 7
+
+      - name: Require clean TypeScript and substantive lint
+        run: |
+          set -euo pipefail
+          grep -Fx 'TypeScript exit=0' "$RUNNER_TEMP/nova-quality/result.txt"
+          # Formatting debt is reported separately; do not hide or disable
+          # the real lint rules or change the existing full lint report.
+          bunx eslint . --format json > "$RUNNER_TEMP/nova-quality/lint-gate.json" || status=$?
+          if [ "${status:-0}" -gt 1 ]; then exit "$status"; fi
+          node --test scripts/test_substantive_lint.mjs
+          node scripts/check_substantive_lint.mjs "$RUNNER_TEMP/nova-quality/lint-gate.json"
 
       - name: Run automated unit tests
         run: bunx vitest run

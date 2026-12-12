@@ -363,22 +363,7 @@ public class SecureVaultPlugin extends Plugin {
             }
             boolean modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
             Uri collection = MediaStore.Files.getContentUri("external");
-            String[] projection = modern
-                ? new String[] { MediaStore.Files.FileColumns._ID,
-                    MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE,
-                    MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
-                    MediaStore.MediaColumns.RELATIVE_PATH }
-                : new String[] { MediaStore.Files.FileColumns._ID,
-                    MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE,
-                    MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
-                    MediaStore.MediaColumns.DATA };
-            String filter = MediaStore.Files.FileColumns.MEDIA_TYPE + "=? OR "
-                + MediaStore.Files.FileColumns.MEDIA_TYPE + "=?";
-            String[] args = { Integer.toString(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
-                              Integer.toString(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO) };
-            try (Cursor cursor = getContext().getContentResolver().query(
-                    collection, projection, filter, args,
-                    MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
+            try (Cursor cursor = queryMediaSnapshot(modern, collection)) {
                 // A null cursor is a failed provider query, not an empty library.
                 if (cursor == null) throw new IOException("MediaStore cursor unavailable");
                 int skippedRows = 0;
@@ -396,32 +381,9 @@ public class SecureVaultPlugin extends Plugin {
                         break;
                     }
                     try {
-                        final long mediaId = cursor.getLong(0);
-                        String name = cursor.getString(1);
-                        // One malformed OEM media entry must not abort the
-                        // entire library. Report skipped rows to the WebView:
-                        // skipping ALL entries is not proof of an empty gallery.
-                        if (!MediaStoreCursorPolicy.isValidMediaRow(mediaId, name)) {
-                            skippedRows++;
-                            continue;
-                        }
-                        String mime = cursor.getString(2);
-                        String directory = cursor.getString(5);
-                        if (!modern) {
-                            File f = directory == null ? null : new File(directory);
-                            directory = f == null || f.getParent() == null ? "" : f.getParent();
-                            String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-                            if (directory.startsWith(root + "/"))
-                                directory = directory.substring(root.length() + 1);
-                        }
-                        JSObject obj = new JSObject();
-                        obj.put("uri", ContentUris.withAppendedId(collection, mediaId).toString());
-                        obj.put("name", name);
-                        obj.put("mime", MediaStoreCursorPolicy.mimeOrEmpty(mime));
-                        obj.put("size", Math.max(0L, cursor.getLong(3)));
-                        obj.put("mtime", Math.max(0L, cursor.getLong(4)) * 1000L);
-                        obj.put("relativePath", directory == null ? "" : directory);
-                        items.put(obj);
+                        JSObject obj = mediaSnapshotRow(cursor, modern, collection);
+                        if (obj == null) skippedRows++;
+                        else items.put(obj);
                     } catch (RuntimeException invalidRow) {
                         // Never log personal media names, paths, or provider data.
                         skippedRows++;
@@ -447,6 +409,200 @@ public class SecureVaultPlugin extends Plugin {
         };
         try { new Thread(worker, "nova-media-scan").start(); }
         catch (RuntimeException unavailable) { call.reject("MediaStore scan temporarily unavailable"); }
+    }
+
+    private Cursor queryMediaSnapshot(boolean modern, Uri collection) {
+        String[] projection = modern
+            ? new String[] { MediaStore.Files.FileColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.MediaColumns.RELATIVE_PATH }
+            : new String[] { MediaStore.Files.FileColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.MediaColumns.DATA };
+        String filter = MediaStore.Files.FileColumns.MEDIA_TYPE + "=? OR "
+            + MediaStore.Files.FileColumns.MEDIA_TYPE + "=?";
+        String[] args = { Integer.toString(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE),
+                          Integer.toString(MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO) };
+        return getContext().getContentResolver().query(collection, projection, filter, args,
+                MediaStore.MediaColumns.DATE_MODIFIED + " DESC, " + MediaStore.Files.FileColumns._ID + " DESC");
+    }
+
+    private JSObject mediaSnapshotRow(Cursor cursor, boolean modern, Uri collection) {
+        final long mediaId = cursor.getLong(0);
+        String name = cursor.getString(1);
+        // One malformed OEM media entry must not abort the
+        // entire library. Report skipped rows to the WebView:
+        // skipping ALL entries is not proof of an empty gallery.
+        if (!MediaStoreCursorPolicy.isValidMediaRow(mediaId, name)) {
+            return null;
+        }
+        String mime = cursor.getString(2);
+        String directory = cursor.getString(5);
+        if (!modern) {
+            File f = directory == null ? null : new File(directory);
+            directory = f == null || f.getParent() == null ? "" : f.getParent();
+            String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+            if (directory.startsWith(root + "/"))
+                directory = directory.substring(root.length() + 1);
+        }
+        JSObject obj = new JSObject();
+        obj.put("uri", ContentUris.withAppendedId(collection, mediaId).toString());
+        obj.put("name", name);
+        obj.put("mime", MediaStoreCursorPolicy.mimeOrEmpty(mime));
+        obj.put("size", Math.max(0L, cursor.getLong(3)));
+        obj.put("mtime", Math.max(0L, cursor.getLong(4)) * 1000L);
+        obj.put("relativePath", directory == null ? "" : directory);
+        return obj;
+    }
+
+    // A single native cursor snapshot is consumed on demand. There is no
+    // unbounded queue of bridge messages, no SQL OFFSET requery between
+    // pages and no publication of rows after the original grant changes.
+    private static final int MEDIA_PAGE_ROWS = 512;
+    private static final java.util.concurrent.Semaphore PAGE_PERMIT =
+            new java.util.concurrent.Semaphore(1);
+    private static final java.util.concurrent.ScheduledThreadPoolExecutor PAGE_WORKER =
+            new java.util.concurrent.ScheduledThreadPoolExecutor(1);
+    static { PAGE_WORKER.setRemoveOnCancelPolicy(true); }
+    // These fields are owned exclusively by PAGE_WORKER.
+    private MediaPageSession mediaPageSession;
+    private java.util.concurrent.ScheduledFuture<?> mediaPageExpiry;
+
+    private static final class MediaPageSession {
+        final Cursor cursor;
+        final boolean modern;
+        final Uri collection;
+        final int grants;
+        final long epoch;
+        final String permission;
+        final String token = java.util.UUID.randomUUID().toString();
+        int offset;
+        volatile boolean changed;
+        final android.database.ContentObserver observer = new android.database.ContentObserver(null) {
+            @Override public void onChange(boolean selfChange) { changed = true; }
+        };
+        MediaPageSession(Cursor cursor, boolean modern, Uri collection, int grants, long epoch, String permission) {
+            this.cursor = cursor;
+            this.modern = modern;
+            this.collection = collection;
+            this.grants = grants;
+            this.epoch = epoch;
+            this.permission = permission;
+        }
+        void close() {
+            try { cursor.unregisterContentObserver(observer); } catch (RuntimeException ignored) {}
+            try { cursor.close(); } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private void closeMediaPageSession() {
+        if (mediaPageExpiry != null) mediaPageExpiry.cancel(false);
+        mediaPageExpiry = null;
+        MediaPageSession session = mediaPageSession;
+        mediaPageSession = null;
+        if (session != null) session.close();
+    }
+
+    private JSObject mediaPagePermissionChanged() {
+        closeMediaPageSession();
+        JSObject result = new JSObject();
+        result.put("items", new JSArray());
+        result.put("permissionChanged", true);
+        result.put("permissionState", mediaPermissionState());
+        return result;
+    }
+
+    @PluginMethod
+    public void getMediaPage(PluginCall call) {
+        final String token = call.getString("token");
+        final Integer offset = call.getInt("offset", 0);
+        final int grants = mediaGrantMask();
+        final long epoch = mediaAccessEpoch.get();
+        if (offset == null || offset < 0 || (token == null && offset != 0) ||
+                (token != null && (token.length() != 36 || offset == 0))) {
+            call.reject("Invalid MediaStore page request");
+            return;
+        }
+        if (!PAGE_PERMIT.tryAcquire()) {
+            call.reject("MediaStore page busy");
+            return;
+        }
+        try {
+            PAGE_WORKER.execute(() -> {
+                JSObject result = null;
+                try {
+                    result = readMediaPage(token, offset, grants, epoch);
+                } catch (Exception ignored) {
+                    closeMediaPageSession();
+                } finally { PAGE_PERMIT.release(); }
+                if (result == null) call.reject("MediaStore page unavailable");
+                else call.resolve(result);
+            });
+        } catch (RuntimeException unavailable) {
+            PAGE_PERMIT.release();
+            call.reject("MediaStore page unavailable");
+        }
+    }
+
+    private JSObject readMediaPage(String token, int offset, int grants, long epoch) throws Exception {
+        if (!canReadOriginalMediaGrant(grants, epoch)) return mediaPagePermissionChanged();
+        if (token == null) {
+            closeMediaPageSession();
+            boolean modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+            Uri collection = MediaStore.Files.getContentUri("external");
+            Cursor cursor = queryMediaSnapshot(modern, collection);
+            if (cursor == null) throw new IOException("MediaStore cursor unavailable");
+            MediaPageSession session = new MediaPageSession(cursor, modern, collection, grants, epoch,
+                    mediaPermissionState(grants));
+            mediaPageSession = session;
+            cursor.registerContentObserver(session.observer);
+        }
+        MediaPageSession session = mediaPageSession;
+        if (session == null || (token != null && !token.equals(session.token)) ||
+                offset != session.offset) throw new IOException("MediaStore page expired");
+        if (session.grants != grants || session.epoch != epoch ||
+                !canReadOriginalMediaGrant(session.grants, session.epoch))
+            return mediaPagePermissionChanged();
+        if (session.changed) throw new IOException("MediaStore snapshot changed");
+        JSArray items = new JSArray();
+        int visited = 0;
+        int skipped = 0;
+        boolean done = false;
+        while (visited < MEDIA_PAGE_ROWS) {
+            if ((visited & 127) == 0 && !canReadOriginalMediaGrant(session.grants, session.epoch))
+                return mediaPagePermissionChanged();
+            if (!session.cursor.moveToNext()) { done = true; break; }
+            visited++;
+            try {
+                JSObject row = mediaSnapshotRow(session.cursor, session.modern, session.collection);
+                if (row == null) skipped++;
+                else items.put(row);
+            } catch (RuntimeException invalidRow) { skipped++; }
+        }
+        if (session.changed) throw new IOException("MediaStore snapshot changed");
+        String permission = mediaPermissionState();
+        if (!session.permission.equals(permission) ||
+                !canReadOriginalMediaGrant(session.grants, session.epoch))
+            return mediaPagePermissionChanged();
+        session.offset = Math.addExact(session.offset, visited);
+        JSObject result = new JSObject();
+        result.put("items", items);
+        result.put("skippedRows", skipped);
+        result.put("permissionState", permission);
+        result.put("permissionChanged", false);
+        result.put("token", session.token);
+        result.put("offset", session.offset);
+        result.put("done", done);
+        if (done) closeMediaPageSession();
+        else {
+            if (mediaPageExpiry != null) mediaPageExpiry.cancel(false);
+            mediaPageExpiry = PAGE_WORKER.schedule(() -> {
+                if (mediaPageSession == session) closeMediaPageSession();
+            }, 30, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        return result;
     }
 
     private boolean canReadOriginalMediaGrant(int grants, long epoch) {
