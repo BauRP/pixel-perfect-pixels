@@ -121,56 +121,9 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         "app_crashes": app_crashes,
         "app_java_crashes": app_java_crashes,
         "app_native_crashes": app_native_crashes,
-        "skia_unknown_glyph_mask_errors": len(re.findall(
-            r'(?m)^.*[Ii]/chromium[^\n]*SkGlyph\.cpp[^\n]*Unknown mask format[^\n]*
-        "test_native_crashes": test_native_crashes,
-        "app_low_memory_kills": app_low_memory_kills,
-        "test_low_memory_kills": test_low_memory_kills,
-        "launcher_crashes": launcher_crashes,
-        "other_system_crashes": max(0, len(fatal_processes) + len(native_processes)
-                                    - app_crashes - test_native_crashes - launcher_crashes),
-        "native_fallback_count": log.count("Local WebView never rendered; showing native recovery UI"),
-        "fresh_startup_recreations": log.count("Unanswered startup JS probe: one fresh Activity recovery"),
-        "dom_probe_callback_timeouts": len(re.findall(
-            r"NovaGalleryBoot[^\n]*DOM probe stage=[^\n]*result=CALLBACK_TIMEOUT", log)),
-        "startup_software_retries": log.count("Startup software compositor fallback"),
-        "paint_software_retries": log.count("One software-compositor retry"),
-        "native_bridge_undefined": log.count("Cannot read property 'triggerEvent' of undefined"),
-        "early_safe_area_errors": log.count("Error injecting safe area CSS"),
-        "webview_renderer_errors": len(re.findall(
-            r"render process gone|renderer process crash|Failed to find ColorBuffer", log, re.I)),
-        "play_services_provider_kills": len(re.findall(
-            r"Killing .*app\.lovable\.privacygallery.*depends on provider.*google", log)),
-        "wrong_foreground": "FAIL: " in foreground,
-        "resumed_gallery_without_window_focus": foreground.count(
-            "FAIL: gallery resumed without its focused window"),
-        "system_baseline": baseline.strip() or "not_collected",
-        "system_after_resize": post_resize.strip() or "not_collected",
-    }
-
-
-def main() -> None:
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else "emulator-diagnostics")
-
-    def read(name: str) -> str:
-        path = root / name
-        return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
-
-    # If Settings itself stops painting after a viewport resize, preserve
-    # that evidence without silently treating the broken APK test as passed.
-    post_resize = read("system-health-compact.txt") or read("system-health-large_text_small_window.txt")
-    state = classify(read("logcat.txt"), read("result.txt"), read("foreground.txt"),
-                     read("system-baseline.txt"), post_resize,
-                     read("instrumentation-crash-logcat.txt"))
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "classification.json").write_text(
-        json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print("Nova CI emulator diagnostics: " + json.dumps(state, sort_keys=True))
-
-
-if __name__ == "__main__":
-    main()
-, log)),
+        "skia_unknown_glyph_mask_errors": sum(
+            "I/chromium" in line and "SkGlyph.cpp" in line and "Unknown mask format" in line
+            for line in log.splitlines()),
         "test_native_crashes": test_native_crashes,
         "app_low_memory_kills": app_low_memory_kills,
         "test_low_memory_kills": test_low_memory_kills,
