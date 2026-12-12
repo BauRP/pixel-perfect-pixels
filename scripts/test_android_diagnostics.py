@@ -44,6 +44,31 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(summary["app_crashes"], 1)
         self.assertEqual(summary["diagnosis"], "GALLERY_PROCESS_CRASH")
 
+    def test_native_webview_tombstone_counts_actual_victim_and_deduplicates(self):
+        # Exact shape from matrix399 (debuggerd PID is not the app PID).
+        header = ("12-11 18:30:26.623 F/DEBUG   ( 5314): pid: 4055, tid: 4055, "
+                  "name: .privacygallery  >>> app.lovable.privacygallery <<<\n")
+        result = classify(header, "Java tests: 1 | script: 1", "", "painted", "", header)
+        self.assertEqual(result["app_crashes"], 1)
+        self.assertEqual(result["app_java_crashes"], 0)
+        self.assertEqual(result["app_native_crashes"], 1)
+        self.assertEqual(result["diagnosis"], "GALLERY_OR_TEST_NATIVE_PROCESS_CRASH")
+        self.assertEqual(classify("", "script: 1", "", crash_log=header)["app_native_crashes"], 1)
+
+    def test_native_crashes_of_test_and_system_are_distinct(self):
+        log = ("12-11 18:30:26.623 F/DEBUG (5314): pid: 4055, tid: 4055, "
+               "name: test >>> app.lovable.privacygallery.test <<<\n"
+               "12-11 18:30:27.623 F/DEBUG (5315): pid: 5, tid: 5, "
+               "name: launcher >>> com.google.android.apps.nexuslauncher <<<\n"
+               "12-11 18:30:28.623 F/DEBUG (5316): pid: 6, tid: 6, "
+               "name: settings >>> com.android.settings <<<\n")
+        result = classify(log, "script: 1", "")
+        self.assertEqual(result["app_crashes"], 0)
+        self.assertEqual(result["test_native_crashes"], 1)
+        self.assertEqual(result["launcher_crashes"], 1)
+        self.assertEqual(result["other_system_crashes"], 1)
+        self.assertEqual(result["diagnosis"], "GALLERY_OR_TEST_NATIVE_PROCESS_CRASH")
+
     def test_low_memory_process_kill_without_java_exception_is_visible(self):
         log = "\n".join([
             "I/lowmemorykiller( 156): Kill 'app.lovable.privacygallery.test' (2924), uid 10131",

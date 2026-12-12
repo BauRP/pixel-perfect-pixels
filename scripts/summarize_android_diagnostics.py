@@ -8,16 +8,34 @@ import sys
 APP = "app.lovable.privacygallery"
 
 
+def native_crash_headers(log: str) -> set[tuple[str, str]]:
+    """Android debuggerd tombstones identify the actual victim, not the
+    crash-dumper PID in logcat's prefix. Deduplicate the crash buffer
+    copied before independent shell smoke against the final log."""
+    return {
+        (match.group(0), match.group(1))
+        for match in re.finditer(
+            r"(?m)^.*F/DEBUG\s*\(\s*\d+\):\s+pid:\s*\d+,\s*tid:\s*\d+,"
+            r"[^\n]*?>>>\s*([^\s<]+)\s*<<<[^\n]*$", log)
+    }
+
+
 def classify(log: str, result: str, foreground: str, baseline: str = "",
-             post_resize: str = "") -> dict:
+             post_resize: str = "", crash_log: str = "") -> dict:
     # AndroidRuntime names its failing process on the line AFTER FATAL.
     # Most of the Android 10/13 "fatal" reports were actually Google's
     # emulator Launcher, not Nova Gallery. Keep those distinct.
     fatal_processes = re.findall(
         r"FATAL EXCEPTION:[^\n]*\n[^\n]*Process:\s*([^,\s]+)", log
     )
-    app_crashes = sum(p == APP or p.startswith(APP + ":") for p in fatal_processes)
-    launcher_crashes = sum("launcher" in p.lower() for p in fatal_processes)
+    app_java_crashes = sum(p == APP or p.startswith(APP + ":") for p in fatal_processes)
+    native_events = native_crash_headers(log) | native_crash_headers(crash_log)
+    native_processes = [process for _, process in native_events]
+    app_native_crashes = sum(p == APP or p.startswith(APP + ":") for p in native_processes)
+    test_native_crashes = sum(p == APP + ".test" or p.startswith(APP + ".test:")
+                              for p in native_processes)
+    app_crashes = app_java_crashes + app_native_crashes
+    launcher_crashes = sum("launcher" in p.lower() for p in fatal_processes + native_processes)
     # Android's low-memory killer need not emit a Java FATAL EXCEPTION.
     # Keep test APK kills separate from direct app/renderer process kills.
     low_memory_processes = re.findall(
@@ -72,6 +90,8 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         diagnosis = "COLD_GALLERY_LAUNCH_FAILED"
     elif phases["router_load_rejected"]:
         diagnosis = "ROUTER_LOAD_REJECTED"
+    elif app_native_crashes or test_native_crashes:
+        diagnosis = "GALLERY_OR_TEST_NATIVE_PROCESS_CRASH"
     elif app_crashes:
         diagnosis = "GALLERY_PROCESS_CRASH"
     elif app_low_memory_kills or test_low_memory_kills:
@@ -99,10 +119,14 @@ def classify(log: str, result: str, foreground: str, baseline: str = "",
         "boot_phases": phases,
         "layout_issue_types": sorted(set(issues)),
         "app_crashes": app_crashes,
+        "app_java_crashes": app_java_crashes,
+        "app_native_crashes": app_native_crashes,
+        "test_native_crashes": test_native_crashes,
         "app_low_memory_kills": app_low_memory_kills,
         "test_low_memory_kills": test_low_memory_kills,
         "launcher_crashes": launcher_crashes,
-        "other_system_crashes": max(0, len(fatal_processes) - app_crashes - launcher_crashes),
+        "other_system_crashes": max(0, len(fatal_processes) + len(native_processes)
+                                    - app_crashes - test_native_crashes - launcher_crashes),
         "native_fallback_count": log.count("Local WebView never rendered; showing native recovery UI"),
         "fresh_startup_recreations": log.count("Unanswered startup JS probe: one fresh Activity recovery"),
         "dom_probe_callback_timeouts": len(re.findall(
@@ -134,7 +158,8 @@ def main() -> None:
     # that evidence without silently treating the broken APK test as passed.
     post_resize = read("system-health-compact.txt") or read("system-health-large_text_small_window.txt")
     state = classify(read("logcat.txt"), read("result.txt"), read("foreground.txt"),
-                     read("system-baseline.txt"), post_resize)
+                     read("system-baseline.txt"), post_resize,
+                     read("instrumentation-crash-logcat.txt"))
     root.mkdir(parents=True, exist_ok=True)
     (root / "classification.json").write_text(
         json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")

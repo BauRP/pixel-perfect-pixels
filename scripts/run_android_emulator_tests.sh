@@ -148,10 +148,10 @@ adb shell am force-stop app.lovable.privacygallery || true
 # Android's instrumentation exit code alone is sometimes 0 on test failures;
 # require the explicit runner success marker as well.
 run_memory_isolated_tests() {
-  # Matrix395: Android 10/11 killed the app/test processes under memory
-  # pressure after repeated Activity creation, before the rest of 107
-  # cases ran. Use fresh processes per discovered class, without clearing
-  # data, changing the APK, dropping tests or accepting a retry as PASS.
+  # Matrix395: Android 10/11 memory-pressure kills; matrix399:
+  # Google API33 native WebView109 crash after Activity teardown.
+  # Use fresh processes per discovered class without clearing data,
+  # changing the APK, dropping tests or accepting a retry as PASS.
   local deadline=$((SECONDS + 1200)) remaining class class_log
   local discovery=emulator-diagnostics/instrumentation-discovery.txt
   local class_list=emulator-diagnostics/instrumentation-classes.txt
@@ -203,7 +203,7 @@ run_memory_isolated_tests() {
 }
 
 if adb install -r "$TEST_APK"; then
-  if [[ "$actual_api" == "29" || "$actual_api" == "30" ]]; then
+  if [[ "$actual_api" == "29" || "$actual_api" == "30" || ( "$actual_api" == "33" && "$actual_provider" == google/* ) ]]; then
     run_memory_isolated_tests || status_tests=1
   else
   # API27 now boots and installs both APKs, but matrix363/364 spent
@@ -236,6 +236,9 @@ else
   echo "FAIL: shared instrumentation APK could not be installed"
   status_tests=1
 fi
+# Preserve the crash buffer before the independent resize run can evict
+# the native tombstone. Do not turn an instrumentation failure into PASS.
+timeout 15s adb logcat -d -b crash -v time > emulator-diagnostics/instrumentation-crash-logcat.txt 2>&1 || true
 # Native tests may relaunch or clear state; perform independent screenshot
 # smoke against the EXACT same app binary, with no rebuilding.
 adb install -r "$APP_APK"
