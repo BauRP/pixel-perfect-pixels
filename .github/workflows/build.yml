@@ -57,6 +57,34 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      # Temporary lockfile migration receipt. The generated lock is inspected
+      # and committed before switching every workflow to frozen installation.
+      - name: Save resolved dependency lock for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-resolved-bun-lock
+          path: bun.lock
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Audit type and lint quality (separate from APK acceptance)
+        run: |
+          mkdir -p "$RUNNER_TEMP/nova-quality"
+          set +e
+          bunx tsc --noEmit > "$RUNNER_TEMP/nova-quality/typescript.txt" 2>&1
+          types_status=$?
+          bun run lint > "$RUNNER_TEMP/nova-quality/eslint.txt" 2>&1
+          lint_status=$?
+          printf 'TypeScript exit=%s\nESLint exit=%s\n' "$types_status" "$lint_status" | tee "$RUNNER_TEMP/nova-quality/result.txt"
+
+      - name: Save quality audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-quality-audit
+          path: ${{ runner.temp }}/nova-quality
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run automated unit tests
         run: bunx vitest run
 
@@ -128,6 +156,11 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NOVA_PREVIEW_KEYSTORE_BASE64: ${{ secrets.NOVA_PREVIEW_KEYSTORE_BASE64 }}
+          NOVA_PREVIEW_KEYSTORE_PASSWORD: ${{ secrets.NOVA_PREVIEW_KEYSTORE_PASSWORD }}
+          NOVA_PREVIEW_KEY_ALIAS: ${{ secrets.NOVA_PREVIEW_KEY_ALIAS }}
+          NOVA_PREVIEW_KEY_PASSWORD: ${{ secrets.NOVA_PREVIEW_KEY_PASSWORD }}
+          NOVA_PREVIEW_CERT_SHA256: ${{ vars.NOVA_PREVIEW_CERT_SHA256 }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
@@ -139,8 +172,31 @@ jobs:
             trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
             ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease --stacktrace --no-daemon --warning-mode all
           else
-            # No signing key configured: debug build -> Google test ads only.
+            # Debug build -> Google test ads only; optionally use a distinct
+            # owner-provisioned persistent preview key, never the release key.
+            if [[ "$GITHUB_REF_NAME" == chatgpt/nova-gallery-* ]] &&
+               [[ -n "${NOVA_PREVIEW_KEYSTORE_BASE64:-}${NOVA_PREVIEW_KEYSTORE_PASSWORD:-}${NOVA_PREVIEW_KEY_ALIAS:-}${NOVA_PREVIEW_KEY_PASSWORD:-}${NOVA_PREVIEW_CERT_SHA256:-}" ]]; then
+              for name in NOVA_PREVIEW_KEYSTORE_BASE64 NOVA_PREVIEW_KEYSTORE_PASSWORD NOVA_PREVIEW_KEY_ALIAS NOVA_PREVIEW_KEY_PASSWORD NOVA_PREVIEW_CERT_SHA256; do
+                [[ -n "${!name:-}" ]] || { echo "Incomplete preview signing: $name"; exit 1; }
+              done
+              [[ "$NOVA_PREVIEW_CERT_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "Invalid preview certificate pin"; exit 1; }
+              export NOVA_PREVIEW_KEYSTORE_PATH="$RUNNER_TEMP/nova-preview.jks"
+              (umask 077; printf '%s' "$NOVA_PREVIEW_KEYSTORE_BASE64" | base64 -d > "$NOVA_PREVIEW_KEYSTORE_PATH")
+              trap 'rm -f "$NOVA_PREVIEW_KEYSTORE_PATH"' EXIT
+            fi
             ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug --stacktrace --no-daemon --warning-mode all
+            if [[ "$GITHUB_REF_NAME" == chatgpt/nova-gallery-* ]]; then
+              signer="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | awk '/^Signer #1 certificate SHA-256 digest: / {print $NF}')"
+              [[ "$signer" =~ ^[0-9a-f]{64}$ ]] || { echo "Cannot verify preview signer"; exit 1; }
+              configured=0
+              if [[ -n "${NOVA_PREVIEW_KEYSTORE_PATH:-}" ]]; then
+                [[ "$signer" == "${NOVA_PREVIEW_CERT_SHA256,,}" ]] || { echo "Preview certificate pin mismatch"; exit 1; }
+                configured=1
+              else
+                echo "::warning::Temporary debug signer. Do not uninstall an existing Safe to install this APK."
+              fi
+              printf 'NOVA_PREVIEW_SIGNER_SHA256=%s\nNOVA_PREVIEW_SIGNING_CONFIGURED=%s\n' "$signer" "$configured" >> "$GITHUB_ENV"
+            fi
           fi
 
       - name: Save APK as GitHub Artifact
@@ -211,6 +267,15 @@ jobs:
                    if is_preview else f"APK Build #{number}")
           note = ("Debug APK with Google test ads; not a production release."
                   if is_preview else "Automatic Nova Gallery APK build.")
+          if is_preview:
+              signer = os.environ["NOVA_PREVIEW_SIGNER_SHA256"]
+              stable = os.environ["NOVA_PREVIEW_SIGNING_CONFIGURED"] == "1"
+              note += "\nSigning certificate SHA-256: " + signer
+              if stable:
+                  note += "\nPersistent preview signing configured. Updates still require the same signer on the installed APK."
+              else:
+                  note += "\nTemporary debug signing: installation over earlier APKs may be rejected."
+              note += "\nDo not uninstall an existing Nova Gallery with files stored only in Safe. Export and verify your files first."
           headers = {
               "Authorization": f"Bearer {token}",
               "Accept": "application/vnd.github+json",

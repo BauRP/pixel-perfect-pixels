@@ -33,7 +33,22 @@ android {
 
     // Optional release signing from CI secrets / local gradle properties.
     def ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: (project.findProperty("releaseStoreFile") ?: "")
+    // A separately provisioned preview key makes developer APK updates
+    // repeatable without sharing or using the future production key.
+    def previewKeyPath = System.getenv("NOVA_PREVIEW_KEYSTORE_PATH")
     signingConfigs {
+        if (previewKeyPath) {
+            if (!file(previewKeyPath).isFile() || !System.getenv("NOVA_PREVIEW_KEYSTORE_PASSWORD")
+                    || !System.getenv("NOVA_PREVIEW_KEY_ALIAS") || !System.getenv("NOVA_PREVIEW_KEY_PASSWORD")) {
+                throw new GradleException("Incomplete preview signing configuration")
+            }
+            debug {
+                storeFile file(previewKeyPath)
+                storePassword System.getenv("NOVA_PREVIEW_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("NOVA_PREVIEW_KEY_ALIAS")
+                keyPassword System.getenv("NOVA_PREVIEW_KEY_PASSWORD")
+            }
+        }
         if (ksPath && file(ksPath).exists()) {
             release {
                 storeFile file(ksPath)

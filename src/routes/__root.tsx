@@ -8,9 +8,11 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { AppShell } from "../components/AppShell";
 import { nativeRouteUsesPersistentFrame } from "../lib/native-route-frame";
+import { shouldLockSafeOnNavigation } from "../lib/safe-route-boundary";
+import { safePin } from "../lib/pin-store";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -206,6 +208,14 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const previousPath = useRef(pathname);
+  // Retire both the session and all in-flight key operations before a
+  // committed non-Safe screen is painted. Folder navigation stays unlocked.
+  useLayoutEffect(() => {
+    const previous = previousPath.current;
+    previousPath.current = pathname;
+    if (shouldLockSafeOnNavigation(previous, pathname)) safePin.lock();
+  }, [pathname]);
   const nativeFrame = import.meta.env.VITE_CAPACITOR_BUILD === "1" &&
     nativeRouteUsesPersistentFrame(pathname);
 

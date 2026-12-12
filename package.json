@@ -10,14 +10,14 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "build:capacitor": "CAPACITOR_BUILD=1 vite build --config vite.android.config.ts && node scripts/finalize_android_bundle.mjs && cap sync android",
+    "build:capacitor": "node scripts/redact_capacitor_bridge.mjs && CAPACITOR_BUILD=1 vite build --config vite.android.config.ts && node scripts/finalize_android_bundle.mjs && cap sync android",
     "android:open": "bun run build:capacitor && cap open android"
   },
   "dependencies": {
-    "@capacitor/android": "^8.4.1",
+    "@capacitor/android": "8.4.3",
     "@capacitor/app": "^8.1.1",
-    "@capacitor/cli": "^8.4.1",
-    "@capacitor/core": "^8.4.1",
+    "@capacitor/cli": "8.4.3",
+    "@capacitor/core": "8.4.3",
     "@capacitor/filesystem": "^8.1.2",
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/status-bar": "^8.0.3",

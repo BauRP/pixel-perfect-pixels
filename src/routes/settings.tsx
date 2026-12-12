@@ -47,10 +47,11 @@ function SettingsScreen() {
   const [availableBytes, setAvailableBytes] = useState<number | null>(null);
   useEffect(() => {
     let mounted = true;
+    const isVisible = () => document.visibilityState !== "hidden";
     const refresh = createSingleFlightRefresh(async () => {
-      if (!mounted || document.visibilityState === "hidden") return;
+      if (!mounted || !isVisible()) return;
       const value = await getNativeStorageFreeBytes();
-      if (mounted && document.visibilityState !== "hidden") setAvailableBytes(value);
+      if (mounted && isVisible()) setAvailableBytes(value);
     });
     refresh();
     window.addEventListener("focus", refresh);

@@ -69,7 +69,9 @@ export async function unlockSafeWithPin(
     // Reuse the already-verified UI PIN; never allow an arbitrary replacement.
     try {
       await secured.setInitialPassword(pin);
-      return ui.isAuthGenerationCurrent(generation) && secured.isUnlocked();
+      if (!ui.isAuthGenerationCurrent(generation) || !secured.isUnlocked()) return false;
+      await ui.setPin(pin);
+      return secured.isUnlocked();
     } catch (error) {
       if (ui.isAuthGenerationCurrent(generation)) ui.lock();
       throw error;
@@ -84,16 +86,16 @@ export async function unlockSafeWithPin(
     ui.lock();
     return false;
   }
-  if (!uiAccepted) {
-    try {
-      await ui.setPin(pin);
-    } catch (error) {
-      if (ui.isAuthGenerationCurrent(generation)) {
-        secured.lock();
-        ui.lock();
-      }
-      throw error;
+  // A successful real AES verification authorizes migration of any
+  // legacy fast verifier, even when the old UI comparison also matched.
+  try {
+    await ui.setPin(pin);
+  } catch (error) {
+    if (ui.isAuthGenerationCurrent(generation)) {
+      secured.lock();
+      ui.lock();
     }
+    throw error;
   }
   return secured.isUnlocked();
 }
