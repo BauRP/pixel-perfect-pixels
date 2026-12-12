@@ -64,6 +64,56 @@ import java.util.List;
 @CapacitorPlugin(name = "SecureVault")
 public class SecureVaultPlugin extends Plugin {
 
+    private static final java.util.concurrent.Semaphore METADATA_PERMIT =
+            new java.util.concurrent.Semaphore(1);
+
+    private interface MetadataOperation { JSObject run() throws Exception; }
+
+    private void runMetadataOperation(PluginCall call, MetadataOperation operation) {
+        if (!METADATA_PERMIT.tryAcquire()) {
+            call.reject("Protected Safe key busy");
+            return;
+        }
+        try {
+            new Thread(() -> {
+                JSObject result = null;
+                try { result = operation.run(); }
+                catch (Exception ignored) { /* never log metadata or provider exceptions */ }
+                finally { METADATA_PERMIT.release(); }
+                if (result == null) call.reject("Protected Safe key unavailable");
+                else call.resolve(result);
+            }, "nova-safe-metadata").start();
+        } catch (RuntimeException unavailable) {
+            METADATA_PERMIT.release();
+            call.reject("Protected Safe key unavailable");
+        }
+    }
+
+    @PluginMethod
+    public void sealVaultMetadata(PluginCall call) {
+        final String metadata = call.getString("metadata");
+        runMetadataOperation(call, () -> {
+            DeviceBoundVaultMetadata.Envelope sealed =
+                    new DeviceBoundVaultMetadata(DeviceBoundVaultMetadata.ALIAS).seal(metadata);
+            JSObject result = new JSObject();
+            result.put("iv", sealed.iv);
+            result.put("ciphertext", sealed.ciphertext);
+            return result;
+        });
+    }
+
+    @PluginMethod
+    public void unsealVaultMetadata(PluginCall call) {
+        final String iv = call.getString("iv");
+        final String ciphertext = call.getString("ciphertext");
+        runMetadataOperation(call, () -> {
+            String metadata = new DeviceBoundVaultMetadata(DeviceBoundVaultMetadata.ALIAS).unseal(iv, ciphertext);
+            JSObject result = new JSObject();
+            result.put("metadata", metadata);
+            return result;
+        });
+    }
+
     // ── Runtime media permission (READ_MEDIA_* / READ_EXTERNAL_STORAGE) ─────
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
     private volatile PluginCall pendingMediaCall = null;

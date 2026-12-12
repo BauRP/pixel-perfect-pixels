@@ -14,8 +14,9 @@ import {
   rewrapWithNewPassword,
   encryptBytes,
   decryptBytes,
-  type VaultCryptoSecrets,
 } from "./crypto";
+import { isDeviceBoundVaultRecord, type VaultKeyRecord } from "./vault-key-record";
+import { requiresDeviceBoundVault, sealVaultSecrets, unsealVaultSecrets } from "./device-bound-vault";
 
 // Nova Gallery — encrypted vault store.
 //
@@ -26,9 +27,10 @@ import {
 //    per-vault file key. That file key is itself wrapped under the
 //    password-derived KEK. The unwrapped key exists only in RAM while
 //    the vault is unlocked and is dropped on lock().
-//  * Android WebView supplies SubtleCrypto. The current PIN-derived key
-//    wrapping is not device-bound to Android Keystore; offline PIN
-//    guessing remains a separate security limitation.
+//  * Android additionally protects the PIN verifier and wrapped file key
+//    with an application Android Keystore envelope. Legacy records migrate
+//    only after authenticating the existing PIN and verifying the envelope.
+//    The web build keeps the original PIN-derived wrapping.
 
 export type EncryptedFile = {
   id: string;
@@ -61,7 +63,7 @@ export type VaultFolder = {
 
 type State = {
   folders: VaultFolder[];
-  crypto: VaultCryptoSecrets | null;
+  crypto: VaultKeyRecord | null;
   biometricsEnabled: boolean;
   theme: "system" | "light" | "dark";
   unlocked: boolean;
@@ -489,12 +491,15 @@ export const vault = {
     const { secrets, fileKey } = await initVaultSecrets(password);
     if (!isSafeOperationCurrent(startingEpoch, keyEpoch) || state.crypto)
       throw new Error("Safe changed while setting the password");
+    const record = requiresDeviceBoundVault() ? await sealVaultSecrets(secrets) : secrets;
+    if (!isSafeOperationCurrent(startingEpoch, keyEpoch) || state.crypto)
+      throw new Error("Safe changed while setting the password");
     // If the new verifier/wrapped key cannot be persisted, do not leave
     // the Safe "unlocked" with an unpersisted password setup.
     const previousKey = liveFileKey;
     liveFileKey = fileKey;
     try {
-      set((s) => ({ ...s, crypto: secrets, unlocked: true }));
+      set((s) => ({ ...s, crypto: record, unlocked: true }));
       keyEpoch++;
     } catch (error) {
       liveFileKey = previousKey;
@@ -508,10 +513,16 @@ export const vault = {
     const originalCrypto = state.crypto;
     const epoch = keyEpoch;
     if (!originalCrypto) return false;
-    const next = await rewrapWithNewPassword(oldPassword, newPassword, originalCrypto);
+    const secrets = isDeviceBoundVaultRecord(originalCrypto)
+      ? await unsealVaultSecrets(originalCrypto) : originalCrypto;
+    if (!isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto)) return false;
+    const next = await rewrapWithNewPassword(oldPassword, newPassword, secrets);
     if (!next || !isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto))
       return false;
-    set((s) => ({ ...s, crypto: next }));
+    const record = requiresDeviceBoundVault() || isDeviceBoundVaultRecord(originalCrypto)
+      ? await sealVaultSecrets(next) : next;
+    if (!isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto)) return false;
+    set((s) => ({ ...s, crypto: record }));
     keyEpoch++;
     return true;
   },
@@ -522,9 +533,21 @@ export const vault = {
     const originalCrypto = state.crypto;
     const epoch = keyEpoch;
     if (!originalCrypto) return false;
-    const key = await unlockVault(password, originalCrypto);
+    const secrets = isDeviceBoundVaultRecord(originalCrypto)
+      ? await unsealVaultSecrets(originalCrypto) : originalCrypto;
+    if (!isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto)) return false;
+    const key = await unlockVault(password, secrets);
     if (!key || !isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto))
       return false;
+    if (requiresDeviceBoundVault() && !isDeviceBoundVaultRecord(originalCrypto)) {
+      // A correct legacy PIN authenticates the original file key. Only a
+      // verified native envelope may replace its persistent metadata. No
+      // encrypted media are rewritten; a failed save leaves the old record.
+      const protectedRecord = await sealVaultSecrets(secrets);
+      if (!isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto)) return false;
+      set((s) => ({ ...s, crypto: protectedRecord }));
+      if (!isSafeOperationCurrent(epoch, keyEpoch, protectedRecord, state.crypto)) return false;
+    }
     liveFileKey = key;
     keyEpoch++;
     setTransient((s) => ({ ...s, unlocked: true }));

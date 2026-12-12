@@ -67,6 +67,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # One-time reviewed-lock transfer: Git data API stores an immutable
+      # blob, never updates a branch. No credentials or lock contents in logs.
+      # Remove after the exact reviewed lock has been committed.
+      - name: Transfer verified resolved lock as Git blob
+        if: github.ref == 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected_sha256=b3eed57f74ae83c35e49aaacebc6d1a05f058f631e10483841fc49a6fdf9129c
+          expected_blob=b1903105f10f29b6bdeac2bb8edfe4a4276e06f6
+          actual_sha256=$(sha256sum bun.lock | cut -d' ' -f1)
+          if [ "$actual_sha256" != "$expected_sha256" ]; then
+            echo "Resolved lock differs from the reviewed artifact; no blob transferred"
+            exit 0
+          fi
+          if [ "$(git rev-parse HEAD:bun.lock)" = "$expected_blob" ]; then
+            echo "Reviewed lock is already committed"
+            exit 0
+          fi
+          test "$(git hash-object bun.lock)" = "$expected_blob"
+          receipt=$(python3 -c 'import base64,json; print(json.dumps({"content":base64.b64encode(open("bun.lock","rb").read()).decode("ascii"),"encoding":"base64"}))' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
+          test "$receipt" = "$expected_blob"
+          echo "Reviewed immutable lock blob: $receipt"
+
       - name: Audit type and lint quality (separate from APK acceptance)
         run: |
           mkdir -p "$RUNNER_TEMP/nova-quality"

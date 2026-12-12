@@ -25,6 +25,8 @@ export type DeleteResult = { deleted: string[]; failed: string[] };
 export interface SecureVaultPlugin {
   ensurePrivateDir(): Promise<{ path: string; nomedia: boolean }>;
   getStorageSpace(): Promise<{ availableBytes: number }>;
+  sealVaultMetadata(options: { metadata: string }): Promise<{ iv: string; ciphertext: string }>;
+  unsealVaultMetadata(options: { iv: string; ciphertext: string }): Promise<{ metadata: string }>;
   checkMediaPermission(): Promise<{ state: MediaPermissionState }>;
   requestMediaPermission(options?: { reselect?: boolean }): Promise<{ state: MediaPermissionState }>;
   getMediaItems(): Promise<{ items: { uri: string; name: string; mime: string;
@@ -52,6 +54,8 @@ export interface SecureVaultPlugin {
 const noop: SecureVaultPlugin = {
   async ensurePrivateDir() { return { path: "", nomedia: false }; },
   async getStorageSpace() { return { availableBytes: 0 }; },
+  async sealVaultMetadata() { throw new Error("Device-bound Safe key unavailable"); },
+  async unsealVaultMetadata() { throw new Error("Device-bound Safe key unavailable"); },
   async checkMediaPermission() { return { state: "granted" as const }; },
   async requestMediaPermission() { return { state: "granted" as const }; },
   async getMediaItems() { return { items: [] }; },

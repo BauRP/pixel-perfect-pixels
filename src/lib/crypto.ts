@@ -1,8 +1,8 @@
 // Web Crypto — AES-256-GCM + PBKDF2-SHA-256.
 // All primitives are native SubtleCrypto: no third-party crypto is bundled,
 // and no plain-text credential ever touches disk. On the Android APK build
-// these calls execute against the platform BoringSSL implementation backing
-// the Chromium WebView, i.e. the same crypto stack the OS Keystore wraps.
+// these calls execute in Chromium WebView. Device binding is a separate
+// native Android Keystore envelope around this metadata, not SubtleCrypto.
 
 import { decodeBase64InBatches, encodeBase64InBatches } from "./base64-batching";
 

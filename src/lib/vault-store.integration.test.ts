@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const disk = vi.hoisted(() => ({
   blobs: new Map<string,string>(),
   publish: vi.fn(),
+  seal: vi.fn(),
+  unseal: vi.fn(),
 }));
 vi.mock("@capacitor/core",()=>({
   Capacitor:{isNativePlatform:()=>true},
@@ -11,6 +13,8 @@ vi.mock("@capacitor/core",()=>({
     ensurePrivateDir:async()=>({path:"private",nomedia:true}),
     getStorageSpace:async()=>({availableBytes:1024*1024*1024}),
     restoreFile:disk.publish,
+    sealVaultMetadata:disk.seal,
+    unsealVaultMetadata:disk.unseal,
   }),
 }));
 vi.mock("@capacitor/filesystem",()=>({
@@ -33,6 +37,19 @@ beforeEach(()=>{
   vi.stubGlobal("crypto",webcrypto);
   localStorage.clear();sessionStorage.clear();
   disk.blobs.clear();disk.publish.mockReset();
+  // Model a separate non-exported device key, retained across WebView reload.
+  // Real AndroidKeyStore behavior is tested in Android instrumentation.
+  const key = webcrypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  disk.seal.mockReset().mockImplementation(async ({metadata}:{metadata:string}) => {
+    const iv = webcrypto.getRandomValues(new Uint8Array(12));
+    const cipher = await webcrypto.subtle.encrypt({name:"AES-GCM",iv}, await key, new TextEncoder().encode(metadata));
+    return {iv:Buffer.from(iv).toString("base64"),ciphertext:Buffer.from(cipher).toString("base64")};
+  });
+  disk.unseal.mockReset().mockImplementation(async ({iv,ciphertext}:{iv:string;ciphertext:string}) => {
+    const clear = await webcrypto.subtle.decrypt(
+      {name:"AES-GCM",iv:Buffer.from(iv,"base64")},await key,Buffer.from(ciphertext,"base64"));
+    return {metadata:new TextDecoder().decode(clear)};
+  });
 });
 afterEach(()=>{vi.unstubAllGlobals();localStorage.clear();sessionStorage.clear();});
 const KEY="vault.store.v3";
@@ -54,6 +71,10 @@ it("encrypts real bytes, survives restart, changes PIN and restores only after a
   expect(encrypted).not.toBe(btoa(String.fromCharCode(...original)));
   expect(entry.cipher).toBeUndefined();
   expect(localStorage.getItem(KEY)).not.toContain(encrypted);
+  const protectedRecord = JSON.parse(localStorage.getItem(KEY)!).crypto;
+  expect(protectedRecord.format).toBe("android-keystore-v1");
+  expect(protectedRecord).not.toHaveProperty("verifier");
+  expect(protectedRecord).not.toHaveProperty("wrappedKey");
   safePin.lock();
   await expect(vault.decryptFile(entry)).rejects.toThrow("locked");
   vi.resetModules();
@@ -167,4 +188,58 @@ it("does not treat a damaged legacy PIN record as permission to create a fresh e
   expect(await changeSafePin("1234","5678")).toBe(false);
   expect(localStorage.getItem(KEY)).toBeNull();
   expect(localStorage.getItem("vault.safe.pin.v1")).toBe("broken");
+});
+
+it("migrates a real legacy PIN only after authentication, preserving the old index on storage failure", async () => {
+  const {initVaultSecrets,encryptBytes} = await import("./crypto");
+  const {secrets,fileKey} = await initVaultSecrets("1234");
+  const payload = new Uint8Array(original);
+  const encrypted = await encryptBytes(payload.buffer,fileKey);
+  const entry = {id:"file1",name:"photo.jpg",size:original.length,type:"image/jpeg",addedAt:1,
+    iv:encrypted.iv,blobPath:"nova_vault/folder1/file1.enc"};
+  disk.blobs.set(entry.blobPath,encrypted.cipher);
+  const before = JSON.stringify({folders:[{id:"folder1",name:"Private",createdAt:1,files:[entry]}],crypto:secrets});
+  localStorage.setItem(KEY,before);
+  const {vault} = await import("./vault-store");
+  expect(await vault.verifyPassword("0000")).toBe(false);
+  expect(disk.seal).not.toHaveBeenCalled();
+  expect(localStorage.getItem(KEY)).toBe(before);
+  disk.seal.mockRejectedValueOnce(new Error("Keystore unavailable"));
+  await expect(vault.verifyPassword("1234")).rejects.toThrow("Keystore unavailable");
+  expect(vault.isUnlocked()).toBe(false);
+  expect(localStorage.getItem(KEY)).toBe(before);
+  const realSet = Storage.prototype.setItem;
+  const spy = vi.spyOn(Storage.prototype,"setItem").mockImplementation(function(this:Storage,k:string,v:string) {
+    if(k===KEY)throw Error("storage quota");
+    return realSet.call(this,k,v);
+  });
+  try {
+    await expect(vault.verifyPassword("1234")).rejects.toThrow("storage quota");
+    expect(vault.isUnlocked()).toBe(false);
+    expect(localStorage.getItem(KEY)).toBe(before);
+  } finally {spy.mockRestore();}
+  expect(await vault.verifyPassword("1234")).toBe(true);
+  const protectedIndex = JSON.parse(localStorage.getItem(KEY)!);
+  expect(protectedIndex.crypto.format).toBe("android-keystore-v1");
+  expect(protectedIndex.crypto).not.toHaveProperty("verifier");
+  expect(protectedIndex.folders[0].files[0]).toEqual(entry);
+  expect(disk.blobs.get(entry.blobPath)).toBe(encrypted.cipher);
+  const {readFileBytes}=await import("./file-bytes");
+  expect([...new Uint8Array(await readFileBytes(await vault.decryptFile(entry)))]).toEqual(original);
+  vault.lock();
+  vi.resetModules();
+  const restarted=(await import("./vault-store")).vault;
+  disk.unseal.mockRejectedValueOnce(new Error("Device key missing"));
+  await expect(restarted.verifyPassword("1234")).rejects.toThrow("Device key missing");
+  expect(restarted.isUnlocked()).toBe(false);
+  expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual(protectedIndex);
+  expect(await restarted.verifyPassword("1234")).toBe(true);
+}, 20000);
+
+it("never writes new legacy metadata when Android protection fails", async () => {
+  const {vault}=await import("./vault-store");
+  disk.seal.mockRejectedValueOnce(new Error("Keystore unavailable"));
+  await expect(vault.setInitialPassword("1234")).rejects.toThrow("Keystore unavailable");
+  expect(vault.isUnlocked()).toBe(false);
+  expect(localStorage.getItem(KEY)).toBeNull();
 });

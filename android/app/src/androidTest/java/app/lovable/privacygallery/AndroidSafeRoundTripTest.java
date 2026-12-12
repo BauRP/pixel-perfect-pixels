@@ -166,6 +166,10 @@ public final class AndroidSafeRoundTripTest {
                     "'[data-safe-pin-stage=confirm]')");
             enterPin();
             until("Safe unlocked", "!!document.querySelector('[data-safe-create-folder]')");
+            assertTrue("PIN verifier must be protected by Android Keystore", js(
+                    "(function(){var c=JSON.parse(localStorage.getItem('vault.store.v3')||'{}').crypto;" +
+                    "return !!(c&&c.format==='android-keystore-v1'&&c.iv&&c.ciphertext&&" +
+                    "!c.verifier&&!c.wrappedKey&&!c.salt);})()"));
             assertTrue(js("(function(){document.querySelector(" +
                     "'[data-safe-create-folder]').click();return true;})()"));
             until("folder name input", "!!document.querySelector('[data-safe-folder-name]')");

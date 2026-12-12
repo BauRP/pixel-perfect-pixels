@@ -1,3 +1,5 @@
+import { isDeviceBoundVaultRecord, isLegacyVaultSecrets } from "./vault-key-record";
+
 /**
  * A failed persistence write must never change the in-memory index. Any
  * caller deleting encrypted files can safely start disk deletion only
@@ -69,13 +71,8 @@ export function parseVaultMetadata<T extends { folders: unknown[]; unlocked: boo
   if (new Set(folderIds).size !== folderIds.length)
     throw new Error("Duplicate Safe folder identifiers");
   if (fields.crypto !== undefined && fields.crypto !== null) {
-    if (typeof fields.crypto !== "object" || Array.isArray(fields.crypto))
-      throw new Error("Invalid Safe crypto metadata");
-    const secrets = fields.crypto as Record<string, unknown>;
-    if (!["salt", "wrappedKey", "wrapIv", "verifier", "verifierIv"].every(
-      k => typeof secrets[k] === "string" && (secrets[k] as string).length > 0,
-    ) || !Number.isFinite(secrets.iterations) || (secrets.iterations as number) <= 0)
-      throw new Error("Incomplete Safe crypto metadata");
+    if (!isDeviceBoundVaultRecord(fields.crypto) && !isLegacyVaultSecrets(fields.crypto))
+      throw new Error("Incomplete or unknown Safe crypto metadata");
   }
   if (fileIds.size > 0 && (fields.crypto === undefined || fields.crypto === null))
     throw new Error("Safe encrypted files exist without keys");
