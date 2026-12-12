@@ -145,6 +145,9 @@ jobs:
           # despite the Android Settings baseline painting correctly.
           emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -partition-size 4096
           script: NOVA_EXPECTED_API=${{ matrix.api }} NOVA_EXPECTED_ABI=x86_64 bash scripts/run_android_emulator_tests.sh
+      - name: Reject private bridge payloads before evidence upload
+        if: always()
+        run: python3 scripts/check_bridge_log_privacy.py emulator-diagnostics
       - name: Preserve independent AOSP evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -249,6 +252,9 @@ jobs:
           # The runner executes each script line in a fresh shell.
           # Use ONE script to retain the working directory and fail atomically.
           script: NOVA_EXPECTED_API=${{ matrix.api }} NOVA_EXPECTED_ABI=${{ matrix.api == 27 && steps.api27-image.outputs.arch || 'x86_64' }} bash scripts/run_android_emulator_tests.sh
+      - name: Reject private bridge payloads before evidence upload
+        if: always()
+        run: python3 scripts/check_bridge_log_privacy.py emulator-diagnostics
       - name: Preserve emulator screenshots and boot diagnostics
         if: always()
         uses: actions/upload-artifact@v4

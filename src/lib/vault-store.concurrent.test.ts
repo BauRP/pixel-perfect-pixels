@@ -97,10 +97,12 @@ describe("real Safe operations reject stale crypto results", () => {
     const folder = vault.createFolder("Private");
     let finish!: (bytes: ArrayBuffer) => void;
     const nextRead = vi.fn(async () => new Uint8Array([4, 5, 6]).buffer);
-    const first = { name: "first.jpg", type: "image/jpeg", size: 3,
-      arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) } as File;
-    const second = { name: "second.mp4", type: "video/mp4", size: 3,
-      arrayBuffer: nextRead } as File;
+    const first = Object.assign(new File([new Uint8Array(3)], "first.jpg", { type: "image/jpeg" }), {
+      arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }),
+    });
+    const second = Object.assign(new File([new Uint8Array(3)], "second.mp4", { type: "video/mp4" }), {
+      arrayBuffer: nextRead,
+    });
     const pending = vault.addFiles(folder, [first, second]);
     // The first file's read is suspended, so there is no need to process
     // the second file after a lock.

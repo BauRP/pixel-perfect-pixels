@@ -4,6 +4,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class BootRecoveryPolicyTest {
+    @Test public void unavailablePaintOnlyOffersExplicitRetryAfterExistingDeadline() {
+        String home = "https://localhost/#/";
+        assertTrue(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,false,false,true,home,45000));
+        assertTrue(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(37,true,false,false,true,home,60000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(24,true,false,false,true,home,45000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,false,false,false,true,home,45000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,true,false,true,home,45000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,false,true,true,home,45000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,false,false,false,home,45000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,false,false,true,home,44999));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,false,false,true,"https://localhost/#/safe",45000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,false,false,true,"https://localhost/#/settings",45000));
+        assertFalse(BootRecoveryPolicy.canOfferUnverifiedPaintRetry(29,true,false,false,true,null,45000));
+    }
+
     @Test public void rendererObservationCoversReproducedMatrix361FailuresOnly() {
         for (int sdk : new int[]{29,30,31,33}) {
             assertTrue(BootRecoveryPolicy.observeLegacyRendererOnEmulator(sdk, true));

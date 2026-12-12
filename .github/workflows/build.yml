@@ -186,7 +186,7 @@ jobs:
             fi
             ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug --stacktrace --no-daemon --warning-mode all
             if [[ "$GITHUB_REF_NAME" == chatgpt/nova-gallery-* ]]; then
-              signer="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | awk '/^Signer #1 certificate SHA-256 digest: / {print $NF}')"
+              signer="$(java --class-path "$ANDROID_HOME/build-tools/37.0.0/lib/apksigner.jar" ../scripts/VerifyApkSigner.java app/build/outputs/apk/debug/app-debug.apk)"
               [[ "$signer" =~ ^[0-9a-f]{64}$ ]] || { echo "Cannot verify preview signer"; exit 1; }
               configured=0
               if [[ -n "${NOVA_PREVIEW_KEYSTORE_PATH:-}" ]]; then

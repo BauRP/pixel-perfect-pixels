@@ -149,6 +149,16 @@ public final class BootRecoveryPolicy {
         return !verified && now >= previous ? now : previous;
     }
 
+    /** The absence of a confirmed PixelCopy sample is not a blank verdict.
+     * After the original first-paint deadline, offer a non-modal, explicitly
+     * user-controlled retry only on an untouched foreground home document.
+     * No automatic reload, no extra sample budget, no private route. */
+    public static boolean canOfferUnverifiedPaintRetry(int sdk, boolean acceptedLayout,
+            boolean paintVerified, boolean interacted, boolean foreground, String url, long ageMs) {
+        return sdk >= 26 && acceptedLayout && !paintVerified && !interacted
+                && foreground && isInitialGalleryUrl(url) && ageMs >= 45_000L;
+    }
+
     /** A pending earliest paint check must not be pushed back by layout churn. */
     public static boolean canSchedulePaint(boolean valid, boolean verified,
                                            boolean scheduled, long ageMs) {

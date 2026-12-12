@@ -72,6 +72,11 @@ public class MainActivity extends BridgeActivity {
     private int recoveryWebAccessibility;
     private boolean softwarePaintRetryAttempted = false;
     private boolean initialPaintVerified = false;
+    // A missing/failed PixelCopy callback must not leave an accepted
+    // startup document without a user-controlled way to retry. This small
+    // native control is separate from a confirmed-blank full-screen overlay.
+    private Button unverifiedPaintRetry;
+    private final Runnable unverifiedPaintDeadline = this::offerUnverifiedPaintRetry;
     // PixelCopy is asynchronous. A screenshot from before a rotation,
     // permission dialog or focus change cannot authorize a recovery reload.
     private volatile long paintWindowGeneration;
@@ -93,6 +98,7 @@ public class MainActivity extends BridgeActivity {
     }
     /** Existing bounded reloads must not retain proof from the old document. */
     private void retireBootDocument() {
+        retireUnverifiedPaintRetry();
         retireWindowGeneration();
         galleryUiReady = false;
         currentLayoutValid = false;
@@ -369,6 +375,7 @@ public class MainActivity extends BridgeActivity {
                         }
                         missingTabsGeneration = -1L;
                         initialPaintVerified = true;
+                        retireUnverifiedPaintRetry();
                         Log.i("NovaGalleryBoot", "First gallery compositor frame confirmed");
                         return;
                     }
@@ -526,17 +533,115 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-        // Never take away a gallery the owner has started interacting with.
-        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
-            startupUserInteracted = true;
+        // A tap outside the explicit Retry control is genuine gallery use,
+        // not permission to replace the Activity. Never steal that input.
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            Rect bounds = new Rect();
+            boolean retryTap = unverifiedPaintRetry != null
+                    && unverifiedPaintRetry.getGlobalVisibleRect(bounds)
+                    && bounds.contains((int) event.getRawX(), (int) event.getRawY());
+            if (!retryTap) {
+                startupUserInteracted = true;
+                retireUnverifiedPaintRetry();
+            }
+        }
         return super.dispatchTouchEvent(event);
     }
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
-        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN)
-            startupUserInteracted = true;
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+            int key = event.getKeyCode();
+            boolean retryActivation = unverifiedPaintRetry != null
+                    && unverifiedPaintRetry.hasFocus()
+                    && (key == android.view.KeyEvent.KEYCODE_ENTER
+                        || key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                        || key == android.view.KeyEvent.KEYCODE_SPACE);
+            if (!retryActivation) {
+                startupUserInteracted = true;
+                retireUnverifiedPaintRetry();
+            }
+        }
         return super.dispatchKeyEvent(event);
+    }
+
+    private boolean eligibleForUnverifiedPaintRetry(WebView web) {
+        return web != null && !isFinishing() && !isDestroyed()
+                && !manualRetryInProgress && !startupRecreationInProgress
+                && bootRecoveryView == null && galleryUiReady
+                && BootRecoveryPolicy.canOfferUnverifiedPaintRetry(
+                        Build.VERSION.SDK_INT, everAcceptedGalleryLayout,
+                        initialPaintVerified, startupUserInteracted,
+                        activityResumed && hasWindowFocus(), web.getUrl(),
+                        SystemClock.elapsedRealtime() - paintAttemptStartedAt);
+    }
+
+    private void retireUnverifiedPaintRetry() {
+        mainHandler.removeCallbacks(unverifiedPaintDeadline);
+        Button retry = unverifiedPaintRetry;
+        unverifiedPaintRetry = null;
+        if (retry != null && retry.getParent() instanceof ViewGroup) {
+            ((ViewGroup) retry.getParent()).removeView(retry);
+        }
+    }
+
+    private void scheduleUnverifiedPaintRetry() {
+        WebView web = getBridge() == null ? null : getBridge().getWebView();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || initialPaintVerified
+                || startupUserInteracted || !galleryUiReady || web == null
+                || !BootRecoveryPolicy.isInitialGalleryUrl(web.getUrl())
+                || bootRecoveryView != null || manualRetryInProgress || startupRecreationInProgress) {
+            retireUnverifiedPaintRetry();
+            return;
+        }
+        if (unverifiedPaintRetry != null) return;
+        // Repeated layout reports never extend the original document deadline.
+        mainHandler.removeCallbacks(unverifiedPaintDeadline);
+        long remaining = Math.max(0L, 45_000L -
+                (SystemClock.elapsedRealtime() - paintAttemptStartedAt));
+        mainHandler.postDelayed(unverifiedPaintDeadline, remaining);
+    }
+
+    private void offerUnverifiedPaintRetry() {
+        WebView web = getBridge() == null ? null : getBridge().getWebView();
+        if (unverifiedPaintRetry != null || !eligibleForUnverifiedPaintRetry(web)) return;
+        FrameLayout container = findViewById(android.R.id.content);
+        if (container == null) return;
+        Button retry = new Button(this);
+        retry.setTag("nova-unverified-paint-retry");
+        retry.setText("Retry opening gallery");
+        retry.setAllCaps(false);
+        retry.setMinHeight(dp(48));
+        FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        Insets safe = paintSystemInsets(getWindow().getDecorView());
+        placement.topMargin = dp(8) + (safe == null ? 0 : safe.top);
+        placement.rightMargin = dp(8) + (safe == null ? 0 : safe.right);
+        placement.leftMargin = dp(8) + (safe == null ? 0 : safe.left);
+        retry.setOnClickListener(view -> {
+            // Revalidate the current document at the explicit user action.
+            if (unverifiedPaintRetry != retry || getBridge() == null
+                    || getBridge().getWebView() != web || !eligibleForUnverifiedPaintRetry(web)) {
+                retireUnverifiedPaintRetry();
+                return;
+            }
+            manualRetryInProgress = true;
+            automaticStartupRecreationUsed = false;
+            retry.setEnabled(false);
+            mainHandler.removeCallbacks(localBootRecovery);
+            mainHandler.removeCallbacks(nativeBootFallback);
+            cancelPaintVerification();
+            try { recreate(); }
+            catch (RuntimeException unavailable) {
+                manualRetryInProgress = false;
+                retry.setEnabled(true);
+                Log.w("NovaGalleryBoot", "Manual unverified-paint retry unavailable");
+            }
+        });
+        unverifiedPaintRetry = retry;
+        container.addView(retry, placement);
+        Log.w("NovaGalleryBoot", "Startup paint unverified at deadline; optional native Retry");
     }
 
     private void schedulePaintVerification() {
@@ -560,6 +665,7 @@ public class MainActivity extends BridgeActivity {
      */
     private void showNativeBootFallback() {
         if (isFinishing() || isDestroyed() || galleryUiReady || bootRecoveryView != null) return;
+        retireUnverifiedPaintRetry();
         if (!activityResumed || !hasWindowFocus()) {
             bootFallbackAwaitingFocus = true;
             return;
@@ -763,6 +869,7 @@ public class MainActivity extends BridgeActivity {
                     recoveryWebView = null;
                 }
             }
+            scheduleUnverifiedPaintRetry();
             processed.run();
         })) unavailable.accept("LAYOUT_WINDOW_INACTIVE");
     }
@@ -1163,6 +1270,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         activityResumed = false;
+        retireUnverifiedPaintRetry();
         retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
@@ -1173,6 +1281,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        retireUnverifiedPaintRetry();
         retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
@@ -1185,6 +1294,7 @@ public class MainActivity extends BridgeActivity {
     public void onMultiWindowModeChanged(boolean inMultiWindowMode,
                                          Configuration newConfig) {
         super.onMultiWindowModeChanged(inMultiWindowMode, newConfig);
+        retireUnverifiedPaintRetry();
         retireWindowGeneration();
         currentLayoutValid = false;
         latestUiLayout = null;
@@ -1202,6 +1312,7 @@ public class MainActivity extends BridgeActivity {
         // onPause/onResume/configuration still independently retire it.
         if (lastReportedWindowFocus != null && lastReportedWindowFocus == hasFocus) return;
         lastReportedWindowFocus = hasFocus;
+        retireUnverifiedPaintRetry();
         retireWindowGeneration();
         // Focus can change without a pause or resize (e.g. system dialogs).
         // The old accepted geometry cannot authorize a fresh paint sample.
@@ -1230,6 +1341,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         activityResumed = false;
+        retireUnverifiedPaintRetry();
         retireWindowGeneration();
         cancelPaintVerification();
         mainHandler.removeCallbacksAndMessages(null);
