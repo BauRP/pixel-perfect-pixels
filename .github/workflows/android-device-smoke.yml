@@ -47,7 +47,7 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       - name: Test real Android boot failure classification
         run: python3 -m unittest discover -s scripts -p 'test_android_*.py'
-      - run: bun install
+      - run: bun install --frozen-lockfile
       - name: Unit-test actual system navigation geometry
         run: bunx vitest run src/lib/gallery-geometry.test.ts src/lib/insets-math.test.ts src/lib/native-startup-state.test.ts src/lib/adaptive-grid-columns.test.ts src/lib/vault-transaction.test.ts
       - name: Verify screenshot classifier on dark, light and blank screens

@@ -58,7 +58,7 @@ jobs:
       - name: Test and build offline Android UI
         run: |
           set -euo pipefail
-          bun install
+          bun install --frozen-lockfile
           bunx vitest run
           bun run build:capacitor
           python3 scripts/check_legacy_webview.py

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readVaultCipherBytes, verifyVaultCipherStream, writeVaultCipherChunks, VAULT_CHUNK_BYTES } from "./vault-cipher-stream";
+import { readVaultCipherBytes, verifyVaultCipherStream, writeVaultCipherChunks, writeVaultCipherBytes, verifyVaultCipherBytes, VAULT_CHUNK_BYTES } from "./vault-cipher-stream";
 
 function callbackStream() {
   let callback!: (chunk:{data:string}|null,error?:unknown)=>void;
@@ -60,5 +60,34 @@ describe("bounded existing-format Safe ciphertext transfer",()=>{
       a.send("");b.send("");
       const ok=verifyVaultCipherStream(c.start,"AQID",()=>{});c.send("AQID");c.send("");await ok;
     }finally{vi.useRealTimers();}
+  });
+});
+
+describe("raw ciphertext transfer without a whole Base64 allocation", () => {
+  it("preserves every byte, including a non-aligned final chunk", async () => {
+    const bytes = new Uint8Array(VAULT_CHUNK_BYTES + 5);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = i & 255;
+    const chunks: string[] = [];
+    await writeVaultCipherBytes(bytes.buffer, async (data, append) => {
+      expect(append).toBe(chunks.length > 0);
+      expect(data.length).toBeLessThanOrEqual(VAULT_CHUNK_BYTES / 3 * 4);
+      chunks.push(data);
+    }, () => {});
+    expect(chunks).toHaveLength(2);
+    const s = callbackStream();
+    const verified = verifyVaultCipherBytes(s.start, bytes.buffer, () => {});
+    for (const chunk of chunks) s.send(chunk);
+    s.send("");
+    await verified;
+    expect(atob(chunks[1]).length).toBe(5);
+  });
+  it("rejects corrupted raw readback without accepting an incomplete file", async () => {
+    const bytes = new Uint8Array(16);
+    const s = callbackStream();
+    const pending = verifyVaultCipherBytes(s.start, bytes.buffer, () => {});
+    const rejected = expect(pending).rejects.toThrow("could not be verified");
+    s.send(btoa("1234567890123456"));
+    s.send("");
+    await rejected;
   });
 });

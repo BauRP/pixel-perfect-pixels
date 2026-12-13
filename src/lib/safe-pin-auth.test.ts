@@ -141,8 +141,8 @@ describe("Safe PIN change from settings", () => {
 });
 
 describe("cancelled PIN authorization", () => {
-  it("never starts AES unlock after locking during the preliminary UI hash", async () => {
-    const {ui, secured} = controls();
+  it("never creates a key after locking during a legacy-only PIN hash", async () => {
+    const {ui, secured} = controls({hasCrypto:false});
     let finish!: (accepted: boolean) => void;
     ui.verify.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
     const attempt = unlockSafeWithPin("1234", ui, secured);
@@ -153,6 +153,13 @@ describe("cancelled PIN authorization", () => {
     expect(secured.setInitialPassword).not.toHaveBeenCalled();
     expect(secured.isUnlocked()).toBe(false);
     expect(await unlockSafeWithPin("1234", ui, secured)).toBe(true);
+  });
+  it("does not consult a legacy fast hash when the encrypted key exists", async () => {
+    const {ui,secured}=controls({uiPassword:"1111",cryptoPassword:"1234"});
+    ui.verify.mockRejectedValueOnce(new Error("Legacy verifier unavailable"));
+    expect(await unlockSafeWithPin("1234",ui,secured)).toBe(true);
+    expect(ui.verify).not.toHaveBeenCalled();
+    expect(secured.verifyPassword).toHaveBeenCalledWith("1234");
   });
   it("does not initialize a new encryption key after cancelling legacy PIN verification", async () => {
     const {ui, secured} = controls({hasCrypto:false});

@@ -43,10 +43,8 @@ jobs:
         run: python3 scripts/check_android_compat.py
       - name: Build Android 17-compatible debug APK
         run: |
-          # Match the successfully verified APK workflow. The repository's
-          # lockfile is not frozen-compatible with Bun 1.3.2 yet; freezing
-          # it stops the SDK 37 experiment before the Android compiler runs.
-          bun install
+          # All Android workflows share the reviewed committed lock.
+          bun install --frozen-lockfile
           bun run build:capacitor
           python3 scripts/check_legacy_webview.py
           cd android

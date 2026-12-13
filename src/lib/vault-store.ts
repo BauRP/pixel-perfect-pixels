@@ -7,7 +7,7 @@ import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { readFileBytes } from "./file-bytes";
 import { matchesCanonicalBase64 } from "./base64-batching";
 import { VAULT_STREAM_MIN_BYTES, VAULT_CHUNK_BYTES, writeVaultCipherChunks,
-  verifyVaultCipherStream, readVaultCipherBytes } from "./vault-cipher-stream";
+  verifyVaultCipherStream, writeVaultCipherBytes, verifyVaultCipherBytes, readVaultCipherBytes } from "./vault-cipher-stream";
 import { isNative, ensurePrivateVaultDir, getNativeStorageFreeBytes } from "./native-vault";
 import { safeImportHasSpace } from "./safe-import-space";
 import {
@@ -15,6 +15,7 @@ import {
   unlockVault,
   rewrapWithNewPassword,
   encryptBytes,
+  encryptCipherBytes,
   decryptBytes,
   decryptCipherBytes,
 } from "./crypto";
@@ -343,44 +344,56 @@ export const vault = {
           if (!safeImportHasSpace(free, [f.size]))
             throw new Error("Not enough device storage to safely import into Safe");
         }
+        const native = isNative();
+        const largeNative = native && f.size >= VAULT_STREAM_MIN_BYTES;
         const buf = await readFileBytes(f);
-        // The read owns a fresh plaintext buffer, not the caller's File.
-        // Clear it on every exit, including lock, size mismatch and crypto
-        // failure, before waiting on any native ciphertext write/readback.
-        const { iv, cipher } = await (async () => {
+        // Keep the complete WebCrypto buffers only as long as required.
+        // Large Android imports never encode a complete ciphertext string.
+        const result = await (async () => {
           try {
             assertCurrent();
             if (!Number.isSafeInteger(f.size) || f.size < 0 || buf.byteLength !== f.size)
               throw new Error("Selected file could not be read completely");
-            return await encryptBytes(buf, importKey, assertCurrent);
+            return largeNative
+              ? await encryptCipherBytes(buf, importKey, assertCurrent)
+              : await encryptBytes(buf, importKey, assertCurrent);
           } finally { new Uint8Array(buf).fill(0); }
         })();
+        const iv = result.iv;
         assertCurrent();
         const id = createSecureId();
         let blobPath: string | undefined;
-        let inlineCipher: string | undefined = cipher;
-        if (isNative()) {
-          // Reserve the unique path *before* attempting a native write:
-          // Filesystem.writeFile can create a partial blob and then reject.
-          // A rejected/aborted import must clean up that partial ciphertext.
+        let inlineCipher = "cipher" in result ? result.cipher : undefined;
+        if (native) {
           blobPath = `${VAULT_DIR}/${folderId}/${id}.enc`;
           writtenBlobs.push(blobPath);
-          await writeBlob(folderId, id, cipher, assertCurrent);
-          assertCurrent();
-          // Verify the actual private file before publishing the index.
-          // Large ciphertext is checked in a single native stream without
-          // a full second Base64 reply. Small files retain the exact check.
-          if (cipher.length >= VAULT_STREAM_MIN_BYTES / 3 * 4) {
-            const path = blobPath;
-            await verifyVaultCipherStream(
-              callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
-              cipher, assertCurrent,
-            );
+          const path = blobPath;
+          if ("bytes" in result) {
+            try {
+              await writeVaultCipherBytes(result.bytes, (data, append) => append
+                ? Filesystem.appendFile({ path, data, directory: Directory.Data })
+                : Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true }),
+                assertCurrent);
+              await verifyVaultCipherBytes(
+                callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
+                result.bytes, assertCurrent,
+              );
+            } finally { new Uint8Array(result.bytes).fill(0); }
           } else {
-            const storedCipher = await readBlob(blobPath);
+            const cipher = result.cipher;
+            await writeBlob(folderId, id, cipher, assertCurrent);
             assertCurrent();
-            if (!(await matchesCanonicalBase64(storedCipher, cipher, assertCurrent)))
-              throw new Error("Encrypted Safe copy could not be verified");
+            if (cipher.length >= VAULT_STREAM_MIN_BYTES / 3 * 4) {
+              await verifyVaultCipherStream(
+                callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
+                cipher, assertCurrent,
+              );
+            } else {
+              const storedCipher = await readBlob(path);
+              assertCurrent();
+              if (!(await matchesCanonicalBase64(storedCipher, cipher, assertCurrent)))
+                throw new Error("Encrypted Safe copy could not be verified");
+            }
           }
           assertCurrent();
           inlineCipher = undefined;

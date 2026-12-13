@@ -1,3 +1,5 @@
+import { encodeBase64InBatches } from "./base64-batching";
+
 /** Bounded native transfers for the existing raw AES-GCM ciphertext.
  * Each bridge message is independently encoded Base64. WebCrypto still
  * requires a complete buffer for AES-GCM; no file format changes here. */
@@ -16,6 +18,26 @@ export async function writeVaultCipherChunks(
   for (let offset = 0; offset < canonical.length; offset += CHUNK_CHARS) {
     assertCurrent();
     await write(canonical.slice(offset, offset + CHUNK_CHARS), offset !== 0);
+    assertCurrent();
+  }
+}
+
+/** No complete Base64 string for a large native import. */
+export async function writeVaultCipherBytes(
+  ciphertext: ArrayBuffer,
+  write: (data: string, append: boolean) => Promise<unknown>,
+  assertCurrent: () => void,
+): Promise<void> {
+  const input = new Uint8Array(ciphertext);
+  if (input.length < 16) throw Error("Invalid encrypted Safe data");
+  for (let offset = 0; offset < input.length; offset += VAULT_CHUNK_BYTES) {
+    assertCurrent();
+    const data = await encodeBase64InBatches(
+      input.subarray(offset, Math.min(offset + VAULT_CHUNK_BYTES, input.length)),
+      192 * 1024, assertCurrent,
+    );
+    assertCurrent();
+    await write(data, offset !== 0);
     assertCurrent();
   }
 }
@@ -119,6 +141,28 @@ export function verifyVaultCipherStream(
     },
     finish() {},
     release() { expected = ""; },
+  }, assertCurrent, deadlineMs);
+}
+
+/** Compare native readback directly against the original AES-GCM bytes. */
+export function verifyVaultCipherBytes(
+  start: Start, ciphertext: ArrayBuffer, assertCurrent: () => void, deadlineMs?: number,
+): Promise<void> {
+  let expected: Uint8Array | undefined = new Uint8Array(ciphertext);
+  const length = expected.length;
+  if (length < 16) return Promise.reject(Error("Invalid encrypted Safe data"));
+  // A timed-out native callback must not retain the original large buffer.
+  ciphertext = new ArrayBuffer(0);
+  return readVaultCipher(start, length, {
+    consume(binary, offset) {
+      if (!expected) throw Error("Encrypted Safe read retired");
+      for (let i = 0; i < binary.length; i++) {
+        if (binary.charCodeAt(i) !== expected[offset + i])
+          throw Error("Encrypted Safe copy could not be verified");
+      }
+    },
+    finish() {},
+    release() { expected = undefined; },
   }, assertCurrent, deadlineMs);
 }
 

@@ -57,10 +57,14 @@ export async function unlockSafeWithPin(
 ): Promise<boolean> {
   if (!/^\d{4}$/.test(pin)) return false;
   const generation = ui.captureAuthGeneration();
-  const uiAccepted = await ui.verify(pin);
-  // A lock while checking the UI hash must not start a NEW AES unlock.
-  if (!ui.isAuthGenerationCurrent(generation)) return false;
+  // The legacy fast verifier is needed ONLY for recovery of a PIN-only
+  // installation. Existing encrypted records authenticate with AES alone.
   if (!secured.hasPassword()) {
+    const uiAccepted = await ui.verify(pin);
+    if (!ui.isAuthGenerationCurrent(generation)) return false;
+    // Another setup may have completed during the asynchronous hash.
+    // Never attempt to replace its existing encryption key.
+    if (secured.hasPassword()) return false;
     if (!uiAccepted) {
       ui.lock();
       return false;
@@ -80,6 +84,7 @@ export async function unlockSafeWithPin(
   // A RAM-unlocked file key does not authorize an OLD UI PIN after a
   // password change. Verify the entered PIN against the CURRENT wrapped
   // AES key every time, even when a different session already unlocked it.
+  if (!ui.isAuthGenerationCurrent(generation)) return false;
   const keyAccepted = await secured.verifyPassword(pin);
   if (!ui.isAuthGenerationCurrent(generation)) return false;
   if (!keyAccepted || !secured.isUnlocked()) {

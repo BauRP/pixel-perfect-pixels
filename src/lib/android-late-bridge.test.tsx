@@ -3,11 +3,11 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
   native: false, addListener: vi.fn(), exitApp: vi.fn(),
-  check: vi.fn(), items: vi.fn(), request: vi.fn(), convert: vi.fn((s:string)=>s),
+  check: vi.fn(), items: vi.fn(), page: vi.fn(), request: vi.fn(), convert: vi.fn((s:string)=>s),
 }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {isNativePlatform:()=>mock.native, convertFileSrc:mock.convert},
-  registerPlugin:()=>({checkMediaPermission:mock.check,getMediaItems:mock.items,
+  registerPlugin:()=>({checkMediaPermission:mock.check,getMediaItems:mock.items,getMediaPage:mock.page,
     requestMediaPermission:mock.request}),
 }));
 vi.mock("@capacitor/app",()=>({App:{addListener:mock.addListener,exitApp:mock.exitApp}}));
@@ -22,8 +22,9 @@ it("recovers native back and media actions after late Android bridge attachment 
   vi.stubGlobal("showDirectoryPicker",picker);
   const inputClick=vi.spyOn(HTMLInputElement.prototype,"click");
   mock.check.mockResolvedValue({state:"granted"});
-  mock.items.mockResolvedValue({items:[{uri:"content://media/external/file/1",name:"photo.jpg",
-    mime:"image/jpeg",relativePath:"DCIM",size:3,mtime:1}]});
+  mock.page.mockResolvedValue({items:[{uri:"content://media/external/file/1",name:"photo.jpg",
+    mime:"image/jpeg",relativePath:"DCIM",size:3,mtime:1}], token:"12345678-1234-1234-1234-123456789abc",
+    offset:1, skippedRows:0, done:true, permissionChanged:false, permissionState:"granted"});
   let dispatch!:(value:{canGoBack:boolean})=>void;
   mock.addListener.mockRejectedValueOnce(new Error("not ready"))
     .mockImplementationOnce(async (_name,cb)=>{dispatch=cb;return {remove:async()=>{}};});
@@ -53,6 +54,8 @@ it("recovers native back and media actions after late Android bridge attachment 
     expect(mock.addListener).toHaveBeenCalledTimes(2);
     await deviceScan.scan();
     expect(deviceScan.getAuthorizedAlbum("DCIM")?.items).toHaveLength(1);
+    expect(mock.page).toHaveBeenCalledWith({token:undefined,offset:0});
+    expect(mock.items).not.toHaveBeenCalled();
     expect(picker).not.toHaveBeenCalled();
     mock.native=false;
     expect(deviceScan.getAuthorizedAlbum("DCIM")).toBeUndefined();

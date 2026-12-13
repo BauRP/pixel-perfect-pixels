@@ -54,44 +54,8 @@ jobs:
       - name: Verify signed release readiness policy
         run: python3 -m unittest discover -s scripts -p 'test_release_readiness.py'
 
-      # Temporary exact artifact handoff, independent of mutable registry
-      # resolution. The inspected lock came from successful APK448.
-      # Remove once its immutable Git blob is committed to this branch.
-      - name: Restore inspected dependency lock from APK448
-        if: github.ref == 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          expected_sha256=0cdbfb4524191930a49bad132d3350c5d78f024e349adbad38c546984f8f313b
-          expected_blob=f7b0b3b8a77af3af006cdbb14cc9e0fc7c90044b
-          if [ "$(git rev-parse HEAD:bun.lock)" != "$expected_blob" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16611834709/zip" > "$RUNNER_TEMP/nova-reviewed-lock.zip"
-            unzip -p "$RUNNER_TEMP/nova-reviewed-lock.zip" bun.lock > "$RUNNER_TEMP/nova-reviewed.lock"
-            test "$(sha256sum "$RUNNER_TEMP/nova-reviewed.lock" | cut -d' ' -f1)" = "$expected_sha256"
-            test "$(git hash-object "$RUNNER_TEMP/nova-reviewed.lock")" = "$expected_blob"
-            cp "$RUNNER_TEMP/nova-reviewed.lock" bun.lock
-          fi
-          test "$(sha256sum bun.lock | cut -d' ' -f1)" = "$expected_sha256"
-          receipt=$(python3 -c 'import base64,json; print(json.dumps({"content":base64.b64encode(open("bun.lock","rb").read()).decode("ascii"),"encoding":"base64"}))' | gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
-          test "$receipt" = "$expected_blob"
-          echo "Reviewed immutable lock blob: $receipt"
-
-      - name: Install reviewed frozen dependencies
-        if: github.ref == 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
+      - name: Install committed frozen dependencies
         run: bun install --frozen-lockfile
-
-      - name: Install dependencies on other branches
-        if: github.ref != 'refs/heads/chatgpt/nova-gallery-android7-17-fixes-20261031'
-        run: bun install
-
-      - name: Save resolved dependency lock for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: nova-resolved-bun-lock
-          path: bun.lock
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Audit type and lint quality (separate from APK acceptance)
         run: |

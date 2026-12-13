@@ -20,10 +20,19 @@
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. 🟢 **Android 17** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 11\. 🟢 **Стабильность запуска** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
-- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜ **55,56%** · 0 (5/9, критерии 8/9 существенно расширены; интеграция ещё не подтверждена)
+- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜⬜⬜ **55,56%** · 0 (5/9, lock зафиксирован, критерии 8/9 продвинуты; полное закрытие пока не подтверждено)
 
-**Программно завершено: 11/12 (11 — прежний функциональный срез; matrix406 выявила сбои API26, AOSP29 и AOSP33, текущая совместимость не полностью подтверждена). Общий индекс: 96,30%; предыдущий: 96,30%; изменение 0 п.п. №12: 5/9 реализованы, критерии 8/9 существенно расширены, но не завершены.** Не считать прежние 100% доказательством безопасности открытых дефектов или универсальной совместимости. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 11/12 (11 — прежний функциональный срез; matrix407 выявила сбои API26/AOSP29, текущая совместимость не полностью подтверждена). Общий индекс: 96,30%; предыдущий: 96,30%; изменение 0 п.п. №12: 5/9 реализованы; критерии 8/9 расширены, но не закрыты.** Не считать прежние 100% доказательством безопасности открытых дефектов или универсальной совместимости. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-13 — Astra №12: шестой пакет, committed lock, raw ciphertext, regression repairs
+
+- Exact source 9fbbd1c4: [APK449](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48971391984) FAIL at Vitest: 704/706 passed; TypeScript PASS, substantive ESLint gate PASS (0 substantive, 5512 formatting errors, 11 warnings). Frozen installation from reviewed artifact PASS and immutable blob receipt f7b0b3b8a77af3af006cdbb14cc9e0fc7c90044b. [SDK37-382](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48971392011) PASS. [matrix407](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/48971391952) 9/11 device PASS, AOSP33 recovered. AOSP29 two native SIGABRT with Skia Unknown mask format (Chrome_InProcGp), API26 cold launch failed despite Java/shell PASS. Original diagnostics archives 16616051046/16615957312 inspected: API26 has no cold-launch artifacts; do not infer precise cause. Preserve evidence and exit status on early failed launch command; no acceptance relaxation. No speculative renderer fix.
+- Commit the exact reviewed immutable lock blob (SHA256 0cdbfb4524191930a49bad132d3350c5d78f024e349adbad38c546984f8f313b) as bun.lock, remove temporary artifact download/transfer, use Bun 1.3.2 frozen install in all four Android workflows, including future signed candidate (no publication or secret change). Full lint debt remains visible under AGENTS2 no bulk reformat.
+- Repair both failing regression fixtures: late native bridge test now requires actual page protocol and asserts no legacy full scan; forged Safe descriptor must be rejected by index admission, and independent truncated real ciphertext tests stat/length preflight before allocating. Preserve existing security guards.
+- Large native imports >=4 MiB now use the existing AES-GCM raw ciphertext buffer and encode only each 768 KiB write; native readback compares bytes directly, never builds a whole ciphertext Base64 string. Same key, IV/tag, raw .enc format, transactional rollback and deletion guards; WebCrypto still needs full crypto buffers. Add direct roundtrip/nonaligned chunk and corruption regression tests; keep full native size validation.
+- Existing encrypted Safe PIN auth now bypasses legacy fast hash, uses current AES authority; legacy-only recovery still requires original hash and checks auth generation and absence of an AES record before setup. Regression fixture for existing key and unavailable old hash. No data/key format change.
+- #12 remains 5/9 (55.56%); new code, frozen lock and test repairs not equivalent to full lint or constant-memory crypto acceptance; exact criteria not rounded up. Overall 96.30%. New CI pending. Preview key and main authorization remain external. No main/production changes.
 
 ## 2026-12-12 — Astra №12: пятый пакет, bounded Safe transfers, MediaStore paging, quality gates
 

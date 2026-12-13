@@ -289,9 +289,16 @@ it("writes, verifies and decrypts a multi-megabyte Safe file via bounded native 
   expect(decrypted.every((byte,index)=>byte===input[index])).toBe(true);
   expect(disk.chunkReads).toHaveBeenCalledTimes(2);
   expect(disk.wholeReads).not.toHaveBeenCalled();
-  await expect(vault.decryptFile({...entry,size:entry.size+100_000_000})).rejects.toThrow("length");
+  // A forged descriptor must fail the index check before even stat/read.
+  await expect(vault.decryptFile({...entry,size:entry.size+100_000_000})).rejects.toThrow("Safe file no longer exists");
   expect(disk.chunkReads).toHaveBeenCalledTimes(2);
+  // A genuine indexed descriptor with a truncated native file must fail
+  // the stat preflight before allocating the ciphertext buffer.
   const cipher=disk.blobs.get(entry.blobPath)!;
+  disk.blobs.set(entry.blobPath,cipher.slice(0,-4));
+  await expect(vault.decryptFile(entry)).rejects.toThrow("length");
+  expect(disk.chunkReads).toHaveBeenCalledTimes(2);
+  disk.blobs.set(entry.blobPath,cipher);
   disk.blobs.set(entry.blobPath,(cipher[0]==="A"?"B":"A")+cipher.slice(1));
   await expect(vault.decryptFile(entry)).rejects.toThrow();
   expect(JSON.parse(localStorage.getItem(KEY)!).folders[0].files).toHaveLength(1);

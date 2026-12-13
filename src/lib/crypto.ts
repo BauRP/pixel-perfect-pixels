@@ -182,11 +182,21 @@ export async function encryptBytes(
   bytes: ArrayBuffer, key: CryptoKey,
   assertCurrent: () => void = () => {},
 ): Promise<{ iv: string; cipher: string }> {
+  const { iv, bytes: cipher } = await encryptCipherBytes(bytes, key, assertCurrent);
+  return { iv, cipher: await encodeBase64InBatches(cipher, 192 * 1024, assertCurrent) };
+}
+
+/** Same AES-GCM wire format; native large-file imports need no whole
+ * ciphertext Base64 string. Only their bounded write messages are encoded. */
+export async function encryptCipherBytes(
+  bytes: ArrayBuffer, key: CryptoKey,
+  assertCurrent: () => void = () => {},
+): Promise<{ iv: string; bytes: ArrayBuffer }> {
   assertCurrent();
   const iv = random(IV_BYTES);
   const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv: bs(iv) }, key, bytes);
   assertCurrent();
-  return { iv: toB64(iv), cipher: await encodeBase64InBatches(cipher, 192 * 1024, assertCurrent) };
+  return { iv: toB64(iv), bytes: cipher };
 }
 
 export async function decryptBytes(

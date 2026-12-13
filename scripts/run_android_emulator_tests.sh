@@ -118,7 +118,18 @@ cold_launch() {
   # Clear only this disposable emulator's log buffer before the first app
   # launch, so a previous PID cannot lend its readiness to this run.
   adb logcat -c || return 1
-  timeout 20s adb shell am start -W -n "$package/.MainActivity" > emulator-diagnostics/cold-launch.txt 2>&1 || return 1
+  # Preserve evidence even when Android's activity launch command itself
+  # times out or fails before the screenshot loop can start.
+  local launch_status=0
+  timeout 20s adb shell am start -W -n "$package/.MainActivity" > emulator-diagnostics/cold-launch.txt 2>&1 || launch_status=$?
+  if (( launch_status != 0 )); then
+    printf '\nlaunch_command_exit=%s\n' "$launch_status" >> emulator-diagnostics/cold-launch.txt
+    adb logcat -d -v threadtime > emulator-diagnostics/cold-launch-logcat.txt || true
+    adb exec-out screencap -p > emulator-diagnostics/cold-launch.png || true
+    adb shell dumpsys window > emulator-diagnostics/cold-launch-window.txt || true
+    echo "FAIL: cold launch command exited $launch_status before pixel verification"
+    return 1
+  fi
   for attempt in $(seq 1 20); do
     pid="$(adb shell pidof "$package" | tr -d '\r' | awk '{print $1}')" || pid=""
     focus="$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)"
