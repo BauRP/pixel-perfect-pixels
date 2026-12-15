@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarizeLint } from "./check_substantive_lint.mjs";
+import { summarizeLint, passesQualityBudget } from "./check_substantive_lint.mjs";
 
 test("separates visible formatting debt without ignoring code errors or fatal parser failures", () => {
   assert.deepEqual(summarizeLint([{messages:[
@@ -12,4 +12,13 @@ test("separates visible formatting debt without ignoring code errors or fatal pa
   assert.throws(()=>summarizeLint([]));
   assert.throws(()=>summarizeLint([{messages:null}]));
   assert.throws(()=>summarizeLint([{messages:[{severity:0}]}]));
+});
+
+test("blocks new lint debt and all substantive errors", () => {
+  const limits = { formatting: 100, warnings: 5 };
+  assert.equal(passesQualityBudget({formatting:100,warnings:5,substantive:0},limits),true);
+  assert.equal(passesQualityBudget({formatting:101,warnings:5,substantive:0},limits),false);
+  assert.equal(passesQualityBudget({formatting:0,warnings:6,substantive:0},limits),false);
+  assert.equal(passesQualityBudget({formatting:0,warnings:0,substantive:1},limits),false);
+  assert.throws(()=>passesQualityBudget({formatting:0,warnings:0,substantive:0},{formatting:-1,warnings:5}));
 });

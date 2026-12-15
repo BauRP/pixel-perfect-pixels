@@ -11,11 +11,15 @@ function validPermission(value: unknown): boolean {
 /** Consume one page at a time, under the original native cursor and grant.
  * Do not return a partial index or fall back to an unrestricted query. */
 export async function collectNativeMediaPages(
-  read: PageReader, assertCurrent: () => void, deadlineMs = 120_000,
-): Promise<NativeMediaIndex> {
+  read: PageReader,
+  assertCurrent: () => void,
+  deadlineMs = 120_000,
+  consume?: (rows: NativeMediaRow[]) => Promise<void>,
+): Promise<NativeMediaIndex & { rowCount?: number }> {
   let token: string | undefined;
   let offset = 0;
   let skippedRows = 0;
+  let rowCount = 0;
   let permission: NativeMediaPage["permissionState"];
   const items: NativeMediaRow[] = [];
   const started = Date.now();
@@ -28,36 +32,61 @@ export async function collectNativeMediaPages(
       timer = setTimeout(() => reject(Error("MediaStore page timed out")), Math.min(remaining, 25_000));
     });
     let page: NativeMediaPage;
-    try { page = await Promise.race([read({ token, offset }), deadline]); }
-    finally { if (timer !== undefined) clearTimeout(timer); }
+    try {
+      page = await Promise.race([read({ token, offset }), deadline]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
     assertCurrent();
     if (!page || !validPermission(page.permissionState) || typeof page.permissionChanged !== "boolean")
       // Route malformed grant receipts through the existing fail-closed
       // index consumer, which also invalidates cached access.
-      return {items:[],permissionChanged:true};
+      return { items: [], permissionChanged: true };
     if (page.permissionChanged || (permission !== undefined && page.permissionState !== permission))
-      return {items:[],permissionChanged:true,permissionState:page.permissionState};
+      return { items: [], permissionChanged: true, permissionState: page.permissionState };
     permission = page.permissionState;
     if (permission !== "granted" && permission !== "partial")
-      return {items:[],permissionChanged:true,permissionState:permission};
+      return { items: [], permissionChanged: true, permissionState: permission };
     const pageToken = page.token;
     const next = page.offset;
     const skipped = page.skippedRows;
-    if (typeof pageToken !== "string" || !/^[0-9a-f-]{36}$/.test(pageToken) ||
-        (token !== undefined && token !== pageToken) || typeof next !== "number" ||
-        !Number.isSafeInteger(next) || next < offset ||
-        !Array.isArray(page.items) || typeof skipped !== "number" ||
-        !Number.isSafeInteger(skipped) || skipped < 0 ||
-        page.items.length + skipped !== next - offset ||
-        next - offset > PAGE_ROWS || typeof page.done !== "boolean" ||
-        (!page.done && next - offset !== PAGE_ROWS))
+    if (
+      typeof pageToken !== "string" ||
+      !/^[0-9a-f-]{36}$/.test(pageToken) ||
+      (token !== undefined && token !== pageToken) ||
+      typeof next !== "number" ||
+      !Number.isSafeInteger(next) ||
+      next < offset ||
+      !Array.isArray(page.items) ||
+      typeof skipped !== "number" ||
+      !Number.isSafeInteger(skipped) ||
+      skipped < 0 ||
+      page.items.length + skipped !== next - offset ||
+      next - offset > PAGE_ROWS ||
+      typeof page.done !== "boolean" ||
+      (!page.done && next - offset !== PAGE_ROWS)
+    )
       throw Error("Incomplete or invalid MediaStore page");
-    for (const item of page.items) items.push(item);
+    if (consume) {
+      await consume(page.items);
+      assertCurrent();
+    } else {
+      for (const item of page.items) items.push(item);
+    }
+    rowCount += page.items.length;
     skippedRows += skipped;
     token = pageToken;
     offset = next;
-    if (page.done) return {items, skippedRows, permissionChanged:false, permissionState:permission};
+    if (page.done) {
+      return {
+        items,
+        skippedRows,
+        permissionChanged: false,
+        permissionState: permission,
+        ...(consume ? { rowCount } : {}),
+      };
+    }
     // Allow permission/lifecycle events and painting before the next page.
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 }

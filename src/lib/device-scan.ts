@@ -777,50 +777,12 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     return { status: "permission_denied", albums: [], errors: ["media permission not granted"], roots: [] };
   }
   assertCurrent();
-  // The shipped Android bridge supports the bounded snapshot protocol.
-  // Keep the existing browser/dev compatibility path; no runtime fallback
-  // to an unbounded full scan if an actual Android page fails.
-  const response = androidBuild
-    ? await collectNativeMediaPages(async request =>
-        (await import("./native-vault")).SecureVault.getMediaPage(request), assertCurrent)
-    : await readMediaIndex();
-  assertCurrent();
-  // Native permission is checked before and after the provider query. An
-  // explicit access change can also invalidate this entire JS operation.
-  if (version !== mediaAccessVersion || mediaAccessChanging)
-    return { status: "unavailable", albums: [], errors: [], roots: [] };
-  // A reported access change without a valid grant is not an authoritative
-  // media snapshot. Invalidate cached files as well as the displayed rows.
-  if ((response?.permissionChanged !== undefined && typeof response.permissionChanged !== "boolean") ||
-      (response?.permissionChanged === true && !isMediaPermissionState(response.permissionState)) ||
-      (response?.permissionState !== undefined && !isMediaPermissionState(response.permissionState))) {
-    mediaAccessNeedsRefresh = true;
-    dropRemovedThumbnails([]);
-    set({ albums: [], mediaPermission: "unknown" });
-    throw new Error("Invalid MediaStore permission receipt");
-  }
-  if (response?.permissionState !== undefined) {
-    const reported = response.permissionState;
-    if (response.permissionChanged === true || reported !== state.mediaPermission) {
-      // Native can report an access/lifecycle change while the coarse
-      // permission label remains full. Retire old row objects and their
-      // pending/cached bytes even in that case; a fresh index must replace them.
-      mediaAccessNeedsRefresh = true;
-      dropRemovedThumbnails([]);
-      set({ albums: [], mediaPermission: reported });
-      return { status: reported === "denied" ? "permission_denied" : "unavailable",
-        albums: [], errors: ["media permission changed during query"], roots: [] };
-    }
-  }
-  // A failed bridge response is not proof that all photos were deleted.
-  if (!response || !Array.isArray(response.items))
-    throw new Error("Android returned an invalid media list");
   const entries: { item: ScannedItem; path: string }[] = [];
   let invalidRows = 0;
   const acceptUri = createNativeMediaDeduplicator();
   const acceptedRows = new Map<string, ScannedItem>();
   const ambiguousRows = new Set<string>();
-  await processInBatches(response.items, (raw) => {
+  const consumeRows = (rows: unknown[]) => processInBatches(rows, (raw) => {
     const media = normalizeNativeMedia(raw);
     if (!media) { invalidRows++; return; }
     const kind = inferNativeMediaKind(media.mime, media.name);
@@ -876,13 +838,54 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
     acceptedRows.set(rowKey, item);
     entries.push({ path, item });
   }, 256, assertCurrent);
+  // The shipped Android bridge supports the bounded snapshot protocol.
+  // Keep the existing browser/dev compatibility path; no runtime fallback
+  // to an unbounded full scan if an actual Android page fails.
+  const response = androidBuild
+    ? await collectNativeMediaPages(async request =>
+        (await import("./native-vault")).SecureVault.getMediaPage(request), assertCurrent, 120_000, consumeRows)
+    : await readMediaIndex();
+  assertCurrent();
+  // Native permission is checked before and after the provider query. An
+  // explicit access change can also invalidate this entire JS operation.
+  if (version !== mediaAccessVersion || mediaAccessChanging)
+    return { status: "unavailable", albums: [], errors: [], roots: [] };
+  // A reported access change without a valid grant is not an authoritative
+  // media snapshot. Invalidate cached files as well as the displayed rows.
+  if ((response?.permissionChanged !== undefined && typeof response.permissionChanged !== "boolean") ||
+      (response?.permissionChanged === true && !isMediaPermissionState(response.permissionState)) ||
+      (response?.permissionState !== undefined && !isMediaPermissionState(response.permissionState))) {
+    mediaAccessNeedsRefresh = true;
+    dropRemovedThumbnails([]);
+    set({ albums: [], mediaPermission: "unknown" });
+    throw new Error("Invalid MediaStore permission receipt");
+  }
+  if (response?.permissionState !== undefined) {
+    const reported = response.permissionState;
+    if (response.permissionChanged === true || reported !== state.mediaPermission) {
+      // Native can report an access/lifecycle change while the coarse
+      // permission label remains full. Retire old row objects and their
+      // pending/cached bytes even in that case; a fresh index must replace them.
+      mediaAccessNeedsRefresh = true;
+      dropRemovedThumbnails([]);
+      set({ albums: [], mediaPermission: reported });
+      return { status: reported === "denied" ? "permission_denied" : "unavailable",
+        albums: [], errors: ["media permission changed during query"], roots: [] };
+    }
+  }
+  // A failed bridge response is not proof that all photos were deleted.
+  if (!response || !Array.isArray(response.items))
+    throw new Error("Android returned an invalid media list");
+  if (!androidBuild) await consumeRows(response.items);
   assertCurrent();
   const nativeSkippedRows = response.skippedRows === undefined ? 0 :
     typeof response.skippedRows === "number" ? response.skippedRows : NaN;
   const admitted = ambiguousRows.size === 0 ? entries :
     entries.filter(entry => !ambiguousRows.has(publicMediaRowKey(entry.item.nativeUri!)!));
   const status = classifyNativeRows(
-    response.items.length, invalidRows, admitted.length, nativeSkippedRows,
+    "rowCount" in response && typeof response.rowCount === "number"
+      ? response.rowCount : response.items.length,
+    invalidRows, admitted.length, nativeSkippedRows,
   );
   return { status, albums: status === "unavailable" ? [] : await groupMediaItemsInBatches(admitted, 256, assertCurrent),
     errors: status === "unavailable" ? ["Android returned only malformed media rows"] : [],

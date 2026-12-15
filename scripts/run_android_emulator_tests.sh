@@ -114,14 +114,28 @@ grant_smoke_media_permissions
 # Preserve the exact cold launch evidence even if the later suite succeeds.
 cold_launch() {
   local package=app.lovable.privacygallery pid focus
-  adb shell am force-stop "$package" || return 1
+  # API26 previously returned before writing any cold-launch evidence.
+  # Preserve the first failing command; do not silently certify a retry.
+  : > emulator-diagnostics/cold-launch.txt
+  local prepare_status=0
+  timeout 15s adb shell am force-stop "$package" >> emulator-diagnostics/cold-launch.txt 2>&1 || prepare_status=$?
+  if (( prepare_status != 0 )); then
+    printf 'force_stop_exit=%s\n' "$prepare_status" >> emulator-diagnostics/cold-launch.txt
+    echo "FAIL: cold launch force-stop exited $prepare_status"
+    return 1
+  fi
   # Clear only this disposable emulator's log buffer before the first app
   # launch, so a previous PID cannot lend its readiness to this run.
-  adb logcat -c || return 1
+  timeout 15s adb logcat -c >> emulator-diagnostics/cold-launch.txt 2>&1 || prepare_status=$?
+  if (( prepare_status != 0 )); then
+    printf 'logcat_clear_exit=%s\n' "$prepare_status" >> emulator-diagnostics/cold-launch.txt
+    echo "FAIL: cold launch logcat clear exited $prepare_status"
+    return 1
+  fi
   # Preserve evidence even when Android's activity launch command itself
   # times out or fails before the screenshot loop can start.
   local launch_status=0
-  timeout 20s adb shell am start -W -n "$package/.MainActivity" > emulator-diagnostics/cold-launch.txt 2>&1 || launch_status=$?
+  timeout 20s adb shell am start -W -n "$package/.MainActivity" >> emulator-diagnostics/cold-launch.txt 2>&1 || launch_status=$?
   if (( launch_status != 0 )); then
     printf '\nlaunch_command_exit=%s\n' "$launch_status" >> emulator-diagnostics/cold-launch.txt
     adb logcat -d -v threadtime > emulator-diagnostics/cold-launch-logcat.txt || true

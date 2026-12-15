@@ -1,5 +1,8 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-15 Astra seventh package: normalize MediaStore page rows immediately into local dedup candidates and retain no full raw provider list; publish only complete validated scan. Coalesced native lifecycle cursor retirement, reject stale continuation without closing newer session. Enforce measured no-growth lint budget while preserving substantive-error failure and full audit output (including failures). Real native Safe roundtrip fixture now exercises >4 MiB existing-format encrypted transfers via valid ancillary PNG chunk; no production key/format change. Capture earlier cold-launch command failures without weakening acceptance. Exact prior APK450/SDK383 PASS; matrix408 8/11 PASS, unresolved system/WebView/early launch failures.
+
+
 > 2026-12-13 Astra sixth package: commit the exact successful reviewed lock blob f7b0b3b8a77af3af006cdbb14cc9e0fc7c90044b and use frozen Bun 1.3.2 install across all four Android workflows; remove temporary artifact handoff. Existing large native Safe imports use raw AES-GCM output and bounded per-write Base64 conversion/readback byte comparison, no full ciphertext string. Whole WebCrypto buffers remain necessary. Existing PIN verification uses AES directly, legacy-only record retains old hash recovery and generation guards. Preserve early cold-launch failure evidence, without weakening test acceptance. Current CI pending; previous matrix407 AOSP29 and API26 failures remain unresolved.
 
 

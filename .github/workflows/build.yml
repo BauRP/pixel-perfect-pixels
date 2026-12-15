@@ -67,14 +67,6 @@ jobs:
           lint_status=$?
           printf 'TypeScript exit=%s\nESLint exit=%s\n' "$types_status" "$lint_status" | tee "$RUNNER_TEMP/nova-quality/result.txt"
 
-      - name: Save quality audit
-        uses: actions/upload-artifact@v4
-        with:
-          name: nova-quality-audit
-          path: ${{ runner.temp }}/nova-quality
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Require clean TypeScript and substantive lint
         run: |
           set -euo pipefail
@@ -84,7 +76,16 @@ jobs:
           bunx eslint . --format json > "$RUNNER_TEMP/nova-quality/lint-gate.json" || status=$?
           if [ "${status:-0}" -gt 1 ]; then exit "$status"; fi
           node --test scripts/test_substantive_lint.mjs
-          node scripts/check_substantive_lint.mjs "$RUNNER_TEMP/nova-quality/lint-gate.json"
+          node scripts/check_substantive_lint.mjs "$RUNNER_TEMP/nova-quality/lint-gate.json" scripts/lint-debt-budget.json
+
+      - name: Save quality audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-quality-audit
+          path: ${{ runner.temp }}/nova-quality
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run automated unit tests
         run: bunx vitest run

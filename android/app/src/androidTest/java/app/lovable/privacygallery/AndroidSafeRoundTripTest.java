@@ -53,6 +53,28 @@ public final class AndroidSafeRoundTripTest {
 
     private static final String PNG_B64 =
             "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP84KbBwMDAxMDAwMDAAAARWgFi7u3UigAAAABJRU5ErkJggg==";
+    // Valid private ancillary PNG chunk: preserve actual 2x2 pixels while
+    // exercising the >=4 MiB native ciphertext path, including append/readback.
+    private static final int ANCILLARY_BYTES = 4 * 1024 * 1024;
+    private static final byte[] ANCILLARY_TYPE = {'n', 'p', 'A', 'd'};
+    private static byte[] originalPng() {
+        byte[] png = android.util.Base64.decode(PNG_B64, android.util.Base64.DEFAULT);
+        int iend = png.length - 12;
+        java.nio.ByteBuffer output = java.nio.ByteBuffer.allocate(png.length + ANCILLARY_BYTES + 12);
+        output.put(png, 0, iend);
+        output.putInt(ANCILLARY_BYTES);
+        output.put(ANCILLARY_TYPE);
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(ANCILLARY_TYPE);
+        for (int i = 0; i < ANCILLARY_BYTES; i++) {
+            byte value = (byte) (i * 31);
+            output.put(value);
+            crc.update(value & 255);
+        }
+        output.putInt((int) crc.getValue());
+        output.put(png, iend, 12);
+        return output.array();
+    }
     private Uri restored;
     private String ownName;
 
@@ -141,7 +163,7 @@ public final class AndroidSafeRoundTripTest {
             PublicMediaStreams.copy(input, output);
             byte[] restoredBytes = output.toByteArray();
             assertArrayEquals("Restored PNG must match every original byte",
-                    android.util.Base64.decode(PNG_B64, android.util.Base64.DEFAULT), restoredBytes);
+                    originalPng(), restoredBytes);
             Bitmap b = android.graphics.BitmapFactory.decodeByteArray(restoredBytes, 0, restoredBytes.length);
             assertNotNull("Restored media could not be decoded", b);
             try { assertEquals(2, b.getWidth()); assertEquals(2, b.getHeight()); }
@@ -185,8 +207,16 @@ public final class AndroidSafeRoundTripTest {
             until("Safe folder route", "!!document.querySelector('[data-safe-file-input]')");
             String upload = "(function(){var e=document.querySelector('[data-safe-file-input]');" +
                     "if(!e||typeof DataTransfer==='undefined')return false;" +
-                    "var d=new DataTransfer(),raw=atob('" + PNG_B64 + "'),bytes=new Uint8Array(raw.length);" +
-                    "for(var i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);" +
+                    "var d=new DataTransfer(),raw=atob('" + PNG_B64 + "'),n=" + ANCILLARY_BYTES + ";" +
+                    "var end=raw.length-12,bytes=new Uint8Array(raw.length+n+12),view=new DataView(bytes.buffer);" +
+                    "for(var i=0;i<end;i++)bytes[i]=raw.charCodeAt(i);" +
+                    "view.setUint32(end,n);bytes.set([110,112,65,100],end+4);" +
+                    "for(var i=0;i<n;i++)bytes[end+8+i]=(i*31)&255;" +
+                    "var table=new Uint32Array(256);for(var j=0;j<256;j++){var v=j;" +
+                    "for(var k=0;k<8;k++)v=(v>>>1)^((v&1)?0xedb88320:0);table[j]=v;}" +
+                    "var crc=0xffffffff;for(var i=end+4;i<end+8+n;i++)crc=(crc>>>8)^table[(crc^bytes[i])&255];" +
+                    "view.setUint32(end+8+n,(crc^0xffffffff)>>>0);" +
+                    "for(var i=0;i<12;i++)bytes[end+12+n+i]=raw.charCodeAt(end+i);" +
                     "d.items.add(new File([bytes],'" + ownName + "',{type:'image/png'}));" +
                     "e.files=d.files;e.dispatchEvent(new Event('change',{bubbles:true}));" +
                     "return true;})()";
@@ -195,6 +225,7 @@ public final class AndroidSafeRoundTripTest {
                     "(function(){var x=JSON.parse(localStorage.getItem('vault.store.v3')||'{}');" +
                     "return !!(x.folders&&x.folders.some(function(f){" +
                     "return f.name==='Nova-CI-Safe'&&f.files.length===1&&" +
+                    "f.files[0].size>" + ANCILLARY_BYTES + "&&" +
                     "!!f.files[0].blobPath&&!f.files[0].cipher;}));})()");
             until("encrypted file visible", "!!document.querySelector('[data-safe-private-file]')");
             // Reload the actual WebView, not only the React route. AES key is

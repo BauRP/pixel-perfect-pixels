@@ -307,6 +307,7 @@ public class SecureVaultPlugin extends Plugin {
     protected void handleOnPause() {
         mediaForeground = false;
         mediaAccessEpoch.incrementAndGet();
+        retireMediaPagesAfterLifecycleChange();
         super.handleOnPause();
     }
 
@@ -315,6 +316,7 @@ public class SecureVaultPlugin extends Plugin {
         // Selected media can change outside our dialog without changing grant bits.
         mediaAccessEpoch.incrementAndGet();
         mediaForeground = true;
+        retireMediaPagesAfterLifecycleChange();
         super.handleOnResume();
     }
 
@@ -326,6 +328,7 @@ public class SecureVaultPlugin extends Plugin {
         if (instance == this) instance = null;
         PluginCall permission = pendingMediaCall;
         mediaAccessEpoch.incrementAndGet();
+        retireMediaPagesAfterLifecycleChange();
         pendingMediaCall = null;
         if (permission != null) permission.reject("Media permission activity destroyed");
         PluginCall deletion = pendingDeleteCall;
@@ -469,6 +472,18 @@ public class SecureVaultPlugin extends Plugin {
     // These fields are owned exclusively by PAGE_WORKER.
     private MediaPageSession mediaPageSession;
     private java.util.concurrent.ScheduledFuture<?> mediaPageExpiry;
+    private final java.util.concurrent.atomic.AtomicBoolean mediaPageCleanupQueued =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    private void retireMediaPagesAfterLifecycleChange() {
+        if (!mediaPageCleanupQueued.compareAndSet(false, true)) return;
+        PAGE_WORKER.execute(() -> {
+            mediaPageCleanupQueued.set(false);
+            MediaPageSession session = mediaPageSession;
+            if (session != null && !canReadOriginalMediaGrant(session.grants, session.epoch))
+                closeMediaPageSession();
+        });
+    }
 
     private static final class MediaPageSession {
         final Cursor cursor;
@@ -534,6 +549,8 @@ public class SecureVaultPlugin extends Plugin {
                 JSObject result = null;
                 try {
                     result = readMediaPage(token, offset, grants, epoch);
+                } catch (StaleMediaPageException ignored) {
+                    // A late callback cannot destroy a newer cursor.
                 } catch (Exception ignored) {
                     closeMediaPageSession();
                 } finally { PAGE_PERMIT.release(); }
@@ -546,7 +563,13 @@ public class SecureVaultPlugin extends Plugin {
         }
     }
 
+    private static final class StaleMediaPageException extends IOException {}
+
     private JSObject readMediaPage(String token, int offset, int grants, long epoch) throws Exception {
+        // Reject a continuation of another snapshot before closing anything.
+        MediaPageSession existing = mediaPageSession;
+        if (token != null && (existing == null || !token.equals(existing.token) ||
+                offset != existing.offset)) throw new StaleMediaPageException();
         if (!canReadOriginalMediaGrant(grants, epoch)) return mediaPagePermissionChanged();
         if (token == null) {
             closeMediaPageSession();
