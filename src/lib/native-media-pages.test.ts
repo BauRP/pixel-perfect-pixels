@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { collectNativeMediaPages } from "./native-media-pages";
+import { collectNativeMediaPages, createBoundedMediaPageReader } from "./native-media-pages";
 import type { NativeMediaPage, NativeMediaRow } from "./native-vault";
 
 const token = "12345678-1234-1234-1234-123456789abc";
@@ -35,10 +35,7 @@ describe("native MediaStore cursor pages", () => {
   it("requests exactly one next page and publishes the complete snapshot", async () => {
     const read = vi.fn().mockResolvedValueOnce(full).mockResolvedValueOnce(last);
     const result = await collectNativeMediaPages(read, () => {});
-    expect(read.mock.calls).toEqual([
-      [{ token: undefined, offset: 0 }],
-      [{ token, offset: 512 }],
-    ]);
+    expect(read.mock.calls).toEqual([[{ token: undefined, offset: 0 }], [{ token, offset: 512 }]]);
     expect(result.items).toHaveLength(512);
     expect(result.skippedRows).toBe(1);
     expect(result.items[511]).toEqual(row(513));
@@ -104,9 +101,14 @@ it("processes each page before requesting another, without retaining a second ra
       expect(received).toEqual([511]);
       return last;
     });
-  const result = await collectNativeMediaPages(read, () => {}, 120_000, async (rows) => {
-    received.push(rows.length);
-  });
+  const result = await collectNativeMediaPages(
+    read,
+    () => {},
+    120_000,
+    async (rows) => {
+      received.push(rows.length);
+    },
+  );
   expect(received).toEqual([511, 1]);
   expect(result.items).toEqual([]);
   expect(result.rowCount).toBe(512);
@@ -116,9 +118,14 @@ it("processes each page before requesting another, without retaining a second ra
 it("never returns a successful partial index after a consumer fails", async () => {
   const read = vi.fn().mockResolvedValueOnce(full);
   await expect(
-    collectNativeMediaPages(read, () => {}, 120_000, async () => {
-      throw Error("normalization retired");
-    }),
+    collectNativeMediaPages(
+      read,
+      () => {},
+      120_000,
+      async () => {
+        throw Error("normalization retired");
+      },
+    ),
   ).rejects.toThrow("normalization retired");
   expect(read).toHaveBeenCalledTimes(1);
 });
@@ -134,13 +141,49 @@ it("consumes a synthetic 20,480-row library in bounded pages with no raw index",
     permissionChanged: false,
     permissionState: "granted" as const,
   }));
-  const result = await collectNativeMediaPages(read, () => {}, 120_000, async (rows) => {
-    expect(rows).toHaveLength(512);
-    expect(rows[0].mtime).toBe(count + 1);
-    count += rows.length;
-  });
+  const result = await collectNativeMediaPages(
+    read,
+    () => {},
+    120_000,
+    async (rows) => {
+      expect(rows).toHaveLength(512);
+      expect(rows[0].mtime).toBe(count + 1);
+      count += rows.length;
+    },
+  );
   expect(count).toBe(20_480);
   expect(read).toHaveBeenCalledTimes(40);
   expect(result.items).toHaveLength(0);
   expect(result.rowCount).toBe(count);
+});
+
+it("bounds physically unanswered pages across retired scans and releases only on actual reply", async () => {
+  vi.useFakeTimers();
+  try {
+    let release!: (page: NativeMediaPage) => void;
+    const read = vi
+      .fn<(request: { token?: string; offset: number }) => Promise<NativeMediaPage>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      )
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValue(last);
+    const bounded = createBoundedMediaPageReader(read);
+    const first = expect(bounded({ offset: 0 })).rejects.toThrow("timeout");
+    const second = expect(bounded({ offset: 0 })).rejects.toThrow("timeout");
+    await vi.advanceTimersByTimeAsync(25_000);
+    await first;
+    await second;
+    await expect(bounded({ offset: 0 })).rejects.toThrow("busy");
+    expect(read).toHaveBeenCalledTimes(2);
+    release(full);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(bounded({ offset: 512, token })).resolves.toEqual(last);
+    expect(read).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });

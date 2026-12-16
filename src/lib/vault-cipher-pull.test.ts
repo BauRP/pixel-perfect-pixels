@@ -23,7 +23,9 @@ describe("ordinary native Safe chunk receipts", () => {
     for (const bad of [{ offset: "1" }, { size: "17" }, { data: "eA==" }]) {
       const read = vi.fn(async (request: Request) => ({ ...reply(request), ...bad }));
       const consume = vi.fn();
-      await expect(createSafeCipherPullReader(read)("private", 16, consume, () => {})).rejects.toThrow();
+      await expect(
+        createSafeCipherPullReader(read)("private", 16, consume, () => {}),
+      ).rejects.toThrow();
       expect(consume).not.toHaveBeenCalled();
     }
   });
@@ -46,12 +48,33 @@ describe("ordinary native Safe chunk receipts", () => {
     try {
       const read = vi.fn(() => new Promise<ReturnType<typeof reply>>(() => {}));
       const pull = createSafeCipherPullReader(read);
-      const first = expect(pull("a", 16, () => {}, () => {})).rejects.toThrow("timeout");
-      const second = expect(pull("b", 16, () => {}, () => {})).rejects.toThrow("timeout");
+      const first = expect(
+        pull(
+          "a",
+          16,
+          () => {},
+          () => {},
+        ),
+      ).rejects.toThrow("timeout");
+      const second = expect(
+        pull(
+          "b",
+          16,
+          () => {},
+          () => {},
+        ),
+      ).rejects.toThrow("timeout");
       await vi.advanceTimersByTimeAsync(30_000);
       await first;
       await second;
-      await expect(pull("c", 16, () => {}, () => {})).rejects.toThrow("busy");
+      await expect(
+        pull(
+          "c",
+          16,
+          () => {},
+          () => {},
+        ),
+      ).rejects.toThrow("busy");
       expect(read).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();

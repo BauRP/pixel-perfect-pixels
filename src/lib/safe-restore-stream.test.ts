@@ -11,9 +11,11 @@ function fixture() {
   const options = { name: "video.mp4", mime: "video/mp4", expectedBytes: bytes.length };
   const bridge = {
     beginRestoreStream: vi.fn(async () => ({ token })),
-    appendRestoreStream: vi.fn(async (request: { token: string; offset: string; data: string }) => ({
-      offset: String(Number(request.offset) + atob(request.data).length),
-    })),
+    appendRestoreStream: vi.fn(
+      async (request: { token: string; offset: string; data: string }) => ({
+        offset: String(Number(request.offset) + atob(request.data).length),
+      }),
+    ),
     finishRestoreStream: vi.fn(async () => ({
       path: "content://media/external/video/media/1",
       bytesWritten: bytes.length,

@@ -51,7 +51,11 @@ export async function streamSafeRestore(
     token = begin.token;
     for (let offset = 0; offset < blob.size; offset += RESTORE_CHUNK_BYTES) {
       assertCurrent();
-      const slice = blob.slice(offset, Math.min(blob.size, offset + RESTORE_CHUNK_BYTES), blob.type);
+      const slice = blob.slice(
+        offset,
+        Math.min(blob.size, offset + RESTORE_CHUNK_BYTES),
+        blob.type,
+      );
       const data = await encodeSlice(slice, assertCurrent);
       if (data.length !== Math.ceil(slice.size / 3) * 4) throw Error("Invalid restore chunk");
       assertCurrent();

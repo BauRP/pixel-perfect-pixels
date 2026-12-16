@@ -623,4 +623,3 @@ export async function restoreBlobToPublic(
     return verifyRestoredReceipt(opts, mime, res);
   });
 }
-

@@ -1,5 +1,8 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-16 Astra eleventh package: matrix412 all 11 Android device rows PASS and SDK387 runtime PASS on 5e0092b. Criterion 8 accepted by original bounded processing/paging/format compatibility/atomic recovery and real fixture + sampled PSS evidence (API26 +64 KiB, API37 +5500 KiB during 4,194,395-byte public read; not overall peak). Full WebCrypto buffers remain; no constant-memory claim. APK454 quality gate caught formatting increase 5421/5416; 65 scoped exact fixes applied, budget unchanged, new CI pending. Shared native page admission caps unanswered callbacks across scans, per-preview cancellation interrupts retired decrypts before further chunks or Blob publication; no change to keys or index format. Astra 6/9, 66.67%; remaining 2/7/9.
+
+
 > 2026-12-16 Astra tenth package: APK453 720/720, SDK386 compile/runtime PASS, matrix411 9/11, API26 restored, AOSP29/33 native crashes open. Large Safe restore now uses begin/append/finish/cancel token protocol and a bounded 192 KiB native RAM input stream with exact offsets, length, explicit EOF, idle timeout and lifecycle abort. Existing verified MediaStore pending/legacy write and readback digest retained, no additional private plaintext staging or file/key format change. JS encodes each slice separately and validates final receipt before deletion; no whole Base64 or automatic retry on large restore. WebCrypto whole buffers remain. Four JS and four JVM regressions added; actual large Android roundtrip retained. New CI pending; lint debt ceiling lowered to measured 5416.
 
 

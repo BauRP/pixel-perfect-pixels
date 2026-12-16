@@ -1,8 +1,20 @@
 import type { NativeMediaIndex, NativeMediaPage, NativeMediaRow } from "./native-vault";
+import { createBoundedSnapshotReader } from "./single-flight-refresh";
 
 const PAGE_ROWS = 512;
 type PageRequest = { token?: string; offset: number };
 type PageReader = (request: PageRequest) => Promise<NativeMediaPage>;
+
+/** Share physical admission across scans, including retired scans whose
+ * bridge callback never returned. The native cursor already caps workers. */
+export function createBoundedMediaPageReader(read: PageReader): PageReader {
+  let request: PageRequest;
+  const bounded = createBoundedSnapshotReader(() => read(request), 25_000, 2);
+  return (next) => {
+    request = next;
+    return bounded();
+  };
+}
 
 function validPermission(value: unknown): boolean {
   return value === "granted" || value === "partial" || value === "denied" || value === "prompt";

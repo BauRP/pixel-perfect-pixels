@@ -26,7 +26,7 @@ import { classifyNativeRows } from "./native-scan-status";
 import { reconcileNativeAlbumsInBatches } from "./native-media-reconcile";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
-import { collectNativeMediaPages } from "./native-media-pages";
+import { collectNativeMediaPages, createBoundedMediaPageReader } from "./native-media-pages";
 import { createPublicMediaPullReader } from "./public-media-pull";
 
 const pullPublicMedia = createPublicMediaPullReader(async (request) =>
@@ -718,6 +718,9 @@ const readMediaPermission = createBoundedSnapshotReader(
 const readMediaIndex = createBoundedSnapshotReader(
   async () => (await import("./native-vault")).SecureVault.getMediaItems(), 120_000,
 );
+const readMediaPage = createBoundedMediaPageReader(async (request) =>
+  (await import("./native-vault")).SecureVault.getMediaPage(request),
+);
 
 /** Permission refusal and a broken native bridge are different outcomes.
  * A temporary bridge failure must not erase previously displayed albums. */
@@ -848,8 +851,7 @@ async function runNativeScan(version: number, indexRevision: number): Promise<Sc
   // Keep the existing browser/dev compatibility path; no runtime fallback
   // to an unbounded full scan if an actual Android page fails.
   const response = androidBuild
-    ? await collectNativeMediaPages(async request =>
-        (await import("./native-vault")).SecureVault.getMediaPage(request), assertCurrent, 120_000, consumeRows)
+    ? await collectNativeMediaPages(readMediaPage, assertCurrent, 120_000, consumeRows)
     : await readMediaIndex();
   assertCurrent();
   // Native permission is checked before and after the provider query. An

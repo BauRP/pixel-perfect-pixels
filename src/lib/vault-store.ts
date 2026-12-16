@@ -480,7 +480,10 @@ export const vault = {
     };
   },
   /** Decrypt an encrypted file into a Blob for viewing. Requires unlock. */
-  decryptFile: async (file: EncryptedFile): Promise<Blob> => {
+  decryptFile: async (
+    file: EncryptedFile,
+    assertAuthorized: () => void = () => {},
+  ): Promise<Blob> => {
     requireUnlockedSafe();
     const key = liveFileKey;
     const epoch = keyEpoch;
@@ -501,6 +504,7 @@ export const vault = {
       return indexed;
     };
     const assertCurrent = () => {
+      assertAuthorized();
       if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||
           !state.unlocked) throw new Error("Vault was locked during preview");
       if (!stillIndexed()) throw new Error("Safe file no longer exists");

@@ -23,7 +23,11 @@ describe("bounded public provider stream", () => {
     expect(Array.from(new Uint8Array(tail))).toEqual([0, 1, 255]);
   });
   it("rejects short, changed-token and incorrect-position receipts", async () => {
-    for (const bad of [{ ...last, offset: "0" }, { ...last, token: "bad" }, { ...last, data: "" }]) {
+    for (const bad of [
+      { ...last, offset: "0" },
+      { ...last, token: "bad" },
+      { ...last, data: "" },
+    ]) {
       const read = vi.fn().mockResolvedValueOnce(full).mockResolvedValueOnce(bad);
       await expect(
         createPublicMediaPullReader(read)("uri", PUBLIC_PULL_BYTES + 3, () => {}),
@@ -31,7 +35,10 @@ describe("bounded public provider stream", () => {
     }
   });
   it("allows an exact-boundary EOF for a provider with unknown size", async () => {
-    const read = vi.fn().mockResolvedValueOnce(full).mockResolvedValueOnce({ ...last, data: "" });
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce({ ...last, data: "" });
     const blob = await createPublicMediaPullReader(read)("uri", undefined, () => {});
     expect(blob.size).toBe(PUBLIC_PULL_BYTES);
   });

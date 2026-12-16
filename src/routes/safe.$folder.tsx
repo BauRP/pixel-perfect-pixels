@@ -270,7 +270,10 @@ function SafeFolderView() {
     const accessToken = vault.captureAccessToken();
     try {
       requireSafeSession(accessToken);
-      const blob = await vault.decryptFile(f);
+      const blob = await vault.decryptFile(f, () => {
+        requireSafeSession(accessToken);
+        if (request !== previewGeneration.current) throw Error("Preview retired");
+      });
       requireSafeSession(accessToken);
       // A user may close, select another file, or lock the Safe while the
       // older decrypt was running. Never revive a stale plaintext preview.
