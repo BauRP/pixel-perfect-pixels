@@ -2,7 +2,7 @@
  * without allocating an extra full-size Uint8Array and binary string.
  * This does NOT change the AES storage format or log any private bytes.
  */
-function encodeSlice(blob: Blob, assertCurrent: () => void): Promise<string> {
+export function encodeSlice(blob: Blob, assertCurrent: () => void): Promise<string> {
   return new Promise((resolve, reject) => {
     assertCurrent();
     const reader = new FileReader();

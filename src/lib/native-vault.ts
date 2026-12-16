@@ -20,6 +20,8 @@ import {
 import { mediaUriForSharing } from "./media-share-uri";
 import { publicMediaRowKey } from "./native-media-normalize";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
+import { streamSafeRestore, SAFE_RESTORE_STREAM_MIN_BYTES } from "./safe-restore-stream";
+import { encodeSafeRestoreBlob } from "./safe-restore-encode";
 export { isPublishedMediaDestination } from "./public-restore-policy";
 
 export type MediaPermissionState = "granted" | "partial" | "denied" | "prompt";
@@ -96,6 +98,19 @@ export interface SecureVaultPlugin {
     title: string;
     mime?: "image/*" | "video/*" | "*/*";
   }): Promise<{ success: boolean }>;
+  beginRestoreStream(options: {
+    name: string;
+    mime: string;
+    relativePath?: string;
+    expectedBytes: number;
+  }): Promise<{ token: string }>;
+  appendRestoreStream(options: {
+    token: string;
+    offset: string;
+    data: string;
+  }): Promise<{ offset: string }>;
+  finishRestoreStream(options: { token: string }): Promise<{ path: string; bytesWritten?: number }>;
+  cancelRestoreStream(options: { token: string }): Promise<void>;
   restoreFile(options: {
     base64: string;
     name?: string;
@@ -163,6 +178,16 @@ const noop: SecureVaultPlugin = {
   async shareMediaUris() {
     return { success: false };
   },
+  async beginRestoreStream() {
+    throw Error("Restore stream unavailable");
+  },
+  async appendRestoreStream() {
+    throw Error("Restore stream unavailable");
+  },
+  async finishRestoreStream() {
+    throw Error("Restore stream unavailable");
+  },
+  async cancelRestoreStream() {},
   async restoreFile() {
     return { path: "" };
   },
@@ -541,23 +566,61 @@ export async function restoreToPublic(opts: {
     throw new Error("Invalid restored media type");
   return withPublicMediaWrite(async () => {
     const res = await SecureVault.restoreFile({ ...opts, mime });
-    const path = res?.path;
-    // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
-    // A bogus bridge reply must never authorize deleting the encrypted copy.
-    const expectedCollection = mime.startsWith("video/") ? "video" : "images";
-    // On Android 7–9 the absolute receipt itself identifies the album.
-    // Match the native directory normalization, not just any public path.
-    const expectedAlbum =
-      opts.relativePath?.trim().replace(/\/+$/, "") ||
-      (expectedCollection === "video" ? "Movies" : "Pictures");
-    if (
-      !isPublishedMediaDestination(path) ||
-      res?.bytesWritten !== opts.expectedBytes ||
-      (path.startsWith("content://")
-        ? path.split("/")[4] !== expectedCollection
-        : originalPublicRelativeDirectory(path, mime) !== expectedAlbum)
-    )
-      throw new Error("Android did not confirm a complete published restored file");
-    return path;
+    return verifyRestoredReceipt(opts, mime, res);
   });
 }
+
+function verifyRestoredReceipt(
+  opts: { relativePath?: string; expectedBytes: number },
+  mime: string,
+  res: { path: string; bytesWritten?: number },
+): string {
+  const path = res?.path;
+  // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
+  // A bogus bridge reply must never authorize deleting the encrypted copy.
+  const expectedCollection = mime.startsWith("video/") ? "video" : "images";
+  // On Android 7–9 the absolute receipt itself identifies the album.
+  // Match the native directory normalization, not just any public path.
+  const expectedAlbum =
+    opts.relativePath?.trim().replace(/\/+$/, "") ||
+    (expectedCollection === "video" ? "Movies" : "Pictures");
+  if (
+    !isPublishedMediaDestination(path) ||
+    res?.bytesWritten !== opts.expectedBytes ||
+    (path.startsWith("content://")
+      ? path.split("/")[4] !== expectedCollection
+      : originalPublicRelativeDirectory(path, mime) !== expectedAlbum)
+  )
+    throw new Error("Android did not confirm a complete published restored file");
+  return path;
+}
+
+/** Large native restores never build an entire Base64 payload. */
+export async function restoreBlobToPublic(
+  blob: Blob,
+  opts: { name: string; mime: string; relativePath?: string; expectedBytes: number },
+  assertCurrent: () => void,
+): Promise<string> {
+  assertCurrent();
+  if (!isNative()) return "";
+  if (
+    !Number.isSafeInteger(opts.expectedBytes) ||
+    opts.expectedBytes <= 0 ||
+    blob.size !== opts.expectedBytes
+  )
+    throw Error("Invalid restored media length");
+  const mime = typeof opts.mime === "string" ? opts.mime.toLowerCase() : "";
+  if (/\s/.test(mime) || !/^(?:image|video)\/[a-z0-9][a-z0-9.+-]*$/.test(mime))
+    throw Error("Invalid restored media type");
+  if (blob.size < SAFE_RESTORE_STREAM_MIN_BYTES) {
+    const base64 = await encodeSafeRestoreBlob(blob, assertCurrent);
+    assertCurrent();
+    return restoreToPublic({ ...opts, base64 });
+  }
+  return withPublicMediaWrite(async () => {
+    const res = await streamSafeRestore(blob, { ...opts, mime }, SecureVault, assertCurrent);
+    assertCurrent();
+    return verifyRestoredReceipt(opts, mime, res);
+  });
+}
+

@@ -509,6 +509,7 @@ public class SecureVaultPlugin extends Plugin {
         mediaAccessEpoch.incrementAndGet();
         retireMediaPagesAfterLifecycleChange();
         retirePublicPullAfterLifecycleChange();
+        cancelStreamingRestore();
         super.handleOnPause();
     }
 
@@ -532,6 +533,7 @@ public class SecureVaultPlugin extends Plugin {
         mediaAccessEpoch.incrementAndGet();
         retireMediaPagesAfterLifecycleChange();
         retirePublicPullAfterLifecycleChange();
+        cancelStreamingRestore();
         pendingMediaCall = null;
         if (permission != null) permission.reject("Media permission activity destroyed");
         PluginCall deletion = pendingDeleteCall;
@@ -2092,6 +2094,144 @@ public class SecureVaultPlugin extends Plugin {
             PUBLIC_WRITE_BUSY.set(false);
             call.reject("Public media worker unavailable");
         }
+    }
+
+    // Feed the existing verified publication writer from bounded RAM.
+    private volatile RestoreSession restoreSession;
+    private static final class RestoreSession {
+        final String token = java.util.UUID.randomUUID().toString();
+        final RestoreChunkInput input;
+        final java.util.concurrent.atomic.AtomicBoolean command = new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.CompletableFuture<JSObject> result = new java.util.concurrent.CompletableFuture<>();
+        RestoreSession(long size) { input = new RestoreChunkInput(size); }
+    }
+    private void cancelStreamingRestore() {
+        RestoreSession session = restoreSession;
+        if (session != null) session.input.abort();
+    }
+
+    @PluginMethod
+    public void beginRestoreStream(PluginCall call) {
+        final String mime = call.getString("mime", "").toLowerCase(java.util.Locale.ROOT);
+        final String name, relative;
+        final long size;
+        try {
+            if (!PublicMediaWritePolicy.isMediaMime(mime)) throw new IllegalArgumentException("Invalid type");
+            size = RestoreLengthPolicy.requirePositiveLength(call.getData().opt("expectedBytes"));
+            name = PublicMediaWritePolicy.fileName(call.getString("name", "restored"));
+            relative = PublicMediaWritePolicy.relativeDirectory(call.getString("relativePath", ""), mime);
+        } catch (IllegalArgumentException invalid) { call.reject("Invalid restore request"); return; }
+        if (instance != this || !mediaForeground || !PUBLIC_WRITE_BUSY.compareAndSet(false, true)) {
+            call.reject("Public media write unavailable"); return;
+        }
+        RestoreSession session = new RestoreSession(size);
+        restoreSession = session;
+        try {
+            new Thread(() -> {
+                JSObject receipt = null;
+                try (InputStream input = session.input) {
+                    if (instance != this || !mediaForeground) throw new IOException("Restore activity unavailable");
+                    String path;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        Uri collection = mime.startsWith("video/") ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                        path = writePublishedMedia(collection, name, mime, relative, input, size).toString();
+                    } else {
+                        File dir = PublicMediaWritePolicy.legacyPublicDirectory(
+                                Environment.getExternalStorageDirectory(), relative);
+                        File output = PublicMediaStreams.writeLegacy(dir, name, input, size);
+                        path = output.getAbsolutePath();
+                        registerLegacyPublicMedia(output, mime);
+                    }
+                    receipt = new JSObject();
+                    receipt.put("path", path);
+                    receipt.put("bytesWritten", size);
+                } catch (Exception unavailable) { Log.w("GalleryMedia", "Streaming restore failed"); }
+                finally {
+                    if (restoreSession == session) restoreSession = null;
+                    PUBLIC_WRITE_BUSY.set(false);
+                }
+                if (receipt == null) session.result.completeExceptionally(new IOException("Restore unavailable"));
+                else session.result.complete(receipt);
+            }, "NovaGalleryRestoreStream").start();
+        } catch (RuntimeException unavailable) {
+            session.input.abort();
+            if (restoreSession == session) restoreSession = null;
+            PUBLIC_WRITE_BUSY.set(false);
+            call.reject("Restore worker unavailable");
+            return;
+        }
+        // Once the worker starts it owns the global lease until real cleanup.
+        JSObject reply = new JSObject();
+        reply.put("token", session.token);
+        call.resolve(reply);
+    }
+    private RestoreSession ownedRestore(PluginCall call) {
+        RestoreSession session = restoreSession;
+        return session != null && session.token.equals(call.getString("token")) ? session : null;
+    }
+
+    @PluginMethod
+    public void appendRestoreStream(PluginCall call) {
+        final RestoreSession session = ownedRestore(call);
+        final String data = call.getString("data");
+        final String offset = call.getString("offset");
+        if (session == null || data == null || data.length() == 0 ||
+                data.length() > RestoreChunkInput.CHUNK_BYTES / 3 * 4 ||
+                offset == null || !offset.matches("0|[1-9][0-9]{0,15}") ||
+                !session.command.compareAndSet(false, true)) {
+            call.reject("Invalid restore chunk"); return;
+        }
+        try {
+            new Thread(() -> {
+                byte[] bytes = null;
+                JSObject reply = null;
+                try {
+                    if (restoreSession != session || instance != this || !mediaForeground)
+                        throw new IOException("Restore session retired");
+                    bytes = android.util.Base64.decode(data, android.util.Base64.NO_WRAP);
+                    if (!data.equals(android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+                        throw new IOException("Invalid restore data");
+                    long next = session.input.append(Long.parseLong(offset), bytes);
+                    bytes = null;
+                    reply = new JSObject();
+                    reply.put("offset", Long.toString(next));
+                } catch (Exception unavailable) { session.input.abort(); }
+                finally {
+                    if (bytes != null) java.util.Arrays.fill(bytes, (byte) 0);
+                    session.command.set(false);
+                }
+                if (reply == null) call.reject("Restore chunk unavailable");
+                else call.resolve(reply);
+            }, "NovaGalleryRestoreChunk").start();
+        } catch (RuntimeException unavailable) {
+            session.command.set(false);
+            session.input.abort();
+            call.reject("Restore chunk unavailable");
+        }
+    }
+
+    @PluginMethod
+    public void finishRestoreStream(PluginCall call) {
+        RestoreSession session = ownedRestore(call);
+        if (session == null || !session.command.compareAndSet(false, true)) {
+            call.reject("Restore session unavailable"); return;
+        }
+        try {
+            if (instance != this || !mediaForeground) throw new IOException("Restore activity unavailable");
+            session.input.finish();
+            session.result.whenComplete((receipt, failure) -> {
+                if (failure != null || receipt == null) call.reject("Restore unavailable");
+                else call.resolve(receipt);
+            });
+        } catch (Exception unavailable) { session.input.abort(); call.reject("Restore incomplete"); }
+    }
+
+    @PluginMethod
+    public void cancelRestoreStream(PluginCall call) {
+        RestoreSession session = ownedRestore(call);
+        if (session != null) session.input.abort();
+        call.resolve();
     }
 
     // ── restore a decrypted Safe file back to public storage ─────────────

@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { safePin, useSafePin } from "@/lib/pin-store";
 import { SafePinGate } from "@/components/SafePinGate";
 import { ViewerVideo } from "@/components/ViewerVideo";
-import { encodeSafeRestoreBlob } from "@/lib/safe-restore-encode";
 import { originalPublicRelativeDirectory } from "@/lib/public-restore-policy";
 import { liveSafePickerIds, nextSafePickerPage } from "@/lib/safe-picker-pagination";
 import { useBackHandler } from "@/lib/back-handler";
@@ -35,7 +34,7 @@ import { isCompleteMediaForSafeMove, currentSecuredNativePaths } from "@/lib/saf
 import { safeImportHasSpace } from "@/lib/safe-import-space";
 import {
   isNative, deleteOriginals, ensurePrivateVaultDir,
-  restoreToPublic, shareNative, getNativeStorageFreeBytes,
+  restoreBlobToPublic, shareNative, getNativeStorageFreeBytes,
 } from "@/lib/native-vault";
 import { ConfirmSheet } from "./gallery.$folder";
 import {
@@ -303,15 +302,16 @@ function SafeFolderView() {
       if (blob.size !== f.size || blob.size <= 0) throw new Error(t("restore_failed"));
       if (isNative()) {
         const relativePath = originalPublicRelativeDirectory(f.origPath, f.type);
-        const base64 = await encodeSafeRestoreBlob(blob, () => requireSafeSession(accessToken));
-        requireSafeSession(accessToken);
-        const publishedPath = await restoreToPublic({
-          base64,
-          name: f.name,
-          mime: f.type,
-          relativePath,
-          expectedBytes: blob.size,
-        });
+        const publishedPath = await restoreBlobToPublic(
+          blob,
+          {
+            name: f.name,
+            mime: f.type,
+            relativePath,
+            expectedBytes: blob.size,
+          },
+          () => requireSafeSession(accessToken),
+        );
         // Never delete the only encrypted original when a broken bridge
         // acknowledges a restore but provides no published public media.
         if (!publishedPath) throw new Error(t("restore_failed"));
