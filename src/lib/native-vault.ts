@@ -30,6 +30,8 @@ export type NativeMediaPage = NativeMediaIndex & { token?: string; offset?: numb
 export interface SecureVaultPlugin {
   ensurePrivateDir(): Promise<{ path: string; nomedia: boolean }>;
   getStorageSpace(): Promise<{ availableBytes: number }>;
+  readPrivateCipherChunk(options: { path: string; offset: string; size: string }):
+    Promise<{ offset: string; size: string; data: string }>;
   sealVaultMetadata(options: { metadata: string }): Promise<{ iv: string; ciphertext: string }>;
   unsealVaultMetadata(options: { iv: string; ciphertext: string }): Promise<{ metadata: string }>;
   checkMediaPermission(): Promise<{ state: MediaPermissionState }>;
@@ -58,6 +60,7 @@ export interface SecureVaultPlugin {
 const noop: SecureVaultPlugin = {
   async ensurePrivateDir() { return { path: "", nomedia: false }; },
   async getStorageSpace() { return { availableBytes: 0 }; },
+  async readPrivateCipherChunk() { throw new Error("Encrypted Safe reader unavailable"); },
   async sealVaultMetadata() { throw new Error("Device-bound Safe key unavailable"); },
   async unsealVaultMetadata() { throw new Error("Device-bound Safe key unavailable"); },
   async checkMediaPermission() { return { state: "granted" as const }; },

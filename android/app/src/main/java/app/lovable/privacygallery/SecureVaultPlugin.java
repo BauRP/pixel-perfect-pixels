@@ -114,6 +114,63 @@ public class SecureVaultPlugin extends Plugin {
         });
     }
 
+    // Read bounded encrypted private data only, not arbitrary filesystem paths.
+    private static final int SAFE_PULL_BYTES = 192 * 1024;
+    private static final java.util.concurrent.Semaphore SAFE_PULL_PERMITS =
+            new java.util.concurrent.Semaphore(2);
+
+    @PluginMethod
+    public void readPrivateCipherChunk(PluginCall call) {
+        final String path = call.getString("path");
+        final String offsetText = call.getString("offset");
+        final String sizeText = call.getString("size");
+        if (path == null || !path.matches("nova_vault/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}\\.enc") ||
+                offsetText == null || sizeText == null ||
+                !offsetText.matches("0|[1-9][0-9]{0,15}") || !sizeText.matches("[1-9][0-9]{0,15}")) {
+            call.reject("Invalid encrypted Safe request");
+            return;
+        }
+        if (!SAFE_PULL_PERMITS.tryAcquire()) {
+            call.reject("Encrypted Safe reader busy");
+            return;
+        }
+        try {
+            new Thread(() -> {
+                JSObject reply = null;
+                try {
+                    long offset = Long.parseLong(offsetText);
+                    long size = Long.parseLong(sizeText);
+                    if (size < 16 || size > 9007199254740991L || offset >= size)
+                        throw new IOException("Invalid encrypted length");
+                    File root = getContext().getFilesDir().getCanonicalFile();
+                    File file = new File(root, path);
+                    // Do not follow a symlink or accept a canonical alias.
+                    if (!file.getCanonicalFile().equals(file) || !file.isFile())
+                        throw new IOException("Invalid encrypted file");
+                    int count = (int) Math.min(SAFE_PULL_BYTES, size - offset);
+                    byte[] bytes = new byte[count];
+                    try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+                        if (input.length() != size) throw new IOException("Encrypted length changed");
+                        input.seek(offset);
+                        input.readFully(bytes);
+                        if (input.length() != size) throw new IOException("Encrypted length changed");
+                        reply = new JSObject();
+                        reply.put("offset", offsetText);
+                        reply.put("size", sizeText);
+                        reply.put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+                    } finally { java.util.Arrays.fill(bytes, (byte) 0); }
+                } catch (Exception ignored) {
+                    reply = null;
+                } finally { SAFE_PULL_PERMITS.release(); }
+                if (reply == null) call.reject("Encrypted Safe chunk unavailable");
+                else call.resolve(reply);
+            }, "nova-safe-cipher-pull").start();
+        } catch (RuntimeException unavailable) {
+            SAFE_PULL_PERMITS.release();
+            call.reject("Encrypted Safe reader unavailable");
+        }
+    }
+
     // ── Runtime media permission (READ_MEDIA_* / READ_EXTERNAL_STORAGE) ─────
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
     private volatile PluginCall pendingMediaCall = null;

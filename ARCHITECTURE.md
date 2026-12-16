@@ -1,5 +1,8 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-16 Astra eighth package: actual large Safe E2E exposed stalled private Filesystem callback readback after native append. Production large private readback/preview now pulls explicit 192 KiB chunks through SecureVault.readPrivateCipherChunk, with strict canonical .enc path, actual length and offset receipt validation, bounded workers and outstanding callbacks, deadline and authorization checks. No file format/key change; full readback comparison precedes index persistence and original deletion. Whole WebCrypto buffers remain necessary. New native runtime confirmation pending; previous APK451 711/711 JS PASS, matrix409 0/11, SDK384 compile PASS/runtime FAIL. Lint corrections scoped to affected module, full gate unchanged.
+
+
 > 2026-12-15 Astra seventh package: normalize MediaStore page rows immediately into local dedup candidates and retain no full raw provider list; publish only complete validated scan. Coalesced native lifecycle cursor retirement, reject stale continuation without closing newer session. Enforce measured no-growth lint budget while preserving substantive-error failure and full audit output (including failures). Real native Safe roundtrip fixture now exercises >4 MiB existing-format encrypted transfers via valid ancillary PNG chunk; no production key/format change. Capture earlier cold-launch command failures without weakening acceptance. Exact prior APK450/SDK383 PASS; matrix408 8/11 PASS, unresolved system/WebView/early launch failures.
 
 

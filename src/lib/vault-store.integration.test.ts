@@ -18,6 +18,14 @@ vi.mock("@capacitor/core",()=>({
     restoreFile:disk.publish,
     sealVaultMetadata:disk.seal,
     unsealVaultMetadata:disk.unseal,
+    readPrivateCipherChunk:async({path,offset,size}:{path:string;offset:string;size:string})=>{
+      disk.chunkReads(path,offset,size);
+      const value=disk.blobs.get(path);
+      if(value===undefined)throw Error("missing encrypted file");
+      const raw=Buffer.from(value,"base64");
+      if(raw.length!==Number(size))throw Error("length");
+      return {offset,size,data:raw.subarray(Number(offset),Number(offset)+192*1024).toString("base64")};
+    },
   }),
 }));
 vi.mock("@capacitor/filesystem",()=>({
@@ -281,23 +289,24 @@ it("writes, verifies and decrypts a multi-megabyte Safe file via bounded native 
   const entry=JSON.parse(localStorage.getItem(KEY)!).folders[0].files[0];
   expect(disk.appends.mock.calls.length).toBeGreaterThan(1);
   expect(disk.appends.mock.calls.every(([,length])=>length<=VAULT_CHUNK_BYTES/3*4)).toBe(true);
-  expect(disk.chunkReads).toHaveBeenCalledTimes(1);
+  const count=Math.ceil((input.length+16)/(192*1024));
+  expect(disk.chunkReads).toHaveBeenCalledTimes(count);
   expect(disk.wholeReads).not.toHaveBeenCalled();
   const {readFileBytes}=await import("./file-bytes");
   const decrypted=new Uint8Array(await readFileBytes(await vault.decryptFile(entry)));
   expect(decrypted.length).toBe(input.length);
   expect(decrypted.every((byte,index)=>byte===input[index])).toBe(true);
-  expect(disk.chunkReads).toHaveBeenCalledTimes(2);
+  expect(disk.chunkReads).toHaveBeenCalledTimes(count*2);
   expect(disk.wholeReads).not.toHaveBeenCalled();
   // A forged descriptor must fail the index check before even stat/read.
   await expect(vault.decryptFile({...entry,size:entry.size+100_000_000})).rejects.toThrow("Safe file no longer exists");
-  expect(disk.chunkReads).toHaveBeenCalledTimes(2);
+  expect(disk.chunkReads).toHaveBeenCalledTimes(count*2);
   // A genuine indexed descriptor with a truncated native file must fail
   // the stat preflight before allocating the ciphertext buffer.
   const cipher=disk.blobs.get(entry.blobPath)!;
   disk.blobs.set(entry.blobPath,cipher.slice(0,-4));
   await expect(vault.decryptFile(entry)).rejects.toThrow("length");
-  expect(disk.chunkReads).toHaveBeenCalledTimes(2);
+  expect(disk.chunkReads).toHaveBeenCalledTimes(count*2);
   disk.blobs.set(entry.blobPath,cipher);
   disk.blobs.set(entry.blobPath,(cipher[0]==="A"?"B":"A")+cipher.slice(1));
   await expect(vault.decryptFile(entry)).rejects.toThrow();

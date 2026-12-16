@@ -6,9 +6,15 @@ import { isSafeOperationCurrent } from "./vault-lifecycle";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { readFileBytes } from "./file-bytes";
 import { matchesCanonicalBase64 } from "./base64-batching";
-import { VAULT_STREAM_MIN_BYTES, VAULT_CHUNK_BYTES, writeVaultCipherChunks,
-  verifyVaultCipherStream, writeVaultCipherBytes, verifyVaultCipherBytes, readVaultCipherBytes } from "./vault-cipher-stream";
-import { isNative, ensurePrivateVaultDir, getNativeStorageFreeBytes } from "./native-vault";
+import {
+  VAULT_STREAM_MIN_BYTES,
+  VAULT_CHUNK_BYTES,
+  writeVaultCipherChunks,
+  writeVaultCipherBytes,
+} from "./vault-cipher-stream";
+import { createSafeCipherPullReader } from "./vault-cipher-pull";
+import { isNative, ensurePrivateVaultDir, getNativeStorageFreeBytes, SecureVault } from "./native-vault";
+
 import { safeImportHasSpace } from "./safe-import-space";
 import {
   initVaultSecrets,
@@ -21,6 +27,10 @@ import {
 } from "./crypto";
 import { isDeviceBoundVaultRecord, type VaultKeyRecord } from "./vault-key-record";
 import { requiresDeviceBoundVault, sealVaultSecrets, unsealVaultSecrets } from "./device-bound-vault";
+
+const pullPrivateCipher = createSafeCipherPullReader((request) =>
+  SecureVault.readPrivateCipherChunk(request),
+);
 
 // Nova Gallery — encrypted vault store.
 //
@@ -374,20 +384,27 @@ export const vault = {
                 ? Filesystem.appendFile({ path, data, directory: Directory.Data })
                 : Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true }),
                 assertCurrent);
-              await verifyVaultCipherBytes(
-                callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
-                result.bytes, assertCurrent,
-              );
+              const expected = new Uint8Array(result.bytes);
+              await pullPrivateCipher(path, expected.length, (bytes, offset) => {
+                for (let index = 0; index < bytes.length; index++) {
+                  if (bytes.charCodeAt(index) !== expected[offset + index])
+                    throw Error("Encrypted Safe copy could not be verified");
+                }
+              }, assertCurrent);
             } finally { new Uint8Array(result.bytes).fill(0); }
           } else {
             const cipher = result.cipher;
             await writeBlob(folderId, id, cipher, assertCurrent);
             assertCurrent();
             if (cipher.length >= VAULT_STREAM_MIN_BYTES / 3 * 4) {
-              await verifyVaultCipherStream(
-                callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
-                cipher, assertCurrent,
-              );
+              const size = cipher.length / 4 * 3 - (cipher.endsWith("==") ? 2 : cipher.endsWith("=") ? 1 : 0);
+              await pullPrivateCipher(path, size, (bytes, offset) => {
+                const reference = atob(cipher.slice(Math.floor(offset / 3) * 4, Math.ceil((offset + bytes.length) / 3) * 4));
+                for (let index = 0; index < bytes.length; index++) {
+                  if (bytes.charCodeAt(index) !== reference.charCodeAt(index + offset % 3))
+                    throw Error("Encrypted Safe copy could not be verified");
+                }
+              }, assertCurrent);
             } else {
               const storedCipher = await readBlob(path);
               assertCurrent();
@@ -499,12 +516,16 @@ export const vault = {
       assertCurrent();
       if (!Number.isSafeInteger(expectedBytes) || stat.size !== expectedBytes)
         throw Error("Encrypted Safe file length does not match its index");
-      const bytes = await readVaultCipherBytes(
-        callback => Filesystem.readFileInChunks({ path, directory: Directory.Data, chunkSize: VAULT_CHUNK_BYTES }, callback),
-        expectedBytes, assertCurrent,
-      );
-      assertCurrent();
-      plain = await decryptCipherBytes(file.iv, bytes, key, assertCurrent);
+      let ciphertext: Uint8Array<ArrayBuffer> | undefined;
+      try {
+        await pullPrivateCipher(path, expectedBytes, (bytes, offset) => {
+          ciphertext ??= new Uint8Array(expectedBytes);
+          for (let index = 0; index < bytes.length; index++) ciphertext[offset + index] = bytes.charCodeAt(index);
+        }, assertCurrent);
+        if (!ciphertext) throw Error("Encrypted data missing");
+        assertCurrent();
+        plain = await decryptCipherBytes(file.iv, ciphertext.buffer, key, assertCurrent);
+      } finally { ciphertext?.fill(0); }
     } else {
       const cipher = file.blobPath ? await readBlob(file.blobPath) : file.cipher;
       assertCurrent();
