@@ -20,10 +20,17 @@
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. 🟢 **Android 17** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 11\. 🟢 **Стабильность запуска** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
-- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **66,67%** · 0 (6/9; APK455 PASS, 378 адресных lint fixes и clean-file gate pending CI)
+- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **66,67%** · 0 (6/9; APK456 PASS, 365 подтверждённо устранённых замечаний, 494 новых исправления pending CI)
 
-**Программно завершено: 11/12 (исторический функциональный срез; matrix412 11/11 PASS, SDK387 compile/runtime PASS; APK455 SUCCESS, 725/725 Vitest, TypeScript=0, substantive lint=0; новая matrix413/SDK388 ещё не завершена). Общий индекс: 97,22%; предыдущий: 97,22%; изменение 0 п.п. №12: 6/9 реализованы, критерии 2/7/9 открыты.** Не считать это доказательством универсальной совместимости всех физических устройств. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 11/12 (исторический функциональный срез; APK456, SDK389 и matrix414 SUCCESS; TypeScript=0, substantive lint=0, formatting=4988, warnings=11; новый пакет из 494 точных исправлений ожидает CI). Общий индекс: 97,22%; предыдущий: 97,22%; изменение 0 п.п. №12: 6/9 реализованы, критерии 2/7/9 открыты.** Не считать это доказательством универсальной совместимости всех физических устройств. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-16 — Astra №12: тринадцатый пакет, verified lint reduction and focused Safe cleanup
+
+- Exact source 103d090: [APK456](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/49726783412), [SDK389](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/49726783360), [matrix414](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/49726783370) all SUCCESS. Actual quality artifact 16965798171: TypeScript exit=0, ESLint exit=1 (4988 formatting errors, 11 warnings, zero substantive/fatal errors). Verified debt reduction 5353 → 4988 (-365, 6.82%); all eight previously edited Safe/media files now have zero messages. No claim of clean full lint.
+- Apply 494 exact nonoverlapping ESLint formatter fixes from that artifact to eight related files: device-bound-vault.ts, native-media-chunks.ts and its test, native-vault.delete/restore/share-album tests, vault-store.concurrent/observer tests. Original Git blob hashes matched artifact sources; all eight resulting blob hashes independently matched artifact-derived expected values. No unrelated bulk reformat, test removal, disabled rules, UI or storage format changes. Actual next-run reduction and tests pending.
+- Lower global formatting ceiling to verified 4988 (warnings 11 unchanged); extend per-file zero-message protection from 11 to 19 files, adding the eight confirmed clean modules. Existing full lint artifact, frozen lock and substantive/fatal gate preserved. No production key, main or release change.
+- #12 remains 6/9 = 66.67% under the agreed equal, whole-criterion scale; overall 97.22%. Show measurable partial criterion 9 progress separately (365 fewer confirmed formatting findings, 494 additional exact fixes implemented, 8 additional clean-file guards). Criteria 2/7 require protected preview signer provisioning and explicit main authorization; criterion 9 remains open. Do not count unverified fixes as confirmed lint reduction.
 
 ## 2026-12-16 — Astra №12: двенадцатый пакет, scoped quality cleanup and per-file guard
 

@@ -1,17 +1,25 @@
 {
-  "formatting": 5353,
+  "formatting": 4988,
   "warnings": 11,
   "cleanFiles": [
+    "src/lib/native-media-normalize.ts",
     "src/lib/native-media-pages.test.ts",
+    "src/lib/native-media-pages.ts",
     "src/lib/native-vault.ts",
     "src/lib/public-media-pull.test.ts",
     "src/lib/public-media-pull.ts",
+    "src/lib/safe-pin-auth.test.ts",
+    "src/lib/safe-pin-auth.ts",
     "src/lib/safe-restore-encode.test.ts",
     "src/lib/safe-restore-encode.ts",
     "src/lib/safe-restore-stream.test.ts",
     "src/lib/safe-restore-stream.ts",
     "src/lib/vault-cipher-pull.test.ts",
     "src/lib/vault-cipher-pull.ts",
-    "src/lib/vault-cipher-stream.ts"
+    "src/lib/vault-cipher-stream.test.ts",
+    "src/lib/vault-cipher-stream.ts",
+    "src/lib/vault-store.integration.test.ts",
+    "src/lib/vault-store.ts",
+    "src/lib/vault-transaction.ts"
   ]
 }
