@@ -1,5 +1,8 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-16 Astra twelfth package: APK455 SUCCESS (725 Vitest, zero TS/substantive errors, 5353 formatting, 11 warnings); 378 exact scoped ESLint fixes in eight Safe/media modules verified by independent artifact-derived Git blob hashes. Global debt budget tightened to last verified 5353; eleven verified clean Safe/media modules individually protected against missing/duplicate report entries or any new warning/error, even if aggregate count declines. No runtime/UI/storage format change, no disabled rules or unrelated mass formatting. New CI pending, criterion 9 open; Astra 6/9.
+
+
 > 2026-12-16 Astra eleventh package: matrix412 all 11 Android device rows PASS and SDK387 runtime PASS on 5e0092b. Criterion 8 accepted by original bounded processing/paging/format compatibility/atomic recovery and real fixture + sampled PSS evidence (API26 +64 KiB, API37 +5500 KiB during 4,194,395-byte public read; not overall peak). Full WebCrypto buffers remain; no constant-memory claim. APK454 quality gate caught formatting increase 5421/5416; 65 scoped exact fixes applied, budget unchanged, new CI pending. Shared native page admission caps unanswered callbacks across scans, per-preview cancellation interrupts retired decrypts before further chunks or Blob publication; no change to keys or index format. Astra 6/9, 66.67%; remaining 2/7/9.
 
 

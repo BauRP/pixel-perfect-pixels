@@ -41,7 +41,10 @@ export async function collectNativeMediaPages(
     if (remaining <= 0) throw Error("MediaStore scan timed out");
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(Error("MediaStore page timed out")), Math.min(remaining, 25_000));
+      timer = setTimeout(
+        () => reject(Error("MediaStore page timed out")),
+        Math.min(remaining, 25_000),
+      );
     });
     let page: NativeMediaPage;
     try {
@@ -50,7 +53,11 @@ export async function collectNativeMediaPages(
       if (timer !== undefined) clearTimeout(timer);
     }
     assertCurrent();
-    if (!page || !validPermission(page.permissionState) || typeof page.permissionChanged !== "boolean")
+    if (
+      !page ||
+      !validPermission(page.permissionState) ||
+      typeof page.permissionChanged !== "boolean"
+    )
       // Route malformed grant receipts through the existing fail-closed
       // index consumer, which also invalidates cached access.
       return { items: [], permissionChanged: true };

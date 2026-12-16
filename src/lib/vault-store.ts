@@ -1,6 +1,11 @@
 import { useStableStoreSelector } from "./store-selector";
 import { notifyStoreListeners } from "./store-notify";
-import { commitStateAfterPersistence, parseVaultMetadata, isSafeVaultId, isSafeVaultBlobPath } from "./vault-transaction";
+import {
+  commitStateAfterPersistence,
+  parseVaultMetadata,
+  isSafeVaultId,
+  isSafeVaultBlobPath,
+} from "./vault-transaction";
 import { createSecureId } from "./secure-id";
 import { isSafeOperationCurrent } from "./vault-lifecycle";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
@@ -13,7 +18,12 @@ import {
   writeVaultCipherBytes,
 } from "./vault-cipher-stream";
 import { createSafeCipherPullReader } from "./vault-cipher-pull";
-import { isNative, ensurePrivateVaultDir, getNativeStorageFreeBytes, SecureVault } from "./native-vault";
+import {
+  isNative,
+  ensurePrivateVaultDir,
+  getNativeStorageFreeBytes,
+  SecureVault,
+} from "./native-vault";
 
 import { safeImportHasSpace } from "./safe-import-space";
 import {
@@ -26,7 +36,11 @@ import {
   decryptCipherBytes,
 } from "./crypto";
 import { isDeviceBoundVaultRecord, type VaultKeyRecord } from "./vault-key-record";
-import { requiresDeviceBoundVault, sealVaultSecrets, unsealVaultSecrets } from "./device-bound-vault";
+import {
+  requiresDeviceBoundVault,
+  sealVaultSecrets,
+  unsealVaultSecrets,
+} from "./device-bound-vault";
 
 const pullPrivateCipher = createSafeCipherPullReader((request) =>
   SecureVault.readPrivateCipherChunk(request),
@@ -49,10 +63,10 @@ const pullPrivateCipher = createSafeCipherPullReader((request) =>
 export type EncryptedFile = {
   id: string;
   name: string;
-  size: number;       // original plaintext byte length
+  size: number; // original plaintext byte length
   type: string;
   addedAt: number;
-  iv: string;         // b64
+  iv: string; // b64
   /** b64 AES-256-GCM ciphertext — used on web where there is no private FS. */
   cipher?: string;
   /**
@@ -115,7 +129,7 @@ const pendingImports = new Map<string, number>();
 const folderHasPendingImport = (id: string) => (pendingImports.get(id) ?? 0) > 0;
 const restoreId = (folderId: string, fileId: string) => folderId + "/" + fileId;
 const folderHasPendingRestore = (folderId: string) =>
-  [...pendingRestores].some(id => id.startsWith(folderId + "/"));
+  [...pendingRestores].some((id) => id.startsWith(folderId + "/"));
 
 function persist(next: State) {
   if (typeof window === "undefined") return;
@@ -124,14 +138,16 @@ function persist(next: State) {
   localStorage.setItem(KEY, JSON.stringify(rest));
 }
 function hydrate(retryReadFailure = false) {
-  if (typeof window === "undefined" ||
-      (hydrated && !(retryReadFailure && hydrationReadFailed))) return;
+  if (typeof window === "undefined" || (hydrated && !(retryReadFailure && hydrationReadFailed)))
+    return;
   const recovering = hydrated && hydrationReadFailed;
   hydrated = true;
-  const unreadable = () => new Error("Safe metadata could not be read; changes are blocked to protect your files");
+  const unreadable = () =>
+    new Error("Safe metadata could not be read; changes are blocked to protect your files");
   let raw: string | null;
-  try { raw = localStorage.getItem(KEY); }
-  catch {
+  try {
+    raw = localStorage.getItem(KEY);
+  } catch {
     hydrationReadFailed = true;
     hydrationError = unreadable();
     return;
@@ -149,7 +165,9 @@ function hydrate(retryReadFailure = false) {
   }
   if (recovering && !hydrationError) emit();
 }
-function emit() { notifyStoreListeners(listeners); }
+function emit() {
+  notifyStoreListeners(listeners);
+}
 /** The PIN screen is not the security boundary: operations against encrypted
  * disk data must independently enforce the in-memory file key. */
 function requireUnlockedSafe(): void {
@@ -179,13 +197,18 @@ function setTransient(mut: (s: State) => State) {
 
 function subscribeVault(cb: () => void) {
   listeners.push(cb);
-  return () => { listeners = listeners.filter((x) => x !== cb); };
+  return () => {
+    listeners = listeners.filter((x) => x !== cb);
+  };
 }
 
 export function useVault<T>(sel: (s: State) => T): T {
   return useStableStoreSelector(
     subscribeVault,
-    () => { hydrate(); return state; },
+    () => {
+      hydrate();
+      return state;
+    },
     () => DEFAULT,
     sel,
   );
@@ -199,7 +222,9 @@ async function ensureNativeVaultDir(folderId: string): Promise<void> {
   const dir = `${VAULT_DIR}/${folderId}`;
   try {
     await Filesystem.mkdir({ path: dir, directory: Directory.Data, recursive: true });
-  } catch { /* already exists */ }
+  } catch {
+    /* already exists */
+  }
   // Belt-and-braces: a .nomedia marker at the vault root.
   try {
     await Filesystem.writeFile({
@@ -209,22 +234,36 @@ async function ensureNativeVaultDir(folderId: string): Promise<void> {
       encoding: Encoding.UTF8,
       recursive: true,
     });
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 async function writeBlob(
-  folderId: string, id: string, cipherB64: string, assertCurrent: () => void,
+  folderId: string,
+  id: string,
+  cipherB64: string,
+  assertCurrent: () => void,
 ): Promise<string> {
   const path = `${VAULT_DIR}/${folderId}/${id}.enc`;
-  if (cipherB64.length >= VAULT_STREAM_MIN_BYTES / 3 * 4) {
+  if (cipherB64.length >= (VAULT_STREAM_MIN_BYTES / 3) * 4) {
     // Do not queue another write until the actual previous write resolved.
     // A failed or retired partial blob remains unindexed and is rolled back.
-    await writeVaultCipherChunks(cipherB64, (data, append) => append
-      ? Filesystem.appendFile({ path, data, directory: Directory.Data })
-      : Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true }),
-      assertCurrent);
+    await writeVaultCipherChunks(
+      cipherB64,
+      (data, append) =>
+        append
+          ? Filesystem.appendFile({ path, data, directory: Directory.Data })
+          : Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true }),
+      assertCurrent,
+    );
   } else {
-    await Filesystem.writeFile({ path, data: cipherB64, directory: Directory.Data, recursive: true });
+    await Filesystem.writeFile({
+      path,
+      data: cipherB64,
+      directory: Directory.Data,
+      recursive: true,
+    });
     assertCurrent();
   }
   return path;
@@ -237,11 +276,17 @@ async function readBlob(path: string): Promise<string> {
   if (res?.data instanceof Blob) {
     // Blob.text() is absent on some supported Android WebViews.
     const reader = new FileReader();
-    return new Promise<string>((resolve,reject) => {
-      reader.onload = () => typeof reader.result === "string"
-        ? resolve(reader.result) : reject(new Error("Encrypted data missing"));
+    return new Promise<string>((resolve, reject) => {
+      reader.onload = () =>
+        typeof reader.result === "string"
+          ? resolve(reader.result)
+          : reject(new Error("Encrypted data missing"));
       reader.onerror = reader.onabort = () => reject(new Error("Encrypted data missing"));
-      try { reader.readAsText(res.data as Blob); } catch (error) { reject(error); }
+      try {
+        reader.readAsText(res.data as Blob);
+      } catch (error) {
+        reject(error);
+      }
     });
   }
   throw new Error("Encrypted data missing");
@@ -249,7 +294,11 @@ async function readBlob(path: string): Promise<string> {
 
 async function removeBlob(path?: string): Promise<void> {
   if (!isSafeVaultBlobPath(path) || !isNative()) return;
-  try { await Filesystem.deleteFile({ path, directory: Directory.Data }); } catch { /* best-effort cleanup of unindexed ciphertext */ }
+  try {
+    await Filesystem.deleteFile({ path, directory: Directory.Data });
+  } catch {
+    /* best-effort cleanup of unindexed ciphertext */
+  }
 }
 
 async function removeFolderBlobs(folder: VaultFolder): Promise<void> {
@@ -274,19 +323,18 @@ export const vault = {
     // Provision the private, .nomedia-guarded directory for this folder
     // right away so ANY user-created folder is vault-backed, not just a
     // hardcoded one.
-    if (isNative()) void ensureNativeVaultDir(id).catch(() => {
-      // Empty folder metadata is durable; a subsequent import retries the
-      // directory creation and verifies its encrypted write.
-      console.warn("[Vault] private folder provisioning unavailable");
-    });
+    if (isNative())
+      void ensureNativeVaultDir(id).catch(() => {
+        // Empty folder metadata is durable; a subsequent import retries the
+        // directory creation and verifies its encrypted write.
+        console.warn("[Vault] private folder provisioning unavailable");
+      });
     return id;
   },
   deleteFolder: (id: string) => {
     requireUnlockedSafe();
-    if (folderHasPendingRestore(id))
-      throw new Error("Safe folder is being restored");
-    if (folderHasPendingImport(id))
-      throw new Error("Safe folder is being imported");
+    if (folderHasPendingRestore(id)) throw new Error("Safe folder is being restored");
+    if (folderHasPendingImport(id)) throw new Error("Safe folder is being imported");
     const folder = state.folders.find((f) => f.id === id);
     if (!folder) return;
     // Commit the index first. On a storage failure the ciphertext remains
@@ -297,7 +345,8 @@ export const vault = {
   renameFolder: (id: string, name: string) => {
     requireUnlockedSafe();
     set((s) => ({
-      ...s, folders: s.folders.map((f) => f.id === id ? { ...f, name } : f),
+      ...s,
+      folders: s.folders.map((f) => (f.id === id ? { ...f, name } : f)),
     }));
   },
 
@@ -316,7 +365,7 @@ export const vault = {
       throw new Error("Vault folder no longer exists");
     if (files.length === 0) return;
     // Validate the entire input before allocating even the first plaintext.
-    if (files.some(f => !Number.isSafeInteger(f.size) || f.size < 0))
+    if (files.some((f) => !Number.isSafeInteger(f.size) || f.size < 0))
       throw new Error("Selected file could not be read completely");
     pendingImports.set(folderId, (pendingImports.get(folderId) ?? 0) + 1);
     const encrypted: EncryptedFile[] = [];
@@ -325,8 +374,11 @@ export const vault = {
     // batch still read and encrypted the remaining files before rollback:
     // that kept gigabytes of private media in memory for no useful purpose.
     const assertCurrent = () => {
-      if (!isSafeOperationCurrent(importEpoch, keyEpoch) ||
-          liveFileKey !== importKey || !state.unlocked)
+      if (
+        !isSafeOperationCurrent(importEpoch, keyEpoch) ||
+        liveFileKey !== importKey ||
+        !state.unlocked
+      )
         throw new Error("Vault was locked during import");
       if (!state.folders.some((f) => f.id === folderId))
         throw new Error("Vault folder was removed during import");
@@ -338,7 +390,12 @@ export const vault = {
         // existing robust write/rollback path, never deletes originals.
         const free = await getNativeStorageFreeBytes();
         assertCurrent();
-        if (!safeImportHasSpace(free, files.map(f => f.size)))
+        if (
+          !safeImportHasSpace(
+            free,
+            files.map((f) => f.size),
+          )
+        )
           throw new Error("Not enough device storage to safely import into Safe");
         await ensureNativeVaultDir(folderId);
         assertCurrent();
@@ -367,7 +424,9 @@ export const vault = {
             return largeNative
               ? await encryptCipherBytes(buf, importKey, assertCurrent)
               : await encryptBytes(buf, importKey, assertCurrent);
-          } finally { new Uint8Array(buf).fill(0); }
+          } finally {
+            new Uint8Array(buf).fill(0);
+          }
         })();
         const iv = result.iv;
         assertCurrent();
@@ -380,31 +439,59 @@ export const vault = {
           const path = blobPath;
           if ("bytes" in result) {
             try {
-              await writeVaultCipherBytes(result.bytes, (data, append) => append
-                ? Filesystem.appendFile({ path, data, directory: Directory.Data })
-                : Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true }),
-                assertCurrent);
+              await writeVaultCipherBytes(
+                result.bytes,
+                (data, append) =>
+                  append
+                    ? Filesystem.appendFile({ path, data, directory: Directory.Data })
+                    : Filesystem.writeFile({
+                        path,
+                        data,
+                        directory: Directory.Data,
+                        recursive: true,
+                      }),
+                assertCurrent,
+              );
               const expected = new Uint8Array(result.bytes);
-              await pullPrivateCipher(path, expected.length, (bytes, offset) => {
-                for (let index = 0; index < bytes.length; index++) {
-                  if (bytes.charCodeAt(index) !== expected[offset + index])
-                    throw Error("Encrypted Safe copy could not be verified");
-                }
-              }, assertCurrent);
-            } finally { new Uint8Array(result.bytes).fill(0); }
+              await pullPrivateCipher(
+                path,
+                expected.length,
+                (bytes, offset) => {
+                  for (let index = 0; index < bytes.length; index++) {
+                    if (bytes.charCodeAt(index) !== expected[offset + index])
+                      throw Error("Encrypted Safe copy could not be verified");
+                  }
+                },
+                assertCurrent,
+              );
+            } finally {
+              new Uint8Array(result.bytes).fill(0);
+            }
           } else {
             const cipher = result.cipher;
             await writeBlob(folderId, id, cipher, assertCurrent);
             assertCurrent();
-            if (cipher.length >= VAULT_STREAM_MIN_BYTES / 3 * 4) {
-              const size = cipher.length / 4 * 3 - (cipher.endsWith("==") ? 2 : cipher.endsWith("=") ? 1 : 0);
-              await pullPrivateCipher(path, size, (bytes, offset) => {
-                const reference = atob(cipher.slice(Math.floor(offset / 3) * 4, Math.ceil((offset + bytes.length) / 3) * 4));
-                for (let index = 0; index < bytes.length; index++) {
-                  if (bytes.charCodeAt(index) !== reference.charCodeAt(index + offset % 3))
-                    throw Error("Encrypted Safe copy could not be verified");
-                }
-              }, assertCurrent);
+            if (cipher.length >= (VAULT_STREAM_MIN_BYTES / 3) * 4) {
+              const size =
+                (cipher.length / 4) * 3 -
+                (cipher.endsWith("==") ? 2 : cipher.endsWith("=") ? 1 : 0);
+              await pullPrivateCipher(
+                path,
+                size,
+                (bytes, offset) => {
+                  const reference = atob(
+                    cipher.slice(
+                      Math.floor(offset / 3) * 4,
+                      Math.ceil((offset + bytes.length) / 3) * 4,
+                    ),
+                  );
+                  for (let index = 0; index < bytes.length; index++) {
+                    if (bytes.charCodeAt(index) !== reference.charCodeAt(index + (offset % 3)))
+                      throw Error("Encrypted Safe copy could not be verified");
+                  }
+                },
+                assertCurrent,
+              );
             } else {
               const storedCipher = await readBlob(path);
               assertCurrent();
@@ -450,8 +537,7 @@ export const vault = {
     requireUnlockedSafe();
     if (pendingRestores.has(restoreId(folderId, fileId)))
       throw new Error("Safe file is being restored");
-    const target = state.folders
-      .find((f) => f.id === folderId)?.files.find((x) => x.id === fileId);
+    const target = state.folders.find((f) => f.id === folderId)?.files.find((x) => x.id === fileId);
     if (!target) return;
     set((s) => ({
       ...s,
@@ -466,8 +552,11 @@ export const vault = {
    * on lock, navigation or a failed native restore. Never persisted. */
   beginFileRestore: (folderId: string, fileId: string): (() => void) => {
     requireUnlockedSafe();
-    if (!state.folders.some(folder => folder.id === folderId &&
-        folder.files.some(file => file.id === fileId)))
+    if (
+      !state.folders.some(
+        (folder) => folder.id === folderId && folder.files.some((file) => file.id === fileId),
+      )
+    )
       throw new Error("Safe file no longer exists");
     const id = restoreId(folderId, fileId);
     if (pendingRestores.has(id)) throw new Error("Safe file is already being restored");
@@ -497,21 +586,34 @@ export const vault = {
     const stillIndexed = () => {
       if (checkedFolders !== state.folders) {
         checkedFolders = state.folders;
-        indexed = checkedFolders.some(folder => folder.files.some(entry =>
-          entry.id === file.id && entry.iv === file.iv && entry.cipher === file.cipher &&
-          entry.blobPath === file.blobPath && entry.type === file.type && entry.size === file.size));
+        indexed = checkedFolders.some((folder) =>
+          folder.files.some(
+            (entry) =>
+              entry.id === file.id &&
+              entry.iv === file.iv &&
+              entry.cipher === file.cipher &&
+              entry.blobPath === file.blobPath &&
+              entry.type === file.type &&
+              entry.size === file.size,
+          ),
+        );
       }
       return indexed;
     };
     const assertCurrent = () => {
       assertAuthorized();
-      if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key ||
-          !state.unlocked) throw new Error("Vault was locked during preview");
+      if (!isSafeOperationCurrent(epoch, keyEpoch) || liveFileKey !== key || !state.unlocked)
+        throw new Error("Vault was locked during preview");
       if (!stillIndexed()) throw new Error("Safe file no longer exists");
     };
     assertCurrent();
     let plain: ArrayBuffer;
-    if (file.blobPath && isNative() && Number.isSafeInteger(file.size) && file.size >= VAULT_STREAM_MIN_BYTES) {
+    if (
+      file.blobPath &&
+      isNative() &&
+      Number.isSafeInteger(file.size) &&
+      file.size >= VAULT_STREAM_MIN_BYTES
+    ) {
       const path = file.blobPath;
       if (!isSafeVaultBlobPath(path)) throw new Error("Unsafe Safe encrypted file path");
       // Do not allocate based solely on an untrusted/corrupt index size.
@@ -522,14 +624,22 @@ export const vault = {
         throw Error("Encrypted Safe file length does not match its index");
       let ciphertext: Uint8Array<ArrayBuffer> | undefined;
       try {
-        await pullPrivateCipher(path, expectedBytes, (bytes, offset) => {
-          ciphertext ??= new Uint8Array(expectedBytes);
-          for (let index = 0; index < bytes.length; index++) ciphertext[offset + index] = bytes.charCodeAt(index);
-        }, assertCurrent);
+        await pullPrivateCipher(
+          path,
+          expectedBytes,
+          (bytes, offset) => {
+            ciphertext ??= new Uint8Array(expectedBytes);
+            for (let index = 0; index < bytes.length; index++)
+              ciphertext[offset + index] = bytes.charCodeAt(index);
+          },
+          assertCurrent,
+        );
         if (!ciphertext) throw Error("Encrypted data missing");
         assertCurrent();
         plain = await decryptCipherBytes(file.iv, ciphertext.buffer, key, assertCurrent);
-      } finally { ciphertext?.fill(0); }
+      } finally {
+        ciphertext?.fill(0);
+      }
     } else {
       const cipher = file.blobPath ? await readBlob(file.blobPath) : file.cipher;
       assertCurrent();
@@ -543,7 +653,9 @@ export const vault = {
       // Blob snapshots its input. Retire the extra plaintext buffer once the
       // authorized viewer owns its Blob, or immediately if admission failed.
       return new Blob([plain], { type: file.type });
-    } finally { new Uint8Array(plain).fill(0); }
+    } finally {
+      new Uint8Array(plain).fill(0);
+    }
   },
 
   // ── password / lock ────────────────────────────────────────
@@ -586,13 +698,16 @@ export const vault = {
     const epoch = keyEpoch;
     if (!originalCrypto) return false;
     const secrets = isDeviceBoundVaultRecord(originalCrypto)
-      ? await unsealVaultSecrets(originalCrypto) : originalCrypto;
+      ? await unsealVaultSecrets(originalCrypto)
+      : originalCrypto;
     if (!isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto)) return false;
     const next = await rewrapWithNewPassword(oldPassword, newPassword, secrets);
     if (!next || !isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto))
       return false;
-    const record = requiresDeviceBoundVault() || isDeviceBoundVaultRecord(originalCrypto)
-      ? await sealVaultSecrets(next) : next;
+    const record =
+      requiresDeviceBoundVault() || isDeviceBoundVaultRecord(originalCrypto)
+        ? await sealVaultSecrets(next)
+        : next;
     if (!isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto)) return false;
     set((s) => ({ ...s, crypto: record }));
     keyEpoch++;
@@ -606,7 +721,8 @@ export const vault = {
     const epoch = keyEpoch;
     if (!originalCrypto) return false;
     const secrets = isDeviceBoundVaultRecord(originalCrypto)
-      ? await unsealVaultSecrets(originalCrypto) : originalCrypto;
+      ? await unsealVaultSecrets(originalCrypto)
+      : originalCrypto;
     if (!isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto)) return false;
     const key = await unlockVault(password, secrets);
     if (!key || !isSafeOperationCurrent(epoch, keyEpoch, originalCrypto, state.crypto))
@@ -633,7 +749,9 @@ export const vault = {
   captureAccessToken: (): number | null =>
     liveFileKey !== null && state.unlocked ? keyEpoch : null,
   isAccessTokenCurrent: (token: number | null): boolean =>
-    token !== null && liveFileKey !== null && state.unlocked &&
+    token !== null &&
+    liveFileKey !== null &&
+    state.unlocked &&
     isSafeOperationCurrent(token, keyEpoch),
   unlock: () => {
     // Never resurrect unlock state when the encryption key is absent.

@@ -26,8 +26,29 @@ export function passesQualityBudget(summary, limits) {
     summary.warnings <= limits.warnings;
 }
 
+/** Previously clean security/media modules must remain clean individually.
+ * A reduction elsewhere cannot mask a regression in one of these files. */
+export function passesCleanFileGate(report, paths, root = process.cwd()) {
+  if (!Array.isArray(paths) || !paths.length ||
+      paths.some(path => typeof path !== "string" || !/^src\/lib\/[a-z0-9.-]+\.ts$/.test(path)) ||
+      new Set(paths).size !== paths.length)
+    throw Error("Invalid clean-file lint policy");
+  const required = new Set(paths.map(path => resolve(root, path)));
+  const seen = new Set();
+  for (const file of report) {
+    if (typeof file.filePath !== "string") throw Error("Missing ESLint file path");
+    const path = resolve(root, file.filePath);
+    if (!required.has(path)) continue;
+    if (seen.has(path) || !Array.isArray(file.messages) || file.messages.length !== 0)
+      return false;
+    seen.add(path);
+  }
+  return seen.size === required.size;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const summary = summarizeLint(JSON.parse(readFileSync(process.argv[2], "utf8")));
+  const report = JSON.parse(readFileSync(process.argv[2], "utf8"));
+  const summary = summarizeLint(report);
   console.log("ESLint errors: formatting=" + summary.formatting + ", substantive=" + summary.substantive + "; warnings=" + summary.warnings);
   // Explicit measured debt ceiling, not a rule exception or a claim of
   // clean formatting. Future improvements must lower this committed limit.
@@ -35,5 +56,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (!passesQualityBudget(summary, limits)) {
     console.error("ESLint quality budget exceeded");
     process.exitCode = 1;
+  }
+  if (!passesCleanFileGate(report, limits.cleanFiles)) {
+    console.error("ESLint clean-file policy failed: regression or missing module");
+    process.exitCode = 1;
+  } else {
+    console.log("ESLint protected clean files: " + limits.cleanFiles.length);
   }
 }

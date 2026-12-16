@@ -1,9 +1,14 @@
 import { safePin } from "./pin-store";
 import { vault } from "./vault-store";
 
-type UiPin = Pick<typeof safePin, "hasPin" | "verify" | "setPin" | "lock" | "captureAuthGeneration" | "isAuthGenerationCurrent">;
-type EncryptedSafe = Pick<typeof vault,
-  "hasPassword" | "verifyPassword" | "setInitialPassword" | "isUnlocked" | "lock">;
+type UiPin = Pick<
+  typeof safePin,
+  "hasPin" | "verify" | "setPin" | "lock" | "captureAuthGeneration" | "isAuthGenerationCurrent"
+>;
+type EncryptedSafe = Pick<
+  typeof vault,
+  "hasPassword" | "verifyPassword" | "setInitialPassword" | "isUnlocked" | "lock"
+>;
 
 /**
  * A lost UI PIN record must never make an already encrypted Safe inaccessible
@@ -11,7 +16,9 @@ type EncryptedSafe = Pick<typeof vault,
  * Never regenerate the wrapped file key over existing encrypted media.
  */
 export async function establishSafePin(
-  pin: string, ui: UiPin = safePin, secured: EncryptedSafe = vault,
+  pin: string,
+  ui: UiPin = safePin,
+  secured: EncryptedSafe = vault,
 ): Promise<boolean> {
   if (!/^\d{4}$/.test(pin)) return false;
   const generation = ui.captureAuthGeneration();
@@ -28,7 +35,10 @@ export async function establishSafePin(
     if (ui.hasPin()) {
       const accepted = await ui.verify(pin);
       if (!ui.isAuthGenerationCurrent(generation)) return false;
-      if (!accepted) { ui.lock(); return false; }
+      if (!accepted) {
+        ui.lock();
+        return false;
+      }
     }
     await secured.setInitialPassword(pin);
   }
@@ -53,7 +63,9 @@ export async function establishSafePin(
  * password update, only the real AES password can authorize repairing it.
  */
 export async function unlockSafeWithPin(
-  pin: string, ui: UiPin = safePin, secured: EncryptedSafe = vault,
+  pin: string,
+  ui: UiPin = safePin,
+  secured: EncryptedSafe = vault,
 ): Promise<boolean> {
   if (!/^\d{4}$/.test(pin)) return false;
   const generation = ui.captureAuthGeneration();
@@ -109,7 +121,8 @@ export async function unlockSafeWithPin(
  * A stale or absent UI hash cannot veto the real password, and a partial
  * write must leave both layers locked rather than a misleading open session. */
 export async function changeSafePin(
-  current: string, next: string,
+  current: string,
+  next: string,
   ui: UiPin & Pick<typeof safePin, "hasPin"> = safePin,
   secured: EncryptedSafe & Pick<typeof vault, "changePassword"> = vault,
 ): Promise<boolean> {

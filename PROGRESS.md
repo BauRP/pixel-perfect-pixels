@@ -20,10 +20,16 @@
 - 9\. 🟢 **Реклама и UMP** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 10\. 🟢 **Android 17** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
 - 11\. 🟢 **Стабильность запуска** 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 **100%** · 0
-- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **66,67%** · 🟢 +11,11 п.п. (6/9; критерий 8 закрыт по фактическому matrix412 и замерам памяти; критерий 9 открыт)
+- 12\. **Ошибки от ChatGPT Astra** 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦⬜⬜⬜⬜⬜⬜⬜ **66,67%** · 0 (6/9; APK455 PASS, 378 адресных lint fixes и clean-file gate pending CI)
 
-**Программно завершено: 11/12 (исторический функциональный срез; matrix412 11/11 PASS, SDK387 compile/runtime PASS; APK454 FAIL только по превышению бюджета форматирования). Общий индекс: 97,22%; предыдущий: 96,30%; изменение 🟢 +0,92 п.п. по округлённому индексу. №12: 6/9 реализованы, +11,11 п.п., критерии 2/7/9 открыты.** Не считать это доказательством универсальной совместимости всех физических устройств. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
+**Программно завершено: 11/12 (исторический функциональный срез; matrix412 11/11 PASS, SDK387 compile/runtime PASS; APK455 SUCCESS, 725/725 Vitest, TypeScript=0, substantive lint=0; новая matrix413/SDK388 ещё не завершена). Общий индекс: 97,22%; предыдущий: 97,22%; изменение 0 п.п. №12: 6/9 реализованы, критерии 2/7/9 открыты.** Не считать это доказательством универсальной совместимости всех физических устройств. Финальная подписанная публикация отложена, личные устройства отдельно. Историческая шкала 41/55 = 74,55% отдельно.
 
+
+## 2026-12-16 — Astra №12: двенадцатый пакет, scoped quality cleanup and per-file guard
+
+- Exact source 6263774: [APK455](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/49726099762) SUCCESS, 725/725 Vitest, TypeScript exit=0, substantive lint=0, formatting=5353 (-68 vs APK454), warnings=11, Gradle SUCCESS. Frozen lock and previous quality policy passed. [matrix413](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/49726099496) / [SDK388](https://github.com/BauRP/pixel-perfect-pixels/actions/runs/49726099520) not final at receipt; prior matrix412 and SDK387 PASS on 5e0092b.
+- Actual ESLint JSON artifact 16966236317: apply 378 exact Prettier fix ranges in eight directly related Safe encryption/PIN/transaction, native normalization/paging and integration-test modules. Original UTF-16 source length/hash checked before application, all eight resulting Git blob SHA-1 values matched independently calculated artifact-derived hashes. No unrelated mass reformat or disabled rule. Lower total formatting ceiling to the confirmed 5353, warnings unchanged at 11; actual new lint reduction pending next build (do not count edits as verified reduction).
+- Add individual zero-message gate for eleven already clean Safe/media modules and tests, verified present exactly once with zero messages in APK455 report. Missing/duplicated protected report entry or new warning/error fails even if aggregate debt decreases; malformed paths/policy rejected. Existing full summary, substantive/fatal gate and frozen lock preserved. Add focused Node regression (clean/missing/duplicate/new warning/new formatting/invalid policy), next CI pending. Remaining formatting debt still explicit; criterion 9 not closed. Preview key provision and main synchronization authorization external. #12 remains 6/9=66.67%, overall 97.22%, no change. No main, key, production release or UI change.
 
 ## 2026-12-16 — Astra №12: одиннадцатый пакет, memory criterion accepted, quality repair
 
