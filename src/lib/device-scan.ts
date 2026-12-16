@@ -27,6 +27,11 @@ import { reconcileNativeAlbumsInBatches } from "./native-media-reconcile";
 import { mayStartDeferredScan } from "./foreground-scan-policy";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
 import { collectNativeMediaPages } from "./native-media-pages";
+import { createPublicMediaPullReader } from "./public-media-pull";
+
+const pullPublicMedia = createPublicMediaPullReader(async (request) =>
+  (await import("./native-vault")).SecureVault.readPublicMediaPage(request),
+);
 
 export type ScannedItem = {
   id: string;
@@ -270,11 +275,12 @@ export async function materializeFile(item: ScannedItem, options?: { fresh?: boo
   }, readLimit);
   const expectedSize = fresh && item.size > 0 ? item.size : undefined;
   let bytes: Blob;
-  // Large sources use a single native stream rather than a whole-file
-  // Base64 bridge reply. Never reopen the original between chunks, and
-  // never retry an interrupted stream using a second full-file read.
-  if ((!Number.isFinite(item.size) || item.size <= 0 || item.size >= LARGE_NATIVE_READ_BYTES) &&
-      typeof Filesystem.readFileInChunks === "function") {
+  // Shipped Android uses one opened provider stream and explicit bounded
+  // replies. Never fall back to an unbounded read after a failed page.
+  const large = !Number.isFinite(item.size) || item.size <= 0 || item.size >= LARGE_NATIVE_READ_BYTES;
+  if (androidBuild && large) {
+    bytes = await pullPublicMedia(item.nativeUri!, expectedSize, assertCurrent);
+  } else if (large && typeof Filesystem.readFileInChunks === "function") {
     const stream = createNativeMediaChunkRead(
       callback => Filesystem.readFileInChunks({path: item.nativeUri!, chunkSize: NATIVE_MEDIA_CHUNK_BYTES}, callback),
       assertCurrent, expectedSize,

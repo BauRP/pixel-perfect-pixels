@@ -122,3 +122,25 @@ it("never returns a successful partial index after a consumer fails", async () =
   ).rejects.toThrow("normalization retired");
   expect(read).toHaveBeenCalledTimes(1);
 });
+
+it("consumes a synthetic 20,480-row library in bounded pages with no raw index", async () => {
+  let count = 0;
+  const read = vi.fn(async ({ offset }: { offset: number }) => ({
+    token,
+    offset: offset + 512,
+    items: Array.from({ length: 512 }, (_, i) => row(offset + i + 1)),
+    skippedRows: 0,
+    done: offset + 512 === 20_480,
+    permissionChanged: false,
+    permissionState: "granted" as const,
+  }));
+  const result = await collectNativeMediaPages(read, () => {}, 120_000, async (rows) => {
+    expect(rows).toHaveLength(512);
+    expect(rows[0].mtime).toBe(count + 1);
+    count += rows.length;
+  });
+  expect(count).toBe(20_480);
+  expect(read).toHaveBeenCalledTimes(40);
+  expect(result.items).toHaveLength(0);
+  expect(result.rowCount).toBe(count);
+});

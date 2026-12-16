@@ -171,6 +171,48 @@ public final class AndroidSafeRoundTripTest {
         }
     }
 
+    /** Exercise the actual plugin source-reader on the disposable published
+     * fixture. Only counters and a synthetic CRC are kept in JS; never
+     * export media or emit URI/data in logs. */
+    private void verifyBoundedPublicRead() throws Exception {
+        byte[] expected = originalPng();
+        java.util.zip.CRC32 checksum = new java.util.zip.CRC32();
+        checksum.update(expected);
+        final long crc = checksum.getValue();
+        final int length = expected.length;
+        int baselinePss = android.os.Debug.getPss() > Integer.MAX_VALUE
+                ? Integer.MAX_VALUE : (int) android.os.Debug.getPss();
+        long started = SystemClock.elapsedRealtime();
+        assertTrue("Cannot invoke real bounded public reader", js(
+                "(function(){var p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SecureVault;" +
+                "if(!p||typeof p.readPublicMediaPage!=='function')return false;" +
+                "var off=0,token,crc=0xffffffff,table=new Uint32Array(256),count=0;" +
+                "for(var j=0;j<256;j++){var v=j;for(var k=0;k<8;k++)v=(v>>>1)^((v&1)?0xedb88320:0);table[j]=v;}" +
+                "window.__novaPublicRead=0;" +
+                "function step(){return p.readPublicMediaPage({uri:'" + restored.toString() +
+                "',token:token,offset:String(off)}).then(function(r){" +
+                "if(!r||r.offset!==String(off)||(token&&token!==r.token)||!r.token||typeof r.done!=='boolean')throw Error('receipt');" +
+                "token=r.token;var data=atob(r.data);if(data.length>196608||(!r.done&&data.length!==196608))throw Error('length');" +
+                "for(var i=0;i<data.length;i++)crc=(crc>>>8)^table[(crc^data.charCodeAt(i))&255];" +
+                "off+=data.length;count++;if(off>" + length + ")throw Error('size');" +
+                "if(r.done){window.__novaPublicRead=(off===" + length + "&&count>1&&((crc^0xffffffff)>>>0)===" +
+                crc + ")?1:-1;return;}return step();});}" +
+                "step().catch(function(){window.__novaPublicRead=-1;});return true;})()"));
+        long deadline = SystemClock.elapsedRealtime() + 60_000L;
+        long sampledPss = baselinePss;
+        boolean verified = false;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            sampledPss = Math.max(sampledPss, android.os.Debug.getPss());
+            if (js("window.__novaPublicRead===1")) { verified = true; break; }
+            if (js("window.__novaPublicRead===-1")) break;
+            SystemClock.sleep(250);
+        }
+        assertTrue("Bounded native public reader must reproduce the complete fixture", verified);
+        android.util.Log.i("NovaMemory", "public-pull fixtureBytes=" + length +
+                " processPssBaselineKiB=" + baselinePss + " sampledProcessPssKiB=" + sampledPss +
+                " elapsedMs=" + (SystemClock.elapsedRealtime() - started));
+    }
+
     @Test
     public void encryptedPhotoSurvivesRestartAndRestoresThroughRealAndroidMediaStore()
             throws Exception {
@@ -263,6 +305,7 @@ public final class AndroidSafeRoundTripTest {
                     "(function(){var x=JSON.parse(localStorage.getItem('vault.store.v3')||'{}');" +
                     "return !!(x.folders&&x.folders.some(function(f){" +
                     "return f.name==='Nova-CI-Safe'&&f.files.length===0;}));})()");
+            verifyBoundedPublicRead();
         } finally {
             if (restored != null) {
                 try {

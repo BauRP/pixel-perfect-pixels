@@ -13,7 +13,10 @@
 //                               dialog covering the whole batch.
 
 import { registerPlugin, Capacitor } from "@capacitor/core";
-import { isPublishedMediaDestination, originalPublicRelativeDirectory } from "./public-restore-policy";
+import {
+  isPublishedMediaDestination,
+  originalPublicRelativeDirectory,
+} from "./public-restore-policy";
 import { mediaUriForSharing } from "./media-share-uri";
 import { publicMediaRowKey } from "./native-media-normalize";
 import { createBoundedSnapshotReader } from "./single-flight-refresh";
@@ -21,74 +24,162 @@ export { isPublishedMediaDestination } from "./public-restore-policy";
 
 export type MediaPermissionState = "granted" | "partial" | "denied" | "prompt";
 export type DeleteResult = { deleted: string[]; failed: string[] };
-export type NativeMediaRow = { uri: string; name: string; mime: string;
-  size: number; mtime: number; relativePath: string };
-export type NativeMediaIndex = { items: NativeMediaRow[]; skippedRows?: number;
-  permissionState?: MediaPermissionState; permissionChanged?: boolean };
-export type NativeMediaPage = NativeMediaIndex & { token?: string; offset?: number; done?: boolean };
+export type NativeMediaRow = {
+  uri: string;
+  name: string;
+  mime: string;
+  size: number;
+  mtime: number;
+  relativePath: string;
+};
+export type NativeMediaIndex = {
+  items: NativeMediaRow[];
+  skippedRows?: number;
+  permissionState?: MediaPermissionState;
+  permissionChanged?: boolean;
+};
+export type NativeMediaPage = NativeMediaIndex & {
+  token?: string;
+  offset?: number;
+  done?: boolean;
+};
 
 export interface SecureVaultPlugin {
   ensurePrivateDir(): Promise<{ path: string; nomedia: boolean }>;
   getStorageSpace(): Promise<{ availableBytes: number }>;
-  readPrivateCipherChunk(options: { path: string; offset: string; size: string }):
-    Promise<{ offset: string; size: string; data: string }>;
+  readPrivateCipherChunk(options: {
+    path: string;
+    offset: string;
+    size: string;
+  }): Promise<{ offset: string; size: string; data: string }>;
   sealVaultMetadata(options: { metadata: string }): Promise<{ iv: string; ciphertext: string }>;
   unsealVaultMetadata(options: { iv: string; ciphertext: string }): Promise<{ metadata: string }>;
   checkMediaPermission(): Promise<{ state: MediaPermissionState }>;
-  requestMediaPermission(options?: { reselect?: boolean }): Promise<{ state: MediaPermissionState }>;
+  requestMediaPermission(options?: {
+    reselect?: boolean;
+  }): Promise<{ state: MediaPermissionState }>;
   getMediaItems(): Promise<NativeMediaIndex>;
   getMediaPage(options: { token?: string; offset: number }): Promise<NativeMediaPage>;
+  readPublicMediaPage(options: {
+    uri: string;
+    token?: string;
+    offset: string;
+  }): Promise<{ token: string; offset: string; data: string; done: boolean }>;
   getImageThumbnail(options: { uri: string }): Promise<{ supported: boolean; base64?: string }>;
   getVideoThumbnail(options: { uri: string }): Promise<{ supported: boolean; base64?: string }>;
   hasAllFilesAccess(): Promise<{ granted: boolean }>;
   requestAllFilesAccess(): Promise<{ granted: boolean }>;
   deleteOriginals(options: { paths: string[] }): Promise<DeleteResult>;
   setWallpaper(options: {
-    path?: string; base64?: string; target?: "home" | "lock" | "both"; publicMedia?: boolean;
+    path?: string;
+    base64?: string;
+    target?: "home" | "lock" | "both";
+    publicMedia?: boolean;
   }): Promise<{ success: boolean }>;
-  saveImage(options: { base64: string; name?: string; mime?: string; expectedBytes: number; publicMedia?: boolean }): Promise<{ path: string; bytesWritten?: number }>;
+  saveImage(options: {
+    base64: string;
+    name?: string;
+    mime?: string;
+    expectedBytes: number;
+    publicMedia?: boolean;
+  }): Promise<{ path: string; bytesWritten?: number }>;
   shareFile(options: {
-    path?: string; base64?: string; name?: string; mime?: string; title?: string; expectedBytes?: number;
+    path?: string;
+    base64?: string;
+    name?: string;
+    mime?: string;
+    title?: string;
+    expectedBytes?: number;
   }): Promise<{ success: boolean }>;
-  shareMediaUris(options: { uris: string[]; title: string;
-    mime?: "image/*" | "video/*" | "*/*" }): Promise<{ success: boolean }>;
+  shareMediaUris(options: {
+    uris: string[];
+    title: string;
+    mime?: "image/*" | "video/*" | "*/*";
+  }): Promise<{ success: boolean }>;
   restoreFile(options: {
-    base64: string; name?: string; mime?: string; relativePath?: string; expectedBytes?: number;
+    base64: string;
+    name?: string;
+    mime?: string;
+    relativePath?: string;
+    expectedBytes?: number;
   }): Promise<{ path: string; bytesWritten?: number }>;
 }
 
 const noop: SecureVaultPlugin = {
-  async ensurePrivateDir() { return { path: "", nomedia: false }; },
-  async getStorageSpace() { return { availableBytes: 0 }; },
-  async readPrivateCipherChunk() { throw new Error("Encrypted Safe reader unavailable"); },
-  async sealVaultMetadata() { throw new Error("Device-bound Safe key unavailable"); },
-  async unsealVaultMetadata() { throw new Error("Device-bound Safe key unavailable"); },
-  async checkMediaPermission() { return { state: "granted" as const }; },
-  async requestMediaPermission() { return { state: "granted" as const }; },
-  async getMediaItems() { return { items: [] }; },
-  async getMediaPage() { throw new Error("Android MediaStore page unavailable"); },
-  async getImageThumbnail() { return { supported: false }; },
-  async getVideoThumbnail() { return { supported: false }; },
-  async hasAllFilesAccess() { return { granted: false }; },
-  async requestAllFilesAccess() { return { granted: false }; },
-  async deleteOriginals() { return { deleted: [], failed: [] }; },
-  async setWallpaper() { return { success: false }; },
-  async saveImage() { return { path: "" }; },
-  async shareFile() { return { success: false }; },
-  async shareMediaUris() { return { success: false }; },
-  async restoreFile() { return { path: "" }; },
+  async ensurePrivateDir() {
+    return { path: "", nomedia: false };
+  },
+  async getStorageSpace() {
+    return { availableBytes: 0 };
+  },
+  async readPrivateCipherChunk() {
+    throw new Error("Encrypted Safe reader unavailable");
+  },
+  async sealVaultMetadata() {
+    throw new Error("Device-bound Safe key unavailable");
+  },
+  async unsealVaultMetadata() {
+    throw new Error("Device-bound Safe key unavailable");
+  },
+  async checkMediaPermission() {
+    return { state: "granted" as const };
+  },
+  async requestMediaPermission() {
+    return { state: "granted" as const };
+  },
+  async getMediaItems() {
+    return { items: [] };
+  },
+  async getMediaPage() {
+    throw new Error("Android MediaStore page unavailable");
+  },
+  async readPublicMediaPage() {
+    throw new Error("Android media reader unavailable");
+  },
+  async getImageThumbnail() {
+    return { supported: false };
+  },
+  async getVideoThumbnail() {
+    return { supported: false };
+  },
+  async hasAllFilesAccess() {
+    return { granted: false };
+  },
+  async requestAllFilesAccess() {
+    return { granted: false };
+  },
+  async deleteOriginals() {
+    return { deleted: [], failed: [] };
+  },
+  async setWallpaper() {
+    return { success: false };
+  },
+  async saveImage() {
+    return { path: "" };
+  },
+  async shareFile() {
+    return { success: false };
+  },
+  async shareMediaUris() {
+    return { success: false };
+  },
+  async restoreFile() {
+    return { path: "" };
+  },
 };
 
 // The platform may be injected after this module was first evaluated.
- // Never permanently capture the browser no-op in an Android session.
+// Never permanently capture the browser no-op in an Android session.
 let nativeBridge: SecureVaultPlugin | undefined;
 export const SecureVault: SecureVaultPlugin = new Proxy(noop, {
   get(target, property, receiver) {
     if (!Capacitor.isNativePlatform()) {
       // Browser stubs intentionally emulate an empty local library, but
       // Android callers must never mistake those replies for real grants.
-      if (import.meta.env.VITE_CAPACITOR_BUILD === "1" &&
-          typeof Reflect.get(target, property, receiver) === "function")
+      if (
+        import.meta.env.VITE_CAPACITOR_BUILD === "1" &&
+        typeof Reflect.get(target, property, receiver) === "function"
+      )
         return () => Promise.reject(new Error("Android media bridge unavailable"));
       return Reflect.get(target, property, receiver);
     }
@@ -109,13 +200,19 @@ export async function getNativeStorageFreeBytes(): Promise<number | null> {
     const result = await readStorageSpace();
     const bytes = result?.availableBytes;
     return Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** Make sure the private (non-indexable) vault directory exists. */
 export async function ensurePrivateVaultDir(): Promise<void> {
   if (!isNative()) return;
-  try { await SecureVault.ensurePrivateDir(); } catch { /* best effort */ }
+  try {
+    await SecureVault.ensurePrivateDir();
+  } catch {
+    /* best effort */
+  }
 }
 
 /**
@@ -139,10 +236,10 @@ const DELETE_BATCH_SIZE = 500;
 
 /** Permanently delete public media only after native confirmation. */
 export async function deleteOriginals(
-  paths: string[], canDeleteBatch?: (batch: readonly string[]) => boolean,
+  paths: string[],
+  canDeleteBatch?: (batch: readonly string[]) => boolean,
 ): Promise<DeleteResult> {
-  if (!isNative() || paths.length === 0 || deleteInFlight)
-    return { deleted: [], failed: paths };
+  if (!isNative() || paths.length === 0 || deleteInFlight) return { deleted: [], failed: paths };
   const all = [...new Set(paths)];
   // A single MediaStore row may be represented by a typed URI and a Files
   // alias. Never send contradictory aliases across separate confirmation
@@ -165,18 +262,23 @@ export async function deleteOriginals(
       if (canDeleteBatch && !canDeleteBatch(batch)) break;
       const result = await SecureVault.deleteOriginals({ paths: batch });
       // A malformed, late or partial reply cannot authorize further batches.
-      if (!Array.isArray(result?.deleted) || !Array.isArray(result?.failed) ||
-          !result.deleted.every(path => typeof path === "string") ||
-          !result.failed.every(path => typeof path === "string")) break;
+      if (
+        !Array.isArray(result?.deleted) ||
+        !Array.isArray(result?.failed) ||
+        !result.deleted.every((path) => typeof path === "string") ||
+        !result.failed.every((path) => typeof path === "string")
+      )
+        break;
       const reported = new Set(result.deleted);
       const rejected = new Set(result.failed);
       const requestedPaths = new Set(batch);
       // A foreign receipt cannot authorize another destructive batch. Keep
       // explicit confirmations of requested paths, but stop the sequence.
-      let complete = reported.size === result.deleted.length &&
+      let complete =
+        reported.size === result.deleted.length &&
         rejected.size === result.failed.length &&
-        result.deleted.every(path => requestedPaths.has(path)) &&
-        result.failed.every(path => requestedPaths.has(path));
+        result.deleted.every((path) => requestedPaths.has(path)) &&
+        result.failed.every((path) => requestedPaths.has(path));
       for (const path of batch) {
         if (reported.has(path) && !rejected.has(path)) confirmed.add(path);
         else complete = false;
@@ -191,8 +293,10 @@ export async function deleteOriginals(
   } finally {
     deleteInFlight = false;
   }
-  return { deleted: all.filter(path => confirmed.has(path)),
-    failed: all.filter(path => !confirmed.has(path)) };
+  return {
+    deleted: all.filter((path) => confirmed.has(path)),
+    failed: all.filter((path) => !confirmed.has(path)),
+  };
 }
 
 let wallpaperInFlight = false;
@@ -202,7 +306,9 @@ let wallpaperInFlight = false;
  * bytes when the picture has been edited in-app.
  */
 export async function setWallpaper(opts: {
-  path?: string; base64?: string; target?: "home" | "lock" | "both";
+  path?: string;
+  base64?: string;
+  target?: "home" | "lock" | "both";
 }): Promise<boolean> {
   if (!isNative() || wallpaperInFlight) return false;
   if (opts.base64 !== undefined && compactBase64Length(opts.base64) === null) return false;
@@ -211,8 +317,11 @@ export async function setWallpaper(opts: {
   try {
     const res = await SecureVault.setWallpaper(opts);
     return res?.success === true;
-  } catch { return false; }
-  finally { wallpaperInFlight = false; }
+  } catch {
+    return false;
+  } finally {
+    wallpaperInFlight = false;
+  }
 }
 
 /**
@@ -240,18 +349,28 @@ export async function setWallpaperSafely(opts: {
       try {
         const res = await SecureVault.setWallpaper({ path: opts.path, target, publicMedia: true });
         if (res?.success === true) return true;
-      } catch { /* fall through to the base64 attempt */ }
+      } catch {
+        /* fall through to the base64 attempt */
+      }
     }
     if (opts.getBase64 && current()) {
       try {
         const base64 = await opts.getBase64();
         if (!current() || compactBase64Length(base64) === null) return false;
-        const res = await SecureVault.setWallpaper({ base64, target, publicMedia: opts.isCurrent !== undefined });
+        const res = await SecureVault.setWallpaper({
+          base64,
+          target,
+          publicMedia: opts.isCurrent !== undefined,
+        });
         return res?.success === true;
-      } catch { return false; }
+      } catch {
+        return false;
+      }
     }
     return false;
-  } finally { wallpaperInFlight = false; }
+  } finally {
+    wallpaperInFlight = false;
+  }
 }
 
 /** Validate compact Base64 emitted by the canvas and Safe encoder,
@@ -260,9 +379,10 @@ function compactBase64Length(base64: string): number | null {
   if (!base64 || base64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(base64)) return null;
   const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
   const firstPadding = base64.indexOf("=");
-  const size = base64.length / 4 * 3 - padding;
+  const size = (base64.length / 4) * 3 - padding;
   return size > 0 && (firstPadding === -1 || firstPadding === base64.length - padding)
-    ? size : null;
+    ? size
+    : null;
 }
 
 /** Persist an edited image (base64) into public storage; returns its path. */
@@ -272,26 +392,43 @@ let publicMediaWriteInFlight = false;
 async function withPublicMediaWrite<T>(write: () => Promise<T>): Promise<T> {
   if (publicMediaWriteInFlight) throw new Error("Public media write already running");
   publicMediaWriteInFlight = true;
-  try { return await write(); }
-  finally { publicMediaWriteInFlight = false; }
+  try {
+    return await write();
+  } finally {
+    publicMediaWriteInFlight = false;
+  }
 }
 
 export async function saveEditedImage(
-  base64: string, name: string, mime = "image/jpeg", isCurrent?: () => boolean,
+  base64: string,
+  name: string,
+  mime = "image/jpeg",
+  isCurrent?: () => boolean,
 ): Promise<string> {
   if (!isNative()) return "";
   const expectedBytes = compactBase64Length(base64);
   const normalizedMime = typeof mime === "string" ? mime.toLowerCase() : "";
-  if (expectedBytes === null || /\s/.test(normalizedMime) ||
-      !/^image\/[a-z0-9][a-z0-9.+-]*$/.test(normalizedMime))
+  if (
+    expectedBytes === null ||
+    /\s/.test(normalizedMime) ||
+    !/^image\/[a-z0-9][a-z0-9.+-]*$/.test(normalizedMime)
+  )
     throw new Error("Invalid edited image data");
   return withPublicMediaWrite(async () => {
     if (isCurrent?.() === false) throw new Error("Media access changed");
-    const res = await SecureVault.saveImage({ base64, name, mime: normalizedMime, expectedBytes,
-      ...(isCurrent ? {publicMedia:true} : {}) });
+    const res = await SecureVault.saveImage({
+      base64,
+      name,
+      mime: normalizedMime,
+      expectedBytes,
+      ...(isCurrent ? { publicMedia: true } : {}),
+    });
     const path = res?.path;
-    if (!isPublishedMediaDestination(path) || res?.bytesWritten !== expectedBytes ||
-        (path.startsWith("content://") && path.split("/")[4] !== "images"))
+    if (
+      !isPublishedMediaDestination(path) ||
+      res?.bytesWritten !== expectedBytes ||
+      (path.startsWith("content://") && path.split("/")[4] !== "images")
+    )
       throw new Error("Android did not confirm a complete published edited image");
     return path;
   });
@@ -303,7 +440,11 @@ export async function saveEditedImage(
  * file on disk).
  */
 export async function shareNative(opts: {
-  path?: string; base64?: string; name?: string; mime?: string; title?: string;
+  path?: string;
+  base64?: string;
+  name?: string;
+  mime?: string;
+  title?: string;
 }): Promise<boolean> {
   if (!isNative() || nativeShareInFlight) return false;
   // Explicit decoded exports cannot silently fall back to another source.
@@ -312,10 +453,15 @@ export async function shareNative(opts: {
   if (opts.base64 === undefined && !opts.path) return false;
   nativeShareInFlight = true;
   try {
-    const res = await SecureVault.shareFile(expectedBytes === undefined ? opts : {...opts, expectedBytes});
+    const res = await SecureVault.shareFile(
+      expectedBytes === undefined ? opts : { ...opts, expectedBytes },
+    );
     return res?.success === true;
-  } catch { return false; }
-  finally { nativeShareInFlight = false; }
+  } catch {
+    return false;
+  } finally {
+    nativeShareInFlight = false;
+  }
 }
 
 // Single-file and album commands share the same system chooser guard.
@@ -323,10 +469,17 @@ let nativeShareInFlight = false;
 
 /** Share Android albums via URI grants, not memory-hungry copied File[]. */
 export async function shareNativeAlbum(
-  uris: string[], title: string, mime: "image/*" | "video/*" | "*/*" = "*/*",
+  uris: string[],
+  title: string,
+  mime: "image/*" | "video/*" | "*/*" = "*/*",
 ): Promise<boolean> {
-  if (!isNative() || uris.length === 0 || nativeShareInFlight ||
-      (mime !== "image/*" && mime !== "video/*" && mime !== "*/*")) return false;
+  if (
+    !isNative() ||
+    uris.length === 0 ||
+    nativeShareInFlight ||
+    (mime !== "image/*" && mime !== "video/*" && mime !== "*/*")
+  )
+    return false;
   // Validate and deduplicate in a single pass. The native limit concerns
   // unique URI grants, not accidental repeated selection references.
   // Reject the whole command at the first excess unique grant or conflict.
@@ -335,9 +488,14 @@ export async function shareNativeAlbum(
   const uniqueUris: string[] = [];
   for (const uri of uris) {
     if (seen.has(uri)) continue;
-    if (typeof uri !== "string" ||
-        !((mime !== "video/*" && mediaUriForSharing(uri,"image") === uri) ||
-          (mime !== "image/*" && mediaUriForSharing(uri,"video") === uri))) return false;
+    if (
+      typeof uri !== "string" ||
+      !(
+        (mime !== "video/*" && mediaUriForSharing(uri, "image") === uri) ||
+        (mime !== "image/*" && mediaUriForSharing(uri, "video") === uri)
+      )
+    )
+      return false;
     const row = publicMediaRowKey(uri);
     if (!row || rows.has(row) || uniqueUris.length >= 1000) return false;
     seen.add(uri);
@@ -349,8 +507,11 @@ export async function shareNativeAlbum(
     const result = await SecureVault.shareMediaUris({ uris: uniqueUris, title, mime });
     // A missing or malformed bridge reply is not a successful share.
     return result?.success === true;
-  } catch { return false; }
-  finally { nativeShareInFlight = false; }
+  } catch {
+    return false;
+  } finally {
+    nativeShareInFlight = false;
+  }
 }
 
 /** A native bridge result is not automatically proof that an encrypted
@@ -362,7 +523,11 @@ export async function shareNativeAlbum(
  * folder (e.g. "DCIM/Camera") and re-register them with the MediaStore.
  */
 export async function restoreToPublic(opts: {
-  base64: string; name: string; mime: string; relativePath?: string; expectedBytes: number;
+  base64: string;
+  name: string;
+  mime: string;
+  relativePath?: string;
+  expectedBytes: number;
 }): Promise<string> {
   if (!isNative()) return "";
   if (!Number.isSafeInteger(opts.expectedBytes) || opts.expectedBytes <= 0)
@@ -375,18 +540,23 @@ export async function restoreToPublic(opts: {
   if (/\s/.test(mime) || !/^(?:image|video)\/[a-z0-9][a-z0-9.+-]*$/.test(mime))
     throw new Error("Invalid restored media type");
   return withPublicMediaWrite(async () => {
-    const res = await SecureVault.restoreFile({...opts, mime});
+    const res = await SecureVault.restoreFile({ ...opts, mime });
     const path = res?.path;
     // Android 10+ returns a MediaStore URI, Android 7-9 an absolute path.
     // A bogus bridge reply must never authorize deleting the encrypted copy.
     const expectedCollection = mime.startsWith("video/") ? "video" : "images";
     // On Android 7–9 the absolute receipt itself identifies the album.
     // Match the native directory normalization, not just any public path.
-    const expectedAlbum = opts.relativePath?.trim().replace(/\/+$/, "") ||
+    const expectedAlbum =
+      opts.relativePath?.trim().replace(/\/+$/, "") ||
       (expectedCollection === "video" ? "Movies" : "Pictures");
-    if (!isPublishedMediaDestination(path) || res?.bytesWritten !== opts.expectedBytes ||
-        (path.startsWith("content://") ? path.split("/")[4] !== expectedCollection :
-          originalPublicRelativeDirectory(path, mime) !== expectedAlbum))
+    if (
+      !isPublishedMediaDestination(path) ||
+      res?.bytesWritten !== opts.expectedBytes ||
+      (path.startsWith("content://")
+        ? path.split("/")[4] !== expectedCollection
+        : originalPublicRelativeDirectory(path, mime) !== expectedAlbum)
+    )
       throw new Error("Android did not confirm a complete published restored file");
     return path;
   });

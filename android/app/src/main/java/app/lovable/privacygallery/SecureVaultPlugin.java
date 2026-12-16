@@ -171,6 +171,149 @@ public class SecureVaultPlugin extends Plugin {
         }
     }
 
+    // A large public source is opened once; each request returns at most
+    // 192 KiB. A provider which cannot seek remains supported. One admitted
+    // request and one cursor per plugin, idle cleanup and grant checks.
+    private static final java.util.concurrent.Semaphore PUBLIC_PULL_PERMIT =
+            new java.util.concurrent.Semaphore(1);
+    private static final java.util.concurrent.ScheduledThreadPoolExecutor PUBLIC_PULL_WORKER =
+            new java.util.concurrent.ScheduledThreadPoolExecutor(1);
+    static { PUBLIC_PULL_WORKER.setRemoveOnCancelPolicy(true); }
+    private final java.util.concurrent.atomic.AtomicBoolean publicPullCleanupQueued =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private PublicPullSession publicPullSession;
+    private java.util.concurrent.ScheduledFuture<?> publicPullExpiry;
+
+    private static final class PublicPullSession {
+        final InputStream input;
+        final Uri uri;
+        final int grants;
+        final long epoch;
+        final String token = java.util.UUID.randomUUID().toString();
+        long offset;
+        PublicPullSession(InputStream input, Uri uri, int grants, long epoch) {
+            this.input = input;
+            this.uri = uri;
+            this.grants = grants;
+            this.epoch = epoch;
+        }
+    }
+
+    private void closePublicPull() {
+        if (publicPullExpiry != null) publicPullExpiry.cancel(false);
+        publicPullExpiry = null;
+        PublicPullSession session = publicPullSession;
+        publicPullSession = null;
+        if (session != null) {
+            try { session.input.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    private void retirePublicPullAfterLifecycleChange() {
+        if (!publicPullCleanupQueued.compareAndSet(false, true)) return;
+        PUBLIC_PULL_WORKER.execute(() -> {
+            publicPullCleanupQueued.set(false);
+            PublicPullSession session = publicPullSession;
+            if (session != null && !canReadOriginalMediaGrant(session.grants, session.epoch))
+                closePublicPull();
+        });
+    }
+
+    @PluginMethod
+    public void readPublicMediaPage(PluginCall call) {
+        String raw = call.getString("uri");
+        Uri uri = raw == null ? null : Uri.parse(raw);
+        String token = call.getString("token");
+        String offsetText = call.getString("offset");
+        final int grants = mediaGrantMask();
+        final long epoch = mediaAccessEpoch.get();
+        if (!PublicMediaDeletionPolicy.isPublicMediaUri(uri) ||
+                offsetText == null || !offsetText.matches("0|[1-9][0-9]{0,15}") ||
+                (token == null && !"0".equals(offsetText)) ||
+                (token != null && (token.length() != 36 || "0".equals(offsetText))) ||
+                !canReadOriginalMediaGrant(grants, epoch)) {
+            call.reject("Public media read unavailable");
+            return;
+        }
+        if (!PUBLIC_PULL_PERMIT.tryAcquire()) {
+            call.reject("Public media reader busy");
+            return;
+        }
+        try {
+            PUBLIC_PULL_WORKER.execute(() -> {
+                JSObject reply = null;
+                try {
+                    long offset = Long.parseLong(offsetText);
+                    PublicPullSession session = publicPullSession;
+                    // A stale token cannot close the newer stream.
+                    if (token != null && (session == null || !session.token.equals(token) ||
+                            !session.uri.equals(uri) || session.offset != offset)) {
+                        throw new StaleMediaPageException();
+                    }
+                    if (!canReadOriginalMediaGrant(grants, epoch))
+                        throw new IOException("Media access changed");
+                    if (token == null) {
+                        closePublicPull();
+                        ContentResolver resolver = getContext().getContentResolver();
+                        // MediaStore.Files also contains documents. Admit only
+                        // a provider-confirmed image/video, retain the original URI.
+                        if (resolveTypedMediaUri(resolver, uri) == null ||
+                                !canReadOriginalMediaGrant(grants, epoch))
+                            throw new IOException("Media unavailable");
+                        InputStream input = resolver.openInputStream(uri);
+                        if (input == null) throw new IOException("Media unavailable");
+                        session = new PublicPullSession(input, uri, grants, epoch);
+                        publicPullSession = session;
+                    }
+                    if (session.grants != grants || session.epoch != epoch)
+                        throw new IOException("Media access changed");
+                    byte[] bytes = new byte[SAFE_PULL_BYTES];
+                    try {
+                        int count = 0;
+                        boolean done = false;
+                        while (count < bytes.length) {
+                            if (!canReadOriginalMediaGrant(grants, epoch))
+                                throw new IOException("Media access changed");
+                            int read = session.input.read(bytes, count, bytes.length - count);
+                            if (read < 0) { done = true; break; }
+                            if (read == 0) throw new IOException("Media stream stalled");
+                            count += read;
+                        }
+                        if (!canReadOriginalMediaGrant(grants, epoch))
+                            throw new IOException("Media access changed");
+                        if (offset > 9007199254740991L - count)
+                            throw new IOException("Invalid media size");
+                        session.offset = offset + count;
+                        reply = new JSObject();
+                        reply.put("token", session.token);
+                        reply.put("offset", offsetText);
+                        reply.put("data", android.util.Base64.encodeToString(bytes, 0, count,
+                                android.util.Base64.NO_WRAP));
+                        reply.put("done", done);
+                        if (done) closePublicPull();
+                        else {
+                            if (publicPullExpiry != null) publicPullExpiry.cancel(false);
+                            final PublicPullSession owned = session;
+                            publicPullExpiry = PUBLIC_PULL_WORKER.schedule(() -> {
+                                if (publicPullSession == owned) closePublicPull();
+                            }, 30, java.util.concurrent.TimeUnit.SECONDS);
+                        }
+                    } finally { java.util.Arrays.fill(bytes, (byte) 0); }
+                } catch (StaleMediaPageException stale) {
+                    reply = null;
+                } catch (Exception unavailable) {
+                    closePublicPull();
+                    reply = null;
+                } finally { PUBLIC_PULL_PERMIT.release(); }
+                if (reply == null) call.reject("Public media chunk unavailable");
+                else call.resolve(reply);
+            });
+        } catch (RuntimeException unavailable) {
+            PUBLIC_PULL_PERMIT.release();
+            call.reject("Public media reader unavailable");
+        }
+    }
+
     // ── Runtime media permission (READ_MEDIA_* / READ_EXTERNAL_STORAGE) ─────
     public static final int MEDIA_PERM_REQUEST_CODE = 4917;
     private volatile PluginCall pendingMediaCall = null;
@@ -365,6 +508,7 @@ public class SecureVaultPlugin extends Plugin {
         mediaForeground = false;
         mediaAccessEpoch.incrementAndGet();
         retireMediaPagesAfterLifecycleChange();
+        retirePublicPullAfterLifecycleChange();
         super.handleOnPause();
     }
 
@@ -374,6 +518,7 @@ public class SecureVaultPlugin extends Plugin {
         mediaAccessEpoch.incrementAndGet();
         mediaForeground = true;
         retireMediaPagesAfterLifecycleChange();
+        retirePublicPullAfterLifecycleChange();
         super.handleOnResume();
     }
 
@@ -386,6 +531,7 @@ public class SecureVaultPlugin extends Plugin {
         PluginCall permission = pendingMediaCall;
         mediaAccessEpoch.incrementAndGet();
         retireMediaPagesAfterLifecycleChange();
+        retirePublicPullAfterLifecycleChange();
         pendingMediaCall = null;
         if (permission != null) permission.reject("Media permission activity destroyed");
         PluginCall deletion = pendingDeleteCall;

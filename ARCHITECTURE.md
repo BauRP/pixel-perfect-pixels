@@ -1,5 +1,8 @@
 # Nova Gallery — ARCHITECTURE.md
 
+> 2026-12-16 Astra ninth package: APK452 715/715 PASS, SDK385 compile/runtime PASS, matrix410 10/11 PASS; actual 4 MiB+ private encrypted roundtrip recovered. API26 failed before start because logcat -c was denied; unique main-buffer cold-start marker now gates only fresh measured layout from current PID, original pixel/foreground requirements unchanged. Large/unknown public media materialization uses a single opened provider stream and explicit 192 KiB pages, exact type/URI/grant/epoch/token/offset/EOF admission, bounded worker/callbacks and lifecycle/idle cleanup. No whole-file fallback on shipped Android; bounded Blob parts, fresh known-size verification before destructive move. Same ciphertext format and keys; full WebCrypto buffers and restore Base64 remain. Actual public-read fixture and sampled app-process PSS measurements plus 20,480-row synthetic paging fixture added; new CI pending. Formatting changes scoped to touched bridge module, debt ceiling 5490.
+
+
 > 2026-12-16 Astra eighth package: actual large Safe E2E exposed stalled private Filesystem callback readback after native append. Production large private readback/preview now pulls explicit 192 KiB chunks through SecureVault.readPrivateCipherChunk, with strict canonical .enc path, actual length and offset receipt validation, bounded workers and outstanding callbacks, deadline and authorization checks. No file format/key change; full readback comparison precedes index persistence and original deletion. Whole WebCrypto buffers remain necessary. New native runtime confirmation pending; previous APK451 711/711 JS PASS, matrix409 0/11, SDK384 compile PASS/runtime FAIL. Lint corrections scoped to affected module, full gate unchanged.
 
 

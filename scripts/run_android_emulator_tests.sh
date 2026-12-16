@@ -124,14 +124,17 @@ cold_launch() {
     echo "FAIL: cold launch force-stop exited $prepare_status"
     return 1
   fi
-  # Clear only this disposable emulator's log buffer before the first app
-  # launch, so a previous PID cannot lend its readiness to this run.
-  timeout 15s adb logcat -c >> emulator-diagnostics/cold-launch.txt 2>&1 || prepare_status=$?
+  # API26 logcat -c failed even though 108 app tests and shell smoke passed.
+  # A unique marker in the main buffer is a stricter per-launch boundary
+  # than relying on clearing all buffers. No old PID may lend its readiness.
+  local marker="nova-cold-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-$$-$RANDOM-$RANDOM"
+  timeout 15s adb shell log -p i -t NovaColdStart "$marker" >> emulator-diagnostics/cold-launch.txt 2>&1 || prepare_status=$?
   if (( prepare_status != 0 )); then
-    printf 'logcat_clear_exit=%s\n' "$prepare_status" >> emulator-diagnostics/cold-launch.txt
-    echo "FAIL: cold launch logcat clear exited $prepare_status"
+    printf 'cold_marker_exit=%s\n' "$prepare_status" >> emulator-diagnostics/cold-launch.txt
+    echo "FAIL: cold launch marker exited $prepare_status"
     return 1
   fi
+  printf 'cold_marker=%s\n' "$marker" >> emulator-diagnostics/cold-launch.txt
   # Preserve evidence even when Android's activity launch command itself
   # times out or fails before the screenshot loop can start.
   local launch_status=0
@@ -148,8 +151,8 @@ cold_launch() {
     pid="$(adb shell pidof "$package" | tr -d '\r' | awk '{print $1}')" || pid=""
     focus="$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)"
     if [[ -n "$pid" && "$focus" == *"$package"* ]]; then
-      adb logcat -d -v threadtime > emulator-diagnostics/cold-launch-logcat.txt || return 1
-      if awk -v pid="$pid" '$3 == pid && /\[NovaBoot\] layout-js-ready/ {ready=1} END {exit !ready}' emulator-diagnostics/cold-launch-logcat.txt; then
+      timeout 15s adb logcat -d -b main -v threadtime > emulator-diagnostics/cold-launch-logcat.txt || return 1
+      if awk -v pid="$pid" -v marker="$marker" -f scripts/check_cold_start_log.awk emulator-diagnostics/cold-launch-logcat.txt; then
         if adb exec-out screencap -p > emulator-diagnostics/cold-launch.png &&
            java scripts/ValidateScreenshot.java emulator-diagnostics/cold-launch.png &&
            [[ "$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)" == *"$package"* ]] &&
